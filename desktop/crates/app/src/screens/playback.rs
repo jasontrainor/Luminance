@@ -95,6 +95,8 @@ pub struct PlaybackData {
     pub auto_skipped: Vec<f64>,
     /// Loudness readings, for learning the show's level and the Sound panel's meter.
     pub loudness: crate::screens::loudness::LoudnessLog,
+    /// Presets being compared on the current scene.
+    pub compare: Option<crate::screens::compare::Compare>,
 }
 
 fn segment_label(kind: SegmentType) -> Option<&'static str> {
@@ -200,6 +202,7 @@ impl App {
             upnext_cancelled: false,
             auto_skipped: Vec::new(),
             loudness: Default::default(),
+            compare: None,
         });
         self.last_activity = Instant::now();
         if self.screen != Screen::Player {
@@ -530,6 +533,7 @@ impl App {
         self.mpris_status(!st.paused, st.position);
         let _ = self.player.refresh_audio_chain();
         self.loudness_tick(&st);
+        self.compare_tick(&st);
 
         let p = ui.global::<PlayerState>();
         let pb = self.playback.as_ref().unwrap();
@@ -677,19 +681,35 @@ impl App {
             Panel::More | Panel::Chapters | Panel::Versions | Panel::Quality | Panel::SubtitleSearch => self.more_choices(panel),
             Panel::Sound => {
                 let current = self.player.audio_preset();
+                let comparing = self.playback.as_ref().and_then(|pb| pb.compare.as_ref()).map(|c| c.current());
+                let detail = |p: AudioPreset, normal: &str| -> SharedString {
+                    let same = match (comparing, p) {
+                        (Some(AudioPreset::Custom(_)), AudioPreset::Custom(_)) => true,
+                        (Some(c), p) => c == p,
+                        _ => false,
+                    };
+                    if same { "▶ Playing now · Select keeps this one".into() } else { normal.into() }
+                };
                 let mut list: Vec<ChoiceVm> = AudioPreset::BUILT_IN
                     .iter()
                     .map(|p| ChoiceVm {
                         label: p.label().into(),
-                        detail: preset_description(*p).into(),
-                        selected: *p == current,
+                        detail: detail(*p, preset_description(*p)),
+                        selected: *p == current && comparing.is_none(),
                         ..Default::default()
                     })
                     .collect();
+                let custom = AudioPreset::Custom(self.settings.custom_sound.params());
                 list.push(ChoiceVm {
                     label: "Custom…".into(),
-                    detail: "Set the compressor yourself".into(),
-                    selected: matches!(current, AudioPreset::Custom(_)),
+                    detail: detail(custom, "Set the compressor yourself"),
+                    selected: matches!(current, AudioPreset::Custom(_)) && comparing.is_none(),
+                    ..Default::default()
+                });
+                list.push(ChoiceVm {
+                    label: if comparing.is_some() { "Stop comparing".into() } else { "Compare presets on this scene".into() },
+                    detail: format!("Hear each for {} seconds, then pick the clearest voices", crate::screens::compare::COMPARE_SECS)
+                        .into(),
                     ..Default::default()
                 });
                 list
@@ -784,6 +804,18 @@ impl App {
         match panel {
             Panel::More | Panel::Chapters | Panel::Versions | Panel::Quality | Panel::SubtitleSearch => return self.more_choose(panel, i),
             Panel::Sound => {
+                let n = AudioPreset::BUILT_IN.len() as i32;
+                if i == n + 1 {
+                    // Compare presets / Stop comparing.
+                    if self.playback.as_ref().is_some_and(|pb| pb.compare.is_some()) {
+                        self.cancel_compare();
+                    } else {
+                        self.start_compare();
+                    }
+                    return self.sync_panel();
+                }
+                // Choosing while comparing keeps that one.
+                self.end_compare();
                 if let Some(p) = AudioPreset::BUILT_IN.get(i as usize).copied() {
                     self.set_audio_preset(p);
                 } else {

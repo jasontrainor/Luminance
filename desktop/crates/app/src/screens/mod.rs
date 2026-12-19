@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod collections;
+pub mod compare;
 pub mod filters;
 pub mod grid;
 pub mod home;
