@@ -115,6 +115,8 @@ pub struct App {
     pub trick: crate::screens::trickplay::TrickState,
     pub video_ready: Rc<Cell<bool>>,
     pub settings: Settings,
+    /// Time saved by skipping, startup timings.
+    pub stats: crate::stats::Stats,
     pub device: DeviceInfo,
     pub client: Option<JellyfinClient>,
     pub images: ImageCache,
@@ -194,6 +196,7 @@ impl App {
             trick: Default::default(),
             video_ready,
             settings,
+            stats: crate::stats::Stats::load(),
             device,
             client: None,
             images: ImageCache::new(160),
@@ -512,11 +515,16 @@ impl App {
     }
 
     pub fn notify(&mut self, text: impl Into<String>) {
+        self.notify_for(text, 4);
+    }
+
+    /// A notice that stays up for `seconds`.
+    pub fn notify_for(&mut self, text: impl Into<String>, seconds: u64) {
         let text: String = text.into();
         if let Some(ui) = self.ui() {
             ui.set_notice(text.into());
         }
-        self.notice_until = Some(Instant::now() + Duration::from_secs(4));
+        self.notice_until = Some(Instant::now() + Duration::from_secs(seconds));
     }
 
     /// Called every 250 ms on the UI thread.

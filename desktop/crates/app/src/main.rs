@@ -16,6 +16,7 @@ mod screens;
 mod sessions;
 mod syncplay;
 mod settings;
+mod stats;
 mod video;
 
 use app::{App, with_app};

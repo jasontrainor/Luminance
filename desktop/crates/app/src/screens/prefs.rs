@@ -334,6 +334,12 @@ impl App {
                 &p.skip_intro,
                 "Uses the intro markers your server has found",
             ),
+            Row::action(
+                Id::Key("skip-stats"),
+                "Time saved by skipping",
+                crate::stats::saved_text(self.stats.skipped_seconds),
+                "Intros, recaps and credits you've skipped so far",
+            ),
             Row::toggle(Id::Key("autoplay"), "Play the next episode", p.autoplay_next, "").in_section("Episodes"),
             Row::choice(
                 Id::Key("next-prompt"),

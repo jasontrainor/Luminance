@@ -95,6 +95,8 @@ pub struct PlaybackData {
     pub auto_skipped: Vec<f64>,
     /// Loudness readings, for learning the show's level and the Sound panel's meter.
     pub loudness: crate::screens::loudness::LoudnessLog,
+    /// Seconds of intros, recaps and credits skipped in this episode.
+    pub skipped: f64,
     /// Presets being compared on the current scene.
     pub compare: Option<crate::screens::compare::Compare>,
 }
@@ -205,6 +207,7 @@ impl App {
             auto_skipped: Vec::new(),
             loudness: Default::default(),
             compare: None,
+            skipped: 0.0,
         });
         self.last_activity = Instant::now();
         if self.screen != Screen::Player {
@@ -295,6 +298,11 @@ impl App {
             self.report(pb, 2);
         }
         self.learn_loudness(pb);
+        if pb.skipped > 0.0 {
+            let season = pb.media.season_id.clone().unwrap_or_else(|| pb.media.id.clone());
+            self.stats.add_skipped(&season, pb.skipped);
+            self.stats.save();
+        }
         // Keeps a volume set during playback.
         if self.settings.volumes.contains_key(&pb.preset_key) {
             self.save_settings();
@@ -448,6 +456,9 @@ impl App {
         if queue.is_empty() {
             let _ = self.player.stop();
             self.restore_refresh_rate();
+            if pb.ending {
+                self.season_summary(&pb.media);
+            }
             return self.back();
         }
         let next = queue.remove(0);
@@ -603,14 +614,58 @@ impl App {
             return;
         }
         pb.auto_skipped.push(seg.start);
+        pb.skipped += (seg.end - self.player.state().position).max(0.0);
         let _ = self.player.seek_absolute(seg.end);
         self.osd(if seg.kind == SegmentType::Intro { "Skipped the intro".into() } else { "Skipped the recap".into() });
     }
 
     fn skip_segment(&mut self) {
         if let Some(end) = self.current_segment().map(|s| s.end) {
+            let pos = self.player.state().position;
+            if let Some(pb) = self.playback.as_mut() {
+                pb.skipped += (end - pos).max(0.0);
+            }
             let _ = self.player.seek_absolute(end);
         }
+    }
+
+    /// Moving on before the end (Up next): the rest counts as skipped credits.
+    pub(crate) fn count_skipped_rest(&mut self) {
+        let st = self.player.state();
+        let left = st.duration - st.position;
+        if let Some(pb) = self.playback.as_mut()
+            && left > 1.0
+        {
+            pb.skipped += left;
+        }
+    }
+
+    /// The last episode of a season ended: how much time skipping saved in it.
+    fn season_summary(&mut self, m: &Media) {
+        let (Some(client), Some(season), Some(series)) = (self.client.clone(), m.season_id.clone(), m.series_id.clone()) else {
+            return;
+        };
+        let saved = self.stats.skipped_by_season.get(&season).copied().unwrap_or(0.0);
+        if saved < 30.0 {
+            return;
+        }
+        let (id, name, show) = (m.id.clone(), m.season_name.clone(), m.series_name.clone());
+        // Only when it really was the season's last episode.
+        self.spawn(
+            async move { client.episodes(&series, Some(&season), Source::Cache).await },
+            move |app, r| {
+                if r.ok().and_then(|eps| eps.last().map(|e| e.id.clone())) == Some(id) {
+                    let what = if name.is_empty() { "Season".to_string() } else { name };
+                    app.notify_for(
+                        format!(
+                            "{what} of {show} done · skipping intros and credits saved you {}",
+                            crate::stats::saved_text(saved)
+                        ),
+                        10,
+                    );
+                }
+            },
+        );
     }
 
     /// Picks the subtitle track for the user's language and "Show subtitles" settings.

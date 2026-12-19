@@ -118,6 +118,7 @@ impl App {
 
     /// Plays the next episode without anyone asking, unless it's time to check they're there.
     fn autoplay_next(&mut self) {
+        self.count_skipped_rest();
         self.autoplay_streak += 1;
         let limit = self.settings.playback.still_watching_after;
         if limit > 0 && self.autoplay_streak >= limit {
@@ -164,7 +165,12 @@ impl App {
         let Some(kind) = self.playback.as_ref().and_then(|pb| pb.prompt.as_ref()).map(|p| p.kind.clone()) else { return };
         self.reset_autoplay_streak();
         match (kind, i) {
-            (PromptKind::UpNext, 0) | (PromptKind::StillWatching, 0) => {
+            (PromptKind::UpNext, 0) => {
+                self.count_skipped_rest();
+                self.hide_prompt();
+                self.play_next_in_queue();
+            }
+            (PromptKind::StillWatching, 0) => {
                 self.hide_prompt();
                 self.play_next_in_queue();
             }
