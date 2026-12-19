@@ -32,6 +32,8 @@ fn main() -> anyhow::Result<()> {
         .renderer_name("femtovg".into())
         .require_opengl()
         .select()?;
+    // Matches packaging/jf_fe.desktop, so the desktop shows the right name and icon.
+    slint::set_xdg_app_id("jf_fe")?;
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(3)
