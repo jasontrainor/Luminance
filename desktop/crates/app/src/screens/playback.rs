@@ -79,6 +79,14 @@ pub struct PlaybackData {
     pub osd_until: Option<Instant>,
     pub preset_key: String,
     pub ending: bool,
+    /// Version (media source) asked for; None for the server's default.
+    pub version: Option<String>,
+    /// Up next / still watching card.
+    pub prompt: Option<crate::screens::upnext::Prompt>,
+    /// The viewer turned Up next down for this episode.
+    pub upnext_cancelled: bool,
+    /// Start times of segments already skipped automatically.
+    pub auto_skipped: Vec<f64>,
 }
 
 fn segment_label(kind: SegmentType) -> Option<&'static str> {
@@ -106,11 +114,15 @@ impl App {
     /// Starts playing `m` (an episode, movie, video). `resume` continues from the saved
     /// position. `queue` holds the ids to play next.
     pub fn play_media(&mut self, m: &Media, resume: bool, queue: Vec<String>) {
+        self.play_media_from(m, if resume { m.resume } else { 0.0 }, queue, None);
+    }
+
+    /// Plays `m` from `start_at` seconds; `version` picks a media source.
+    pub fn play_media_from(&mut self, m: &Media, start_at: f64, queue: Vec<String>, version: Option<String>) {
         let Some(client) = self.client.clone() else { return };
         if let Some(old) = self.playback.take() {
             self.report_stopped(&old);
         }
-        let start_at = if resume { m.resume } else { 0.0 };
         // Sound preset: remembered for the series/movie, else the default.
         let preset_key = m.series_id.clone().unwrap_or_else(|| m.id.clone());
         let preset = self
@@ -147,6 +159,10 @@ impl App {
             osd_until: None,
             preset_key,
             ending: false,
+            version: version.clone(),
+            prompt: None,
+            upnext_cancelled: false,
+            auto_skipped: Vec::new(),
         });
         self.last_activity = Instant::now();
         if self.screen != Screen::Player {
@@ -167,7 +183,13 @@ impl App {
         self.sync_player_controls();
 
         let id = m.id.clone();
-        let opts = PlaybackOptions { start_ticks: Some(seconds_to_ticks(start_at)), ..Default::default() };
+        let mbps = self.settings.playback.max_bitrate_mbps;
+        let opts = PlaybackOptions {
+            start_ticks: Some(seconds_to_ticks(start_at)),
+            media_source_id: version,
+            max_streaming_bitrate: (mbps > 0).then_some(i64::from(mbps) * 1_000_000),
+            ..Default::default()
+        };
         self.spawn_for_screen(
             async move {
                 let (info, segments) = tokio::join!(client.playback_info(&id, opts), client.media_segments(&id));
@@ -366,7 +388,7 @@ impl App {
         self.back();
     }
 
-    fn play_next_in_queue(&mut self) {
+    pub(crate) fn play_next_in_queue(&mut self) {
         let Some(pb) = self.playback.take() else { return };
         self.mpris_send(MprisUpdate::Stopped);
         self.report_stopped(&pb);
@@ -477,7 +499,12 @@ impl App {
             p.set_ends_at_text(if st.duration > 0.0 { format!("Ends at {ends}") } else { String::new() }.into());
         }
         p.set_overlay_visible(pb.overlay);
-        let skip = self.current_segment().and_then(|s| segment_label(s.kind)).unwrap_or("");
+        // Up next replaces Skip credits.
+        let skip = self
+            .current_segment()
+            .filter(|s| !(s.kind == SegmentType::Outro && pb.prompt.is_some()))
+            .and_then(|s| segment_label(s.kind))
+            .unwrap_or("");
         p.set_skip_label(skip.into());
         p.set_skip_focused(!pb.overlay && !skip.is_empty());
         if pb.controls.first() == Some(&"pp") {
@@ -485,17 +512,40 @@ impl App {
             self.sync_player_controls();
         }
         self.push_remote_state();
+        self.upnext_tick();
         if finished {
-            self.play_next_in_queue();
+            self.playback_finished();
         }
     }
 
     fn current_segment(&self) -> Option<&MediaSegment> {
         let pb = self.playback.as_ref()?;
         let pos = self.player.state().position;
-        pb.segments
-            .iter()
-            .find(|s| pos >= s.start && pos < s.end - 2.0 && segment_label(s.kind).is_some())
+        let intros = self.settings.playback.skip_intro != "off";
+        pb.segments.iter().find(|s| {
+            pos >= s.start
+                && pos < s.end - 2.0
+                && segment_label(s.kind).is_some()
+                && (intros || !matches!(s.kind, SegmentType::Intro | SegmentType::Recap))
+        })
+    }
+
+    /// "Skip automatically": jumps past an intro or recap once, as it starts.
+    pub(crate) fn auto_skip(&mut self) {
+        if self.settings.playback.skip_intro != "auto" {
+            return;
+        }
+        let Some(seg) = self.current_segment().cloned() else { return };
+        if !matches!(seg.kind, SegmentType::Intro | SegmentType::Recap) {
+            return;
+        }
+        let Some(pb) = self.playback.as_mut() else { return };
+        if pb.auto_skipped.contains(&seg.start) {
+            return;
+        }
+        pb.auto_skipped.push(seg.start);
+        let _ = self.player.seek_absolute(seg.end);
+        self.osd(if seg.kind == SegmentType::Intro { "Skipped the intro".into() } else { "Skipped the recap".into() });
     }
 
     fn skip_segment(&mut self) {
@@ -536,8 +586,8 @@ impl App {
         // (id, tooltip, icon). The left group ends at "vol"; the rest sit on the right.
         let mut list: Vec<(&'static str, String, &'static str)> = vec![
             if st.paused { ("pp", "Play".into(), "play") } else { ("pp", "Pause".into(), "pause") },
-            ("back", "Back 10 seconds".into(), "replay"),
-            ("fwd", "Forward 30 seconds".into(), "forward"),
+            ("back", format!("Back {} seconds", self.settings.playback.skip_back_seconds), "replay"),
+            ("fwd", format!("Forward {} seconds", self.settings.playback.skip_forward_seconds), "forward"),
         ];
         if !pb.queue.is_empty() {
             list.push(("next", "Next episode".into(), "next"));
@@ -564,6 +614,8 @@ impl App {
         p.set_muted(st.muted);
         p.set_focus_zone(if panel_open { 2 } else { zone });
         p.set_focus_index(index);
+        p.set_skip_back_text(self.settings.playback.skip_back_seconds.to_string().into());
+        p.set_skip_forward_text(self.settings.playback.skip_forward_seconds.to_string().into());
     }
 
     fn panel_choices(&self, panel: Panel) -> Vec<ChoiceVm> {
@@ -745,13 +797,21 @@ impl App {
         self.push_remote_state();
     }
 
-    fn osd(&mut self, text: String) {
+    pub(crate) fn osd(&mut self, text: String) {
         if let Some(pb) = self.playback.as_mut() {
             pb.osd_until = Some(Instant::now() + Duration::from_millis(1500));
         }
         if let Some(ui) = self.ui() {
             ui.global::<PlayerState>().set_osd(text.into());
         }
+    }
+
+    pub fn skip_back_secs(&self) -> f64 {
+        f64::from(self.settings.playback.skip_back_seconds.max(1))
+    }
+
+    pub fn skip_forward_secs(&self) -> f64 {
+        f64::from(self.settings.playback.skip_forward_seconds.max(1))
     }
 
     fn seek_by(&mut self, s: f64) {
@@ -767,8 +827,8 @@ impl App {
             "pp" => {
                 let _ = self.player.toggle_pause();
             }
-            "back" => self.seek_by(-10.0),
-            "fwd" => self.seek_by(30.0),
+            "back" => self.seek_by(-self.skip_back_secs()),
+            "fwd" => self.seek_by(self.skip_forward_secs()),
             "sound" => self.open_panel(Panel::Sound),
             "audio" => self.open_panel(Panel::Audio),
             "subs" => self.open_panel(Panel::Subtitles),
@@ -791,6 +851,10 @@ impl App {
             }
             return;
         };
+        if pb.prompt.is_some() && pb.panel.is_none() && self.prompt_nav(nav) {
+            return;
+        }
+        let Some(pb) = self.playback.as_mut() else { return };
         // Side panel.
         if let Some(panel) = pb.panel {
             let n = self.panel_choices(panel).len() as i32;
@@ -820,12 +884,12 @@ impl App {
                 let _ = self.player.toggle_pause();
                 pb.overlay = true;
             }
-            Nav::SeekBack => self.seek_by(-10.0),
-            Nav::SeekForward => self.seek_by(30.0),
+            Nav::SeekBack => self.seek_by(-self.skip_back_secs()),
+            Nav::SeekForward => self.seek_by(self.skip_forward_secs()),
             Nav::Menu => return self.open_panel(Panel::Sound),
             _ if !pb.overlay => match nav {
-                Nav::Left => self.seek_by(-10.0),
-                Nav::Right => self.seek_by(30.0),
+                Nav::Left => self.seek_by(-self.skip_back_secs()),
+                Nav::Right => self.seek_by(self.skip_forward_secs()),
                 Nav::Select => {
                     if self.current_segment().is_some() {
                         self.skip_segment();
@@ -843,8 +907,8 @@ impl App {
                 _ => {}
             },
             _ => match (pb.zone, nav) {
-                (0, Nav::Left) => self.seek_by(-10.0),
-                (0, Nav::Right) => self.seek_by(30.0),
+                (0, Nav::Left) => self.seek_by(-self.skip_back_secs()),
+                (0, Nav::Right) => self.seek_by(self.skip_forward_secs()),
                 (0, Nav::Down) => pb.zone = 1,
                 (0, Nav::Select) => {
                     let _ = self.player.toggle_pause();
@@ -868,6 +932,7 @@ impl App {
     }
 
     pub fn player_activity(&mut self) {
+        self.autoplay_streak = 0;
         if let Some(pb) = self.playback.as_mut()
             && !pb.overlay
         {

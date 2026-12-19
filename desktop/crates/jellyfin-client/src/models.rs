@@ -634,6 +634,8 @@ pub struct PlaybackInfo {
     pub url: String,
     /// How the server will deliver it.
     pub play_method: PlayMethod,
+    /// Every version of the item: (media source id, name).
+    pub versions: Vec<(String, String)>,
 }
 
 /// A playback report (start / progress / stopped). Build one per tick from the player state.

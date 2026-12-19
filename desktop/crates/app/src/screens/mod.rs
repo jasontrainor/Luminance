@@ -8,3 +8,4 @@ pub mod login;
 pub mod playback;
 pub mod prefs;
 pub mod settings;
+pub mod upnext;

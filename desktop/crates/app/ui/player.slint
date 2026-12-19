@@ -78,6 +78,19 @@ export component PlayerOverlay inherits Rectangle {
     callback exit-clicked();
     callback volume-to(float);
 
+    in property <string> skip-back-text: "10";
+    in property <string> skip-forward-text: "30";
+    // Up next / still watching card.
+    in property <bool> prompt-visible;
+    in property <string> prompt-heading;
+    in property <string> prompt-text;
+    in property <string> prompt-detail;
+    in property <string> prompt-primary;
+    in property <string> prompt-secondary;
+    in property <float> prompt-progress;
+    in property <int> prompt-focus;
+    callback prompt-clicked(int);
+
     // m:ss or h:mm:ss for a seek preview.
     pure function clock(t: float) -> string {
         let h = floor(t / 3600);
@@ -209,7 +222,7 @@ export component PlayerOverlay inherits Rectangle {
             for b[i] in root.controls: IconButton {
                 icon: b.icon;
                 tip: b.label;
-                badge: b.id == "back" ? "10" : (b.id == "fwd" ? "30" : "");
+                badge: b.id == "back" ? root.skip-back-text : (b.id == "fwd" ? root.skip-forward-text : "");
                 focused: root.focus-zone == 1 && root.focus-index == i;
                 hovered => { root.control-hovered(i); }
                 clicked => { root.control-clicked(i); }
@@ -290,6 +303,56 @@ export component PlayerOverlay inherits Rectangle {
                     focused: root.focus-zone == 1 && root.focus-index == root.controls.length + i;
                     hovered => { root.control-hovered(root.controls.length + i); }
                     clicked => { root.control-clicked(root.controls.length + i); }
+                }
+            }
+        }
+    }
+
+    // Up next / still watching: bottom right, above the controls when they show.
+    if root.prompt-visible: Rectangle {
+        width: 420px * Theme.s;
+        height: card.preferred-height;
+        x: parent.width - self.width - Theme.pad;
+        y: parent.height - self.height - (root.overlay-visible ? 210px : 60px) * Theme.s;
+        animate y { duration: 180ms; }
+        border-radius: Theme.radius * 1.6;
+        background: #10131bf0;
+        border-width: 1px;
+        border-color: #ffffff18;
+        drop-shadow-blur: 30px * Theme.s;
+        drop-shadow-color: #00000080;
+        card := VerticalLayout {
+            padding: 20px * Theme.s;
+            spacing: 6px * Theme.s;
+            Text { text: root.prompt-heading; color: Theme.accent; font-size: Theme.fs-small; font-weight: 700; }
+            Text { text: root.prompt-text; color: Theme.text; font-size: Theme.fs-body * 1.1; font-weight: 700; wrap: word-wrap; }
+            Text { text: root.prompt-detail; color: Theme.text-dim; font-size: Theme.fs-small; }
+            if root.prompt-progress > 0: Rectangle {
+                height: 4px * Theme.s;
+                border-radius: 2px * Theme.s;
+                background: #ffffff20;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * root.prompt-progress;
+                    border-radius: parent.border-radius;
+                    background: Theme.progress;
+                    animate width { duration: 1s; }
+                }
+            }
+            Rectangle { height: 6px * Theme.s; }
+            HorizontalLayout {
+                spacing: 10px * Theme.s;
+                FocusButton {
+                    text: root.prompt-primary;
+                    icon: "▶";
+                    primary: true;
+                    focused: root.prompt-focus == 0;
+                    clicked => { root.prompt-clicked(0); }
+                }
+                FocusButton {
+                    text: root.prompt-secondary;
+                    focused: root.prompt-focus == 1;
+                    clicked => { root.prompt-clicked(1); }
                 }
             }
         }

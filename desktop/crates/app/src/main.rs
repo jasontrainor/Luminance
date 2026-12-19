@@ -254,6 +254,7 @@ fn wire_callbacks(ui: &MainWindow) {
     p.on_panel_clicked(|i| with_app(move |a| a.player_panel_clicked(i)));
     p.on_seek_to(|t| with_app(move |a| a.player_seek_to(t)));
     p.on_exit_clicked(|| with_app(|a| a.stop_playback()));
+    p.on_prompt_clicked(|i| with_app(move |a| a.prompt_clicked(i)));
     p.on_volume_to(|v| with_app(move |a| a.set_volume(f64::from(v))));
     p.on_skip_clicked(|| with_app(|a| a.player_skip_clicked()));
 

@@ -77,6 +77,8 @@ pub struct App {
     pub speaker_last_playing: Option<&'static str>,
     /// The display mode changed for the video playing (refresh-rate matching), to undo.
     pub refresh_switched: Option<crate::display::Switched>,
+    /// Episodes played one after another with no button pressed (for "still watching?").
+    pub autoplay_streak: u32,
     pub video_ready: Rc<Cell<bool>>,
     pub settings: Settings,
     pub device: DeviceInfo,
@@ -141,6 +143,7 @@ impl App {
             speaker_test: None,
             speaker_last_playing: None,
             refresh_switched: None,
+            autoplay_streak: 0,
             video_ready,
             settings,
             device,
@@ -385,6 +388,7 @@ impl App {
 
     pub fn nav(&mut self, nav: Nav) {
         self.last_activity = Instant::now();
+        self.autoplay_streak = 0;
         match nav {
             Nav::Fullscreen => return self.toggle_fullscreen(),
             Nav::Home if self.client.is_some() && self.screen != Screen::Player => return self.open_tab(0),

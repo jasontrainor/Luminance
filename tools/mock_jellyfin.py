@@ -320,7 +320,9 @@ class H(BaseHTTPRequestHandler):
         if m:
             it = ITEMS.get(m.group(1), {})
             segs = [{"Id": uuid.uuid4().hex, "ItemId": m.group(1), "Type": "Intro",
-                     "StartTicks": 5 * TICKS, "EndTicks": 25 * TICKS}] if it.get("Type") == "Episode" else []
+                     "StartTicks": 5 * TICKS, "EndTicks": 25 * TICKS},
+                    {"Id": uuid.uuid4().hex, "ItemId": m.group(1), "Type": "Outro",
+                     "StartTicks": int((RUNTIME - 40) * TICKS), "EndTicks": int(RUNTIME * TICKS)}] if it.get("Type") == "Episode" else []
             return self.send_json({"Items": segs, "TotalRecordCount": len(segs), "StartIndex": 0})
         m = re.match(r"^/Items/([^/]+)/Images/([A-Za-z]+)", p)
         if m:

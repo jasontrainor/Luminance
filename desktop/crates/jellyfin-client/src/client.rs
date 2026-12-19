@@ -701,9 +701,25 @@ impl JellyfinClient {
         if sources.is_empty() {
             return Err(Error::NotFound("no media source".into()));
         }
+        let versions = sources
+            .iter()
+            .enumerate()
+            .filter_map(|(i, m)| {
+                let id = m.id.clone()?;
+                let name = m.name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| format!("Version {}", i + 1));
+                Some((id, name))
+            })
+            .collect();
         let ms = sources.swap_remove(idx);
         let (url, play_method) = self.stream_url(item_id, &ms, resp.play_session_id.as_deref(), &s.access_token, direct)?;
-        Ok(PlaybackInfo { item_id: item_id.to_string(), play_session_id: resp.play_session_id, media_source: ms, url, play_method })
+        Ok(PlaybackInfo {
+            item_id: item_id.to_string(),
+            play_session_id: resp.play_session_id,
+            media_source: ms,
+            url,
+            play_method,
+            versions,
+        })
     }
 
     fn stream_url(

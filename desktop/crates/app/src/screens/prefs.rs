@@ -312,7 +312,51 @@ impl App {
     }
 
     pub(crate) fn playback_rows(&self) -> Vec<Row> {
-        Vec::new()
+        let p = &self.settings.playback;
+        let secs = |v: &[u32]| v.iter().map(|s| (s.to_string(), format!("{s} seconds"))).collect::<Vec<_>>();
+        let mut quality: Vec<(String, String)> = vec![("0".into(), "Original (no conversion)".into())];
+        quality.extend([120, 80, 60, 40, 20, 10, 8, 4, 2, 1].iter().map(|m| (m.to_string(), format!("{m} Mbit/s"))));
+        vec![
+            Row::choice_owned(Id::Key("skip-back"), "Skip back", secs(&[5, 10, 15, 30]), &p.skip_back_seconds.to_string(), "")
+                .in_section("Skipping"),
+            Row::choice_owned(
+                Id::Key("skip-forward"),
+                "Skip forward",
+                secs(&[10, 15, 30, 60]),
+                &p.skip_forward_seconds.to_string(),
+                "",
+            ),
+            Row::choice(
+                Id::Key("skip-intro"),
+                "Intros and recaps",
+                &[("ask", "Show a Skip button"), ("auto", "Skip automatically"), ("off", "Play them")],
+                &p.skip_intro,
+                "Uses the intro markers your server has found",
+            ),
+            Row::toggle(Id::Key("autoplay"), "Play the next episode", p.autoplay_next, "").in_section("Episodes"),
+            Row::choice(
+                Id::Key("next-prompt"),
+                "Up next",
+                &[("credits", "At the credits"), ("end", "Last 30 seconds"), ("off", "Only when it ends")],
+                &p.next_prompt,
+                "When to show the next episode with a countdown",
+            ),
+            Row::choice(
+                Id::Key("still-watching"),
+                "Ask if you're still watching",
+                &[("0", "Never"), ("2", "After 2 episodes"), ("3", "After 3 episodes"), ("5", "After 5 episodes")],
+                &p.still_watching_after.to_string(),
+                "Counts episodes played in a row with no button pressed",
+            ),
+            Row::choice_owned(
+                Id::Key("bitrate"),
+                "Streaming quality",
+                quality,
+                &p.max_bitrate_mbps.to_string(),
+                "Above this the server converts the video. Original plays the file as it is.",
+            )
+            .in_section("Quality"),
+        ]
     }
 
     pub(crate) fn home_rows(&self) -> Vec<Row> {
@@ -343,6 +387,7 @@ impl App {
             }
             ("smooth", _) => self.settings.video.smooth_motion = on,
             ("sub-override", _) => self.settings.subtitles.override_styled = on,
+            ("autoplay", _) => self.settings.playback.autoplay_next = on,
             ("match-refresh", _) => {
                 self.settings.video.match_refresh = on;
                 if !on {
@@ -376,6 +421,12 @@ impl App {
             "sub-color" => self.settings.subtitles.color = value.into(),
             "sub-bg" => self.settings.subtitles.background = value.into(),
             "sub-pos" => self.settings.subtitles.position = value.into(),
+            "skip-back" => self.settings.playback.skip_back_seconds = value.parse().unwrap_or(10),
+            "skip-forward" => self.settings.playback.skip_forward_seconds = value.parse().unwrap_or(30),
+            "skip-intro" => self.settings.playback.skip_intro = value.into(),
+            "next-prompt" => self.settings.playback.next_prompt = value.into(),
+            "still-watching" => self.settings.playback.still_watching_after = value.parse().unwrap_or(0),
+            "bitrate" => self.settings.playback.max_bitrate_mbps = value.parse().unwrap_or(0),
             "quality" => self.settings.video.quality = value.into(),
             _ => {}
         }

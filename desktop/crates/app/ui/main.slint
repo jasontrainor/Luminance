@@ -134,6 +134,17 @@ export global PlayerState {
     callback panel-clicked(int);
     callback seek-to(float);
     callback skip-clicked();
+    in property <string> skip-back-text: "10";
+    in property <string> skip-forward-text: "30";
+    in property <bool> prompt-visible;
+    in property <string> prompt-heading;
+    in property <string> prompt-text;
+    in property <string> prompt-detail;
+    in property <string> prompt-primary;
+    in property <string> prompt-secondary;
+    in property <float> prompt-progress;
+    in property <int> prompt-focus;
+    callback prompt-clicked(int);
 }
 
 export global LoginState {
@@ -364,6 +375,17 @@ export component MainWindow inherits Window {
         volume: PlayerState.volume;
         muted: PlayerState.muted;
         exit-clicked => { PlayerState.exit-clicked(); }
+        skip-back-text: PlayerState.skip-back-text;
+        skip-forward-text: PlayerState.skip-forward-text;
+        prompt-visible: PlayerState.prompt-visible;
+        prompt-heading: PlayerState.prompt-heading;
+        prompt-text: PlayerState.prompt-text;
+        prompt-detail: PlayerState.prompt-detail;
+        prompt-primary: PlayerState.prompt-primary;
+        prompt-secondary: PlayerState.prompt-secondary;
+        prompt-progress: PlayerState.prompt-progress;
+        prompt-focus: PlayerState.prompt-focus;
+        prompt-clicked(i) => { PlayerState.prompt-clicked(i); }
         volume-to(v) => { PlayerState.volume-to(v); }
         focus-zone: PlayerState.focus-zone;
         focus-index: PlayerState.focus-index;
