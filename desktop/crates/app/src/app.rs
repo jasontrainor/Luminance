@@ -54,6 +54,7 @@ pub enum Tab {
     Collections,
     Favourites,
     Playlists,
+    LiveTv,
     Search,
     Settings,
 }
@@ -66,6 +67,7 @@ impl Tab {
             Tab::Collections => "Collections".into(),
             Tab::Favourites => "Favourites".into(),
             Tab::Playlists => "Playlists".into(),
+            Tab::LiveTv => "Live TV".into(),
             Tab::Search => "Search".into(),
             Tab::Settings => "Settings".into(),
         }
@@ -99,6 +101,8 @@ pub struct App {
     pub new_playlist_name: String,
     /// The server has collections (for the Collections tab).
     pub has_collections: bool,
+    /// The server has Live TV (for the tab).
+    pub has_live_tv: bool,
     /// Subtitles are lifted above the player controls.
     pub subs_raised: bool,
     /// Seek preview thumbnails for the item playing.
@@ -176,6 +180,7 @@ impl App {
             pending_playlist_items: Vec::new(),
             new_playlist_name: String::new(),
             has_collections: false,
+            has_live_tv: false,
             subs_raised: false,
             trick: Default::default(),
             video_ready,
@@ -373,6 +378,9 @@ impl App {
         }
         tabs.push(Tab::Favourites);
         tabs.push(Tab::Playlists);
+        if self.has_live_tv {
+            tabs.push(Tab::LiveTv);
+        }
         tabs.push(Tab::Search);
         tabs.push(Tab::Settings);
         self.tabs = tabs;
@@ -406,6 +414,7 @@ impl App {
             Tab::Collections => self.open_collections(),
             Tab::Favourites => self.open_favourites(),
             Tab::Playlists => self.open_playlists(),
+            Tab::LiveTv => self.open_live_tv(),
             Tab::Settings => {
                 self.show(Screen::Settings, false);
                 self.settings_ui = Default::default();

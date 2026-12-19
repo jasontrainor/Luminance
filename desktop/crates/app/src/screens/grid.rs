@@ -55,6 +55,8 @@ pub struct GridData {
     pub empty_text: Option<String>,
     /// Search: which kind of results ("all", "Movie", "Series", "Episode", "Person").
     pub search_type: String,
+    /// Live TV channels or recordings, loaded all at once.
+    pub custom: Option<crate::screens::livetv::CustomGrid>,
 }
 
 /// `GridData::focus` for the toolbar row.
@@ -135,7 +137,7 @@ impl App {
         }
     }
 
-    fn start_grid(&mut self, title: String, query: ItemsQuery, search: bool) {
+    pub(crate) fn start_grid(&mut self, title: String, query: ItemsQuery, search: bool) {
         self.grid = GridData {
             search,
             query,
@@ -151,6 +153,9 @@ impl App {
 
     /// Starts the list over with the current sort and filters.
     fn reload_grid(&mut self) {
+        if self.grid.custom.is_some() {
+            return self.load_custom_grid();
+        }
         if !self.grid.search && !self.grid.keep_order {
             self.grid.view.apply(&mut self.grid.query, self.grid.kind);
         }
@@ -221,7 +226,7 @@ impl App {
         });
     }
 
-    fn append_grid(&mut self, items: Vec<Media>, total: u32) {
+    pub(crate) fn append_grid(&mut self, items: Vec<Media>, total: u32) {
         let wide = self.grid_wide();
         for m in items {
             let (c, k) = self.card(&m, wide);
@@ -239,10 +244,10 @@ impl App {
     /// Search results mix posters and episodes; episodes look better wide, but one grid
     /// can only have one card shape, so search uses posters.
     fn grid_wide(&self) -> bool {
-        false
+        self.grid.custom == Some(crate::screens::livetv::CustomGrid::Channels)
     }
 
-    fn sync_grid(&self, full: bool) {
+    pub(crate) fn sync_grid(&self, full: bool) {
         let Some(ui) = self.ui() else { return };
         let g = ui.global::<GridState>();
         if full {
@@ -300,6 +305,13 @@ impl App {
                 ("type:Episode", "Episodes".into(), mark("Episode")),
                 ("type:Person", "People".into(), mark("Person")),
             ];
+        }
+        match self.grid.custom {
+            Some(crate::screens::livetv::CustomGrid::Channels) => {
+                return vec![("guide", "Guide".into(), "≡"), ("recordings", "Recordings".into(), "●")];
+            }
+            Some(crate::screens::livetv::CustomGrid::Recordings) => return Vec::new(),
+            None => {}
         }
         if self.grid.keep_order {
             return vec![("playall", "Play all".into(), "▶")];
@@ -517,6 +529,12 @@ impl App {
                 let items = self.grid.items.clone();
                 self.play_all(items);
             }
+            "guide" => {
+                if let Some(c) = self.focused_channel() {
+                    self.open_guide(c);
+                }
+            }
+            "recordings" => self.open_recordings(),
             t if t.starts_with("type:") => {
                 self.grid.search_type = t.trim_start_matches("type:").replace("all", "");
                 self.grid.searched_for = "\u{0}".into(); // search again

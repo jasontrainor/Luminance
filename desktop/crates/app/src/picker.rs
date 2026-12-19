@@ -16,6 +16,8 @@ pub enum Purpose {
     SendTo { item_ids: Vec<String>, start: f64, sessions: Vec<String> },
     /// SyncPlay: leave / new group / join one.
     SyncPlay { groups: Vec<String> },
+    /// A channel's guide; which programmes are on now.
+    Guide { channel: Box<crate::data::Media>, on_now: Vec<bool> },
 }
 
 pub struct Picker {
@@ -110,6 +112,13 @@ impl App {
                 }
             }
             Purpose::SyncPlay { groups } => self.syncplay_chosen(i, groups),
+            Purpose::Guide { channel, on_now } => {
+                if on_now.get(i).copied().unwrap_or(false) {
+                    self.play_media(&channel, false, Vec::new());
+                } else {
+                    self.notify("That's not on yet");
+                }
+            }
         }
     }
 }

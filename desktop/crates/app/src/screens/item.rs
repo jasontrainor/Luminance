@@ -33,6 +33,9 @@ impl App {
         if m.kind == "Person" {
             return self.open_person(&m.id, &m.name);
         }
+        if m.kind == "TvChannel" {
+            return self.play_media(m, false, Vec::new());
+        }
         if m.is_container() {
             return self.open_folder(m);
         }

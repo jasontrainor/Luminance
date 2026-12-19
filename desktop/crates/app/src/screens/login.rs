@@ -379,7 +379,9 @@ impl App {
         }
         self.home = Default::default();
         self.has_collections = false;
+        self.has_live_tv = false;
         self.check_collections();
+        self.check_live_tv();
         self.open_tab(0);
     }
 

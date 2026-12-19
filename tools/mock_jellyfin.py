@@ -64,6 +64,30 @@ def person(name, kind, role, img):
     return d
 
 
+def iso(t):
+    import datetime
+    return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.0000000Z")
+
+
+def programs(channel_id, n=8):
+    """Half-hour programmes from the one on now."""
+    import time
+    start = int(time.time()) // 1800 * 1800
+    names = ["Beaver News", "Dam Builders", "Pond Watch", "Night Swim", "Timber Talk", "Lodge Cooking"]
+    return [{"Id": nid("prog", channel_id, str(k)), "Name": names[(k + len(channel_id)) % len(names)], "Type": "Program",
+             "ChannelId": channel_id, "StartDate": iso(start + k * 1800), "EndDate": iso(start + (k + 1) * 1800),
+             "Overview": "A programme about beavers."} for k in range(n)]
+
+
+def build_live_tv():
+    for n, name in enumerate(["Beaver One", "Pond TV", "Lodge Channel"]):
+        cid = nid("channel", name)
+        add({"Id": cid, "Name": name, "Type": "TvChannel", "ChannelNumber": str(n + 1), "MediaType": "Video",
+             "IsFolder": False, "ImageTags": {"Primary": f"p{n}"}})
+    add({"Id": nid("rec", "1"), "Name": "Beaver News (recorded)", "Type": "Recording", "MediaType": "Video",
+         "IsFolder": False, "ImageTags": {"Primary": "p4"}, "RunTimeTicks": int(RUNTIME * TICKS)})
+
+
 def build_library():
     movies = add({"Id": nid("lib", "movies"), "Name": "Movies", "Type": "CollectionFolder",
                   "CollectionType": "movies", "IsFolder": True, "ImageTags": {}})
@@ -382,6 +406,20 @@ class H(BaseHTTPRequestHandler):
             seasons = [season] if season else CHILDREN.get(m.group(1), [])
             eps = [item_by_id(e) for s in seasons for e in CHILDREN.get(s, [])]
             return self.send_json(self.page(eps, q))
+        if p == "/LiveTv/Info":
+            return self.send_json({"IsEnabled": True, "Services": [{"Name": "Mock tuner"}]})
+        if p == "/LiveTv/Channels":
+            chans = [dict(v) for v in ITEMS.values() if v["Type"] == "TvChannel"]
+            for c in chans:
+                c["CurrentProgram"] = programs(c["Id"], 1)[0]
+            return self.send_json({"Items": chans, "TotalRecordCount": len(chans), "StartIndex": 0})
+        if p == "/LiveTv/Programs":
+            cid = q.get("channelIds", [""])[0]
+            progs = programs(cid)
+            return self.send_json({"Items": progs, "TotalRecordCount": len(progs), "StartIndex": 0})
+        if p == "/LiveTv/Recordings":
+            recs = [dict(v) for v in ITEMS.values() if v["Type"] == "Recording"]
+            return self.send_json({"Items": recs, "TotalRecordCount": len(recs), "StartIndex": 0})
         if p == "/Persons":
             term = (q.get("searchTerm", [""])[0] or "").lower()
             people = [dict(v) for v in ITEMS.values() if v["Type"] == "Person" and term in v["Name"].lower()]
@@ -553,6 +591,7 @@ def main():
     make_trickplay(VIDEO, a.frames_dir)
     build_library()
     add_many(a.many)
+    build_live_tv()
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
     print(f"mock jellyfin on http://127.0.0.1:{a.port} ({len(ITEMS)} items)", flush=True)
     srv.serve_forever()

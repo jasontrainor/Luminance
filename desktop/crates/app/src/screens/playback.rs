@@ -1105,6 +1105,23 @@ fn uses_12h(format: &str) -> bool {
 }
 
 /// The local UTC offset, read once from /etc/localtime via the TZ database (falls back to 0).
+/// A server time (epoch ms) as a local clock time in the user's format.
+pub fn local_clock(epoch_ms: i64, format: &str) -> String {
+    clock_at(epoch_ms.div_euclid(1000), format)
+}
+
+/// Local clock time for epoch seconds.
+fn clock_at(epoch_secs: i64, format: &str) -> String {
+    let day = (epoch_secs + local_offset_seconds()).rem_euclid(86_400);
+    let (h, m) = (day / 3600, (day / 60) % 60);
+    if uses_12h(format) {
+        let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+        format!("{h12}:{m:02} {}", if h < 12 { "am" } else { "pm" })
+    } else {
+        format!("{h:02}:{m:02}")
+    }
+}
+
 fn local_offset_seconds() -> i64 {
     use std::sync::OnceLock;
     static OFFSET: OnceLock<i64> = OnceLock::new();

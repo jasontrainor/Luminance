@@ -244,6 +244,10 @@ pub struct MediaSource {
     pub default_subtitle_stream_index: Option<i32>,
     /// True if intro/outro segments exist.
     pub has_segments: bool,
+    /// Live TV: the stream the server opened for this source.
+    pub live_stream_id: Option<String>,
+    /// Live TV: a stream without an end.
+    pub is_infinite_stream: bool,
 }
 
 /// A chapter marker.

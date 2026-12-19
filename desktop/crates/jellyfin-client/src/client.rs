@@ -753,6 +753,9 @@ impl JellyfinClient {
                 if let Some(ps) = play_session_id {
                     qp.append_pair("playSessionId", ps);
                 }
+                if let Some(ls) = &ms.live_stream_id {
+                    qp.append_pair("liveStreamId", ls);
+                }
                 qp.append_pair("deviceId", &self.inner.device.device_id);
                 if let Some(tag) = &ms.etag {
                     qp.append_pair("tag", tag);

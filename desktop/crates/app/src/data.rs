@@ -36,6 +36,10 @@ pub struct Media {
     pub status: String,
     /// For extras: "BehindTheScenes", "DeletedScene", …
     pub extra_type: String,
+    /// Live TV: channel number, and what's on now ("News · until 21:30" is built later).
+    pub channel_number: String,
+    pub now_title: String,
+    pub now_end: Option<i64>,
     pub primary: Option<(String, String)>,
     pub backdrop: Option<(String, String)>,
     pub logo: Option<(String, String)>,
@@ -90,6 +94,9 @@ impl From<&Item> for Media {
             collection_type: i.collection_type.clone().unwrap_or_default(),
             status: i.status.clone().unwrap_or_default(),
             extra_type: i.extra_type.clone().unwrap_or_default(),
+            channel_number: i.channel_number.clone().unwrap_or_default(),
+            now_title: i.current_program.as_ref().and_then(|p| p.name.clone()).unwrap_or_default(),
+            now_end: i.current_program.as_ref().and_then(|p| p.end_date.as_deref()).and_then(jellyfin_client::parse_iso_ms),
             primary: i.primary(),
             backdrop: i.backdrop(),
             logo: i.logo(),
@@ -142,11 +149,17 @@ impl Media {
 
     /// Title for wide cards: the show for episodes.
     pub fn wide_title(&self) -> String {
+        if self.kind == "TvChannel" && !self.channel_number.is_empty() {
+            return format!("{} · {}", self.channel_number, self.name);
+        }
         if self.is_episode() && !self.series_name.is_empty() { self.series_name.clone() } else { self.name.clone() }
     }
 
     /// "S1E1 · Born to Be Beavers" for episodes, the year otherwise.
     pub fn wide_subtitle(&self) -> String {
+        if self.kind == "TvChannel" {
+            return if self.now_title.is_empty() { String::new() } else { format!("Now: {}", self.now_title) };
+        }
         if self.is_episode() {
             match &self.episode_label {
                 Some(l) => format!("{l} · {}", self.name),
