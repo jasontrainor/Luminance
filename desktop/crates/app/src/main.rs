@@ -6,6 +6,7 @@ mod discovery;
 mod gamepad;
 mod gl;
 mod images;
+mod mpris;
 mod nav;
 mod osk;
 mod remote;
@@ -54,6 +55,7 @@ fn main() -> anyhow::Result<()> {
     let _app = App::install(App::new(&ui, runtime.handle().clone(), player, video_ready, settings));
 
     wire_callbacks(&ui);
+    with_app(|a| a.mpris = mpris::start());
 
     gamepad::start(
         |n| {

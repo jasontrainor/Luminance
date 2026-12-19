@@ -90,6 +90,9 @@ pub struct App {
     pub playback: Option<PlaybackData>,
     pub settings_focus: i32,
     pub osk: crate::osk::OskData,
+    pub mpris: Option<tokio::sync::mpsc::UnboundedSender<crate::mpris::MprisUpdate>>,
+    /// Last (playing, whole seconds) sent to MPRIS, to send only changes.
+    pub mpris_last: Option<(bool, i64)>,
 
     pub remote: Option<remote_server::RemoteHandle>,
     pub remote_shared: crate::remote::SharedClient,
@@ -142,6 +145,8 @@ impl App {
             playback: None,
             settings_focus: 0,
             osk: Default::default(),
+            mpris: None,
+            mpris_last: None,
             remote: None,
             remote_shared: Default::default(),
             remote_status: "Off".into(),

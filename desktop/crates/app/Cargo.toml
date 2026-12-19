@@ -10,6 +10,7 @@ dirs = "7.0.0"
 gilrs = "0.11.2"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 jellyfin-client = { version = "0.1.0", path = "../jellyfin-client" }
+mpris-server = { version = "0.11", features = ["tokio"] }
 player = { version = "0.1.0", path = "../player" }
 remote-server = { version = "0.1.0", path = "../remote-server" }
 serde = { version = "1.0.230", features = ["derive"] }

@@ -4,6 +4,7 @@
 use crate::app::{App, format_time};
 use crate::data::Media;
 use crate::nav::Nav;
+use crate::mpris::MprisUpdate;
 use crate::{ChoiceVm, PlayerState, Screen};
 use jellyfin_client::{MediaSegment, PlaybackInfo, PlaybackOptions, PlaybackReport, SegmentType, Source, seconds_to_ticks};
 use player::{AudioPreset, TrackKind};
@@ -183,8 +184,73 @@ impl App {
         }
     }
 
+    fn mpris_send(&self, u: MprisUpdate) {
+        if let Some(tx) = &self.mpris {
+            let _ = tx.send(u);
+        }
+    }
+
+    fn mpris_track(&mut self, duration: f64) {
+        let Some(pb) = self.playback.as_ref() else { return };
+        let m = &pb.media;
+        let art = match (&self.client, &m.primary) {
+            (Some(c), Some((id, tag))) => Some(c.image_url(id, jellyfin_client::ImageType::Primary, Some(tag), 400)),
+            _ => None,
+        };
+        let u = MprisUpdate::Track {
+            id: m.id.clone(),
+            title: if m.is_episode() { m.name.clone() } else { m.wide_title() },
+            subtitle: if m.is_episode() { format!("{} · {}", m.series_name, m.episode_label.clone().unwrap_or_default()) } else { m.year.map(|y| y.to_string()).unwrap_or_default() },
+            duration: if duration > 0.0 { duration } else { m.runtime.unwrap_or(0.0) },
+            art,
+        };
+        self.mpris_last = None;
+        self.mpris_send(u);
+    }
+
+    /// Sends play state on change, and the position every few seconds.
+    fn mpris_status(&mut self, playing: bool, position: f64) {
+        let now = (playing, position as i64 / 5);
+        if self.mpris_last != Some(now) {
+            self.mpris_last = Some(now);
+            self.mpris_send(MprisUpdate::Status { playing, position });
+        }
+    }
+
+    pub fn mpris_set_paused(&mut self, paused: bool) {
+        if self.playback.is_some() {
+            let _ = self.player.set_pause(paused);
+        }
+    }
+
+    pub fn mpris_stop(&mut self) {
+        if self.playback.is_some() {
+            self.stop_playback();
+        }
+    }
+
+    pub fn mpris_next(&mut self) {
+        if self.playback.as_ref().is_some_and(|pb| !pb.queue.is_empty()) {
+            self.play_next_in_queue();
+        }
+    }
+
+    pub fn mpris_seek_by(&mut self, s: f64) {
+        if self.playback.is_some() {
+            self.seek_by(s);
+        }
+    }
+
+    pub fn mpris_seek_to(&mut self, s: f64) {
+        if self.playback.is_some() {
+            let _ = self.player.seek_absolute(s.max(0.0));
+            self.mpris_send(MprisUpdate::Seeked(s.max(0.0)));
+        }
+    }
+
     /// Stops playback and leaves the player.
     pub fn stop_playback(&mut self) {
+        self.mpris_send(MprisUpdate::Stopped);
         if let Some(pb) = self.playback.take() {
             self.report_stopped(&pb);
         }
@@ -194,6 +260,7 @@ impl App {
 
     fn play_next_in_queue(&mut self) {
         let Some(pb) = self.playback.take() else { return };
+        self.mpris_send(MprisUpdate::Stopped);
         self.report_stopped(&pb);
         let mut queue = pb.queue;
         if queue.is_empty() {
@@ -278,7 +345,9 @@ impl App {
         if need_controls {
             self.add_external_subtitles();
             self.sync_player_controls();
+            self.mpris_track(st.duration);
         }
+        self.mpris_status(!st.paused, st.position);
         let _ = self.player.refresh_audio_chain();
 
         let p = ui.global::<PlayerState>();
@@ -475,6 +544,8 @@ impl App {
 
     fn seek_by(&mut self, s: f64) {
         let _ = self.player.seek_relative(s);
+        let target = (self.player.state().position + s).max(0.0);
+        self.mpris_send(MprisUpdate::Seeked(target));
         self.osd(if s < 0.0 { format!("−{} s", -s as i64) } else { format!("+{} s", s as i64) });
     }
 
