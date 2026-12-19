@@ -766,7 +766,8 @@ impl JellyfinClient {
     /// URLs (with auth) for subtitle files stored next to the video, to pass to mpv as
     /// `sub-add`. Embedded subtitles aren't listed: mpv reads them from the stream itself.
     /// Returns `(stream index, url, label)`.
-    pub fn external_subtitle_urls(&self, info: &PlaybackInfo) -> Vec<(i32, String, String)> {
+    /// (stream index, URL, label, language) of subtitle files mpv has to add itself.
+    pub fn external_subtitle_urls(&self, info: &PlaybackInfo) -> Vec<(i32, String, String, String)> {
         let token = self.token().unwrap_or_default();
         let ms_id = info.media_source.id.clone().unwrap_or_else(|| info.item_id.clone());
         info.media_source
@@ -802,7 +803,7 @@ impl JellyfinClient {
                         )
                     }
                 };
-                (s.index, url, s.label())
+                (s.index, url, s.label(), s.language.clone().unwrap_or_default())
             })
             .collect()
     }

@@ -227,7 +227,8 @@ impl Player {
                 external: flag("external"),
                 selected: flag("selected"),
                 default: flag("default"),
-                forced: flag("forced"),
+                // External files can't carry the flag; their names usually do.
+                forced: flag("forced") || get("title").to_lowercase().contains("forced"),
             });
         }
         out

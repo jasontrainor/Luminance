@@ -286,3 +286,57 @@ export component SpeakerDiagram inherits Rectangle {
         }
     }
 }
+
+export struct SubPreviewVm {
+    scale: float,
+    color: color,
+    font: string,
+    // "outline", "shadow", "box"
+    background: string,
+    // 0 = bottom, up to ~0.16
+    raise: float,
+}
+
+// A frame with a sample line, styled like the subtitle settings.
+export component SubtitlePreview inherits Rectangle {
+    in property <SubPreviewVm> look;
+    border-radius: Theme.radius * 2;
+    clip: true;
+    background: @linear-gradient(160deg, #3a4a5e 0%, #1c2633 55%, #0f141b 100%);
+    // Hills, so the text has something behind it.
+    Rectangle {
+        y: parent.height * 0.62;
+        height: parent.height * 0.38;
+        background: @linear-gradient(180deg, #2c3a2c 0%, #18201a 100%);
+    }
+    // mpv's default subtitle size is about 1/14 of the picture height.
+    property <length> fs: root.height * 0.068 * root.look.scale;
+    Rectangle {
+        property <bool> box: root.look.background == "box";
+        y: parent.height * (0.9 - root.look.raise) - self.height;
+        x: (parent.width - self.width) / 2;
+        width: sample.preferred-width + (self.box ? 20px * Theme.s : 0);
+        height: sample.preferred-height + (self.box ? 8px * Theme.s : 0);
+        background: self.box ? #000000c0 : transparent;
+        // Drop shadow.
+        if root.look.background == "shadow": Text {
+            x: (parent.width - sample.width) / 2 + 3px * Theme.s;
+            y: (parent.height - sample.height) / 2 + 3px * Theme.s;
+            text: sample.text;
+            font-size: root.fs;
+            font-family: sample.font-family;
+            font-weight: 600;
+            color: #000000a0;
+        }
+        sample := Text {
+            text: "This is how subtitles look.";
+            font-size: root.fs;
+            font-family: root.look.font == "" ? "sans-serif" : root.look.font;
+            font-weight: 600;
+            color: root.look.color;
+            stroke: root.look.background == "box" ? transparent : #000000;
+            stroke-width: root.look.background == "outline" ? 3px * Theme.s : (root.look.background == "shadow" ? 1px * Theme.s : 0);
+            stroke-style: outside;
+        }
+    }
+}

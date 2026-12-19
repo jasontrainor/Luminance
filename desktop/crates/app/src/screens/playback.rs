@@ -454,6 +454,7 @@ impl App {
         if need_controls {
             self.match_refresh_rate();
             self.add_external_subtitles();
+            self.apply_track_preferences();
             self.sync_player_controls();
             self.mpris_track(st.duration);
         }
@@ -503,6 +504,17 @@ impl App {
         }
     }
 
+    /// Picks the subtitle track for the user's language and "Show subtitles" settings.
+    /// (mpv picks the audio track itself from `alang`.)
+    pub fn apply_track_preferences(&mut self) {
+        if self.playback.is_none() {
+            return;
+        }
+        let s = &self.settings.subtitles;
+        let sid = player::pick_subtitle(&self.player.tracks(), player::SubtitleMode::from_key(&s.mode), &s.subtitle_language);
+        let _ = self.player.set_subtitle_track(sid);
+    }
+
     fn add_external_subtitles(&mut self) {
         let (Some(client), Some(pb)) = (self.client.as_ref(), self.playback.as_mut()) else { return };
         if pb.subs_added {
@@ -510,8 +522,8 @@ impl App {
         }
         pb.subs_added = true;
         if let Some(info) = &pb.info {
-            for (_, url, label) in client.external_subtitle_urls(info) {
-                let _ = self.player.add_subtitle(&url, &label, "");
+            for (_, url, label, lang) in client.external_subtitle_urls(info) {
+                let _ = self.player.add_subtitle(&url, &label, &lang);
             }
         }
     }

@@ -8,10 +8,10 @@ import { HomeScreen, GridScreen, HeroVm } from "home.slint";
 import { ItemScreen, DetailVm } from "item.slint";
 import { PlayerOverlay } from "player.slint";
 import { LoginScreen } from "login.slint";
-import { SettingsScreen, SettingVm, SpeakerDiagram, SpeakerVm } from "settings.slint";
+import { SettingsScreen, SettingVm, SpeakerDiagram, SpeakerVm, SubtitlePreview, SubPreviewVm } from "settings.slint";
 import { Osk, KeyVm, KeyRowVm } from "osk.slint";
 
-export { Theme, CardVm, RowVm, ButtonVm, HeroVm, DetailVm, ChoiceVm, SettingVm, KeyVm, KeyRowVm, SpeakerVm }
+export { Theme, CardVm, RowVm, ButtonVm, HeroVm, DetailVm, ChoiceVm, SettingVm, KeyVm, KeyRowVm, SpeakerVm, SubPreviewVm }
 
 export global OskState {
     in property <bool> visible;
@@ -177,6 +177,8 @@ export global SettingsState {
     in property <bool> speaker-test;
     in property <[SpeakerVm]> speakers;
     callback speaker-clicked(int);
+    in property <bool> sub-preview-on;
+    in property <SubPreviewVm> sub-preview;
 }
 
 export component MainWindow inherits Window {
@@ -397,7 +399,14 @@ export component MainWindow inherits Window {
         picker-clicked(i) => { SettingsState.picker-clicked(i); }
         picker-dismissed => { SettingsState.picker-dismissed(); }
         back-clicked => { SettingsState.back-clicked(); }
-        side-panel: SettingsState.speaker-test;
+        side-panel: SettingsState.speaker-test || SettingsState.sub-preview-on;
+        if SettingsState.sub-preview-on: SubtitlePreview {
+            x: parent.width * 0.55 + Theme.pad * 0.5;
+            y: 160px * Theme.s;
+            width: parent.width * 0.45 - Theme.pad * 1.5;
+            height: self.width * 9 / 16;
+            look: SettingsState.sub-preview;
+        }
         if SettingsState.speaker-test: SpeakerDiagram {
             x: parent.width * 0.55 + Theme.pad * 0.5;
             y: 150px * Theme.s;

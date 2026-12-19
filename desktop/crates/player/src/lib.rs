@@ -1,7 +1,9 @@
 pub mod audio;
 pub mod player;
 pub mod speaker_test;
+pub mod tracks;
 
 pub use audio::{AudioPreset, CompressorParams};
 pub use player::{AudioDevice, Chapter, MpvError, PlaybackState, Player, Track, TrackKind, language_name, render};
 pub use speaker_test::{Speaker, SpeakerTest, speakers};
+pub use tracks::{LANGUAGES, SubtitleMode, language_codes, pick_subtitle, same_language};

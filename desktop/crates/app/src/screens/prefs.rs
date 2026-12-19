@@ -33,6 +33,64 @@ fn speaker_position(channel: &str, layout: &str) -> (f32, f32) {
     }
 }
 
+/// mpv options for the subtitle look, and the matching preview style.
+pub(crate) fn subtitle_look(s: &crate::settings::SubtitleSettings) -> (Vec<(&'static str, String)>, crate::SubPreviewVm) {
+    let scale: f32 = match s.size.as_str() {
+        "small" => 0.8,
+        "large" => 1.3,
+        "huge" => 1.6,
+        _ => 1.0,
+    };
+    let (rgb, color) = match s.color.as_str() {
+        "yellow" => ("#FFFF00", slint::Color::from_rgb_u8(255, 255, 0)),
+        "cyan" => ("#00FFFF", slint::Color::from_rgb_u8(0, 255, 255)),
+        "green" => ("#80FF80", slint::Color::from_rgb_u8(128, 255, 128)),
+        _ => ("#FFFFFF", slint::Color::from_rgb_u8(255, 255, 255)),
+    };
+    let pos = match s.position.as_str() {
+        "raised" => 92,
+        "high" => 84,
+        _ => 100,
+    };
+    let mut opts: Vec<(&'static str, String)> = vec![
+        ("sub-scale", format!("{scale}")),
+        ("sub-font", if s.font.is_empty() { "sans-serif".into() } else { s.font.clone() }),
+        ("sub-color", rgb.into()),
+        ("sub-pos", pos.to_string()),
+        ("sub-ass-override", if s.override_styled { "force".into() } else { "yes".into() }),
+    ];
+    match s.background.as_str() {
+        "box" => opts.extend([
+            ("sub-border-style", "opaque-box".into()),
+            ("sub-back-color", "#C0000000".into()),
+            ("sub-border-color", "#C0000000".into()),
+            ("sub-border-size", "4".into()),
+            ("sub-shadow-offset", "0".into()),
+        ]),
+        "shadow" => opts.extend([
+            ("sub-border-style", "outline-and-shadow".into()),
+            ("sub-border-color", "#000000".into()),
+            ("sub-border-size", "1.5".into()),
+            ("sub-shadow-offset", "3".into()),
+            ("sub-shadow-color", "#A0000000".into()),
+        ]),
+        _ => opts.extend([
+            ("sub-border-style", "outline-and-shadow".into()),
+            ("sub-border-color", "#000000".into()),
+            ("sub-border-size", "3".into()),
+            ("sub-shadow-offset", "0".into()),
+        ]),
+    }
+    let preview = crate::SubPreviewVm {
+        scale,
+        color,
+        font: s.font.clone().into(),
+        background: s.background.clone().into(),
+        raise: (100 - pos) as f32 / 100.0,
+    };
+    (opts, preview)
+}
+
 impl App {
     pub(crate) fn video_rows(&self) -> Vec<Row> {
         let v = &self.settings.video;
@@ -184,7 +242,73 @@ impl App {
     }
 
     pub(crate) fn subtitle_rows(&self) -> Vec<Row> {
-        Vec::new()
+        let s = &self.settings.subtitles;
+        let langs = |none: &str| {
+            let mut v: Vec<(String, String)> = vec![(String::new(), none.to_string())];
+            v.extend(player::LANGUAGES.iter().map(|(code, _, name)| (code.to_string(), name.to_string())));
+            v
+        };
+        let mode_hint = match s.mode.as_str() {
+            "off" => "Subtitles start off; you can still turn them on in the player.",
+            "on" => "Always on, in your subtitle language when the video has it.",
+            "forced" => "Only for parts in another language (signs, foreign dialogue).",
+            _ => "Full subtitles when the audio isn't in your subtitle language; otherwise only foreign parts.",
+        };
+        vec![
+            Row::choice_owned(Id::Key("alang"), "Audio language", langs("The video's default"), &s.audio_language, "")
+                .in_section("Languages"),
+            Row::choice_owned(Id::Key("slang"), "Subtitle language", langs("Any"), &s.subtitle_language, ""),
+            Row::choice(
+                Id::Key("sub-mode"),
+                "Show subtitles",
+                &[("smart", "Smart"), ("on", "Always"), ("forced", "Foreign parts only"), ("off", "Off")],
+                &s.mode,
+                mode_hint,
+            )
+            .in_section("When"),
+            Row::choice(
+                Id::Key("sub-size"),
+                "Size",
+                &[("small", "Small"), ("normal", "Normal"), ("large", "Large"), ("huge", "Huge")],
+                &s.size,
+                "",
+            )
+            .in_section("Look"),
+            Row::choice(
+                Id::Key("sub-font"),
+                "Font",
+                &[("", "Default"), ("sans-serif", "Sans serif"), ("serif", "Serif"), ("monospace", "Monospace")],
+                &s.font,
+                "",
+            ),
+            Row::choice(
+                Id::Key("sub-color"),
+                "Colour",
+                &[("white", "White"), ("yellow", "Yellow"), ("cyan", "Cyan"), ("green", "Green")],
+                &s.color,
+                "",
+            ),
+            Row::choice(
+                Id::Key("sub-bg"),
+                "Background",
+                &[("outline", "Outline"), ("shadow", "Drop shadow"), ("box", "Dark box")],
+                &s.background,
+                "",
+            ),
+            Row::choice(
+                Id::Key("sub-pos"),
+                "Position",
+                &[("bottom", "Bottom"), ("raised", "Raised"), ("high", "Higher")],
+                &s.position,
+                "",
+            ),
+            Row::toggle(
+                Id::Key("sub-override"),
+                "Use these for styled subtitles too",
+                s.override_styled,
+                "Anime and some films come with their own fonts and colours; this replaces them.",
+            ),
+        ]
     }
 
     pub(crate) fn playback_rows(&self) -> Vec<Row> {
@@ -218,6 +342,7 @@ impl App {
                 }
             }
             ("smooth", _) => self.settings.video.smooth_motion = on,
+            ("sub-override", _) => self.settings.subtitles.override_styled = on,
             ("match-refresh", _) => {
                 self.settings.video.match_refresh = on;
                 if !on {
@@ -240,6 +365,17 @@ impl App {
                 self.stop_speaker_test();
             }
             "hwdec" => self.settings.video.hwdec = value.into(),
+            "alang" => self.settings.subtitles.audio_language = value.into(),
+            "slang" => self.settings.subtitles.subtitle_language = value.into(),
+            "sub-mode" => {
+                self.settings.subtitles.mode = value.into();
+                self.apply_track_preferences();
+            }
+            "sub-size" => self.settings.subtitles.size = value.into(),
+            "sub-font" => self.settings.subtitles.font = value.into(),
+            "sub-color" => self.settings.subtitles.color = value.into(),
+            "sub-bg" => self.settings.subtitles.background = value.into(),
+            "sub-pos" => self.settings.subtitles.position = value.into(),
             "quality" => self.settings.video.quality = value.into(),
             _ => {}
         }
@@ -275,6 +411,8 @@ impl App {
     pub(crate) fn sync_speaker_test(&self) {
         let Some(ui) = self.ui() else { return };
         let s = ui.global::<SettingsState>();
+        s.set_sub_preview_on(self.settings_ui.page == Page::Subtitles);
+        s.set_sub_preview(subtitle_look(&self.settings.subtitles).1);
         let on = self.settings_ui.page == Page::SpeakerTest;
         s.set_speaker_test(on);
         if !on {
@@ -318,6 +456,14 @@ impl App {
         };
         for (k, val) in quality {
             let _ = p.set(k, val);
+        }
+        let sub = &self.settings.subtitles;
+        let langs = |c: &str| if c.is_empty() { String::new() } else { player::language_codes(c).join(",") };
+        let _ = p.set("alang", &langs(&sub.audio_language));
+        let _ = p.set("slang", &langs(&sub.subtitle_language));
+        let (look, _) = subtitle_look(sub);
+        for (k, val) in look {
+            let _ = p.set(k, &val);
         }
         if v.smooth_motion {
             let _ = p.set("video-sync", "display-resample");
