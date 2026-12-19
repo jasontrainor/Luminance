@@ -57,6 +57,8 @@ pub struct GridData {
     pub search_type: String,
     /// Live TV channels or recordings, loaded all at once.
     pub custom: Option<crate::screens::livetv::CustomGrid>,
+    /// Card to scroll to once enough pages have loaded (A–Z rail).
+    pub jump_to: Option<i32>,
 }
 
 /// `GridData::focus` for the toolbar row.
@@ -161,6 +163,7 @@ impl App {
         }
         self.grid.query_gen += 1;
         self.grid.loading = false;
+        self.grid.jump_to = None;
         self.grid.visible = (0, 0);
         self.load_grid_page(true);
         self.sync_grid(false);
@@ -226,6 +229,70 @@ impl App {
         });
     }
 
+    /// Whether the A–Z rail shows: libraries and folders sorted by name.
+    fn alpha_rail(&self) -> bool {
+        !self.grid.search
+            && !self.grid.keep_order
+            && self.grid.custom.is_none()
+            && matches!(self.grid.view.sort.as_str(), "" | "name")
+            && self.grid.total > 20
+    }
+
+    /// A–Z rail: scroll to the first title starting with `letter` ("#" for digits).
+    pub fn grid_letter(&mut self, letter: String) {
+        let Some(client) = self.client.clone() else { return };
+        let desc = self.grid.view.descending;
+        // Titles before the letter's group: earlier letters (A→Z) or later ones (Z→A).
+        let mut q = ItemsQuery { start: 0, limit: Some(1), ..self.grid.query.clone() };
+        let before_is_empty = match (letter.as_str(), desc) {
+            ("#", false) => true,
+            ("#", true) => {
+                q.name_starts_with_or_greater = Some("A".into());
+                false
+            }
+            (l, false) => {
+                q.name_less_than = Some(l.into());
+                false
+            }
+            ("Z", true) => true,
+            (l, true) => {
+                let next = (l.as_bytes()[0] + 1) as char;
+                q.name_starts_with_or_greater = Some(next.to_string());
+                false
+            }
+        };
+        if before_is_empty {
+            return self.jump_to_card(0);
+        }
+        let gen_ = self.grid.query_gen;
+        self.spawn_for_screen(async move { client.items(&q, Source::Network).await.map(|p| p.total) }, move |app, r| {
+            if app.grid.query_gen != gen_ {
+                return;
+            }
+            match r {
+                Ok(n) => app.jump_to_card(n as i32),
+                Err(e) => app.notify(format!("Couldn't jump: {e}")),
+            }
+        });
+    }
+
+    /// Focuses card `i` and scrolls it to the top, loading pages until it's there.
+    fn jump_to_card(&mut self, i: i32) {
+        let i = i.min(self.grid.total as i32 - 1).max(0);
+        if i < self.grid.items.len() as i32 {
+            self.grid.jump_to = None;
+            self.grid.focus = i;
+            self.sync_grid(false);
+            if let Some(ui) = self.ui() {
+                let g = ui.global::<GridState>();
+                g.set_jump(g.get_jump() + 1);
+            }
+        } else {
+            self.grid.jump_to = Some(i);
+            self.load_grid_page(false);
+        }
+    }
+
     pub(crate) fn append_grid(&mut self, items: Vec<Media>, total: u32) {
         let wide = self.grid_wide();
         for m in items {
@@ -239,6 +306,11 @@ impl App {
             self.grid.focus = self.grid.items.len() as i32 - 1;
         }
         self.sync_grid(false);
+        if let Some(i) = self.grid.jump_to
+            && !self.grid.loading
+        {
+            self.jump_to_card(i);
+        }
     }
 
     /// Search results mix posters and episodes; episodes look better wide, but one grid
@@ -284,6 +356,7 @@ impl App {
             "Nothing here yet"
         };
         g.set_empty_text(empty.into());
+        g.set_alpha_rail(self.alpha_rail());
         let tools = self.grid_tools();
         g.set_tool_focus(self.grid.tool_focus.min(tools.len() as i32 - 1));
         sync_list(g.get_tools(), App::buttons(&tools.iter().map(|(id, l, i)| (*id, l.as_str(), *i)).collect::<Vec<_>>()), |m| {

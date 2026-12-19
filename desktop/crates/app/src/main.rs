@@ -253,6 +253,10 @@ fn wire_callbacks(ui: &MainWindow) {
     g.on_panel_clicked(|i| with_app(move |a| a.filter_panel_activate(i)));
     g.on_panel_dismissed(|| with_app(|a| a.close_filter_panel()));
     g.on_scrolled(|first, last| with_app(move |a| a.grid_scrolled(first, last)));
+    g.on_letter_clicked(|l| {
+        let l = l.to_string();
+        with_app(move |a| a.grid_letter(l))
+    });
     g.on_search_edited(|t| {
         let t = t.to_string();
         with_app(move |a| {

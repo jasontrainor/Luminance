@@ -224,6 +224,8 @@ def apply_filters(items, q):
         items = [i for i in items if i["Name"].upper().startswith(arg("nameStartsWith").upper())]
     if arg("nameLessThan"):
         items = [i for i in items if i["Name"].upper() < arg("nameLessThan").upper()]
+    if arg("nameStartsWithOrGreater"):
+        items = [i for i in items if i["Name"].upper() >= arg("nameStartsWithOrGreater").upper()]
     sort = (arg("sortBy") or "SortName").split(",")[0]
     keys = {"SortName": lambda i: i["Name"].lower(), "CommunityRating": lambda i: i.get("CommunityRating") or 0,
             "DateCreated": lambda i: i.get("DateCreated", ""), "ProductionYear": lambda i: i.get("ProductionYear") or 0,

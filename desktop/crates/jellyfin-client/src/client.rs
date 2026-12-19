@@ -559,6 +559,9 @@ impl JellyfinClient {
         if let Some(n) = &query.name_less_than {
             q.push(("nameLessThan", n.clone()));
         }
+        if let Some(n) = &query.name_starts_with_or_greater {
+            q.push(("nameStartsWithOrGreater", n.clone()));
+        }
         if !query.person_ids.is_empty() {
             q.push(("personIds", query.person_ids.join(",")));
         }

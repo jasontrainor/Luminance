@@ -819,6 +819,8 @@ pub struct ItemsQuery {
     pub name_less_than: Option<String>,
     /// Only items with this person in them.
     pub person_ids: Vec<String>,
+    /// Names sorting at or after this (sort name).
+    pub name_starts_with_or_greater: Option<String>,
 }
 
 /// The values a library's items use, for building filter choices.

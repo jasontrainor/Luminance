@@ -78,6 +78,9 @@ export global GridState {
     callback panel-dismissed();
     in property <int> reveal;
     callback scrolled(int, int);
+    in property <bool> alpha-rail;
+    in property <int> jump;
+    callback letter-clicked(string);
 }
 
 export global ItemState {
@@ -344,6 +347,9 @@ export component MainWindow inherits Window {
         panel-dismissed => { GridState.panel-dismissed(); }
         reveal: GridState.reveal;
         scrolled(a, b) => { GridState.scrolled(a, b); }
+        alpha-rail: GridState.alpha-rail;
+        jump: GridState.jump;
+        letter-clicked(l) => { GridState.letter-clicked(l); }
         tabs: Tabs.tabs;
         active-tab: Tabs.active;
         focus-tab: Tabs.focus;

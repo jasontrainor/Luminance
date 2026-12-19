@@ -284,7 +284,13 @@ export component GridScreen inherits Rectangle {
     in property <bool> show-search;
     in-out property <string> search-text;
     in property <string> empty-text;
-    out property <int> columns: max(1, floor((self.width - 2 * Theme.pad + Theme.gap) / (card-w + Theme.gap)));
+    out property <int> columns: max(1, floor((self.width - 2 * Theme.pad - (root.alpha-rail ? rail-w : 0px) + Theme.gap) / (card-w + Theme.gap)));
+    // A–Z rail on the right (libraries sorted by name).
+    in property <bool> alpha-rail;
+    callback letter-clicked(string);
+    property <length> rail-w: 34px * Theme.s;
+    // Bump to put the focused card's line at the top (A–Z jumps).
+    in property <int> jump;
 
     // Sort / Filters / Clear.
     in property <[ButtonVm]> tools;
@@ -428,6 +434,10 @@ export component GridScreen inherits Rectangle {
         content-height: self.lines * root.card-h + 16px * Theme.s;
         reveal-margin: 8px * Theme.s;
 
+        property <int> jv: root.jump;
+        changed jv => {
+            self.content-y = max(min(0px, self.height - self.content-height), -floor(root.focus-index / root.columns) * root.card-h);
+        }
         property <int> rv: root.reveal;
         changed rv => {
             if (root.focus-index >= 0) {
@@ -455,6 +465,29 @@ export component GridScreen inherits Rectangle {
             focused: i == root.focus-index;
             hovered => { root.card-hovered(i); }
             clicked => { root.card-clicked(i); }
+        }
+    }
+
+    if root.alpha-rail: VerticalLayout {
+        x: parent.width - root.rail-w - 10px * Theme.s;
+        y: grid-area.y + 4px * Theme.s;
+        width: root.rail-w;
+        height: parent.height - self.y - 16px * Theme.s;
+        alignment: space-around;
+        for l in ["#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"]: Rectangle {
+            height: min(22px * Theme.s, (parent.height) / 27);
+            border-radius: self.height / 2;
+            background: letter-touch.has-hover ? Theme.accent : transparent;
+            Text {
+                text: l;
+                font-size: Theme.fs-tiny;
+                font-weight: 700;
+                color: letter-touch.has-hover ? #0b0d12 : Theme.text-dim;
+            }
+            letter-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.letter-clicked(l); }
+            }
         }
     }
 
