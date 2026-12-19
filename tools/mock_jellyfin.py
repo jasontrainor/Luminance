@@ -113,7 +113,11 @@ def build_library():
                  "CollectionType": "tvshows", "IsFolder": True, "ImageTags": {}})
     titles = [
         ("The Long Dam Summer", 2019, 6.9, "PG", "Two brothers spend a summer rebuilding the dam their father left them."),
-        ("River of Twigs", 2021, 7.4, "G", "A tiny engineer takes on the biggest flood the valley has seen."),
+        ("River of Twigs", 2021, 7.4, "G", "A tiny engineer takes on the biggest flood the valley has seen. "
+         "When the spring melt arrives three weeks early, the beavers of Lower Creek have one night to save the "
+         "lodge, the orchard and the old mill. Nobody believes the youngest builder's plan, so she sets out alone "
+         "with a borrowed saw, a map drawn on bark and a very nervous otter, and finds that the river has plans of "
+         "its own. A long synopsis, so the home screen has to cope with one."),
         ("Night at the Lodge", 2017, 6.2, "PG-13", "Strange noises keep the whole pond awake."),
         ("Paddle Hard", 2023, 7.9, "M", "A rafting race with everything on the line."),
         ("Woodland Detectives", 2015, 7.1, "PG", "Someone has been stealing acorns, and the detectives are on the case."),

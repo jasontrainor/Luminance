@@ -162,14 +162,23 @@ export component ItemScreen inherits Rectangle {
                         color: Theme.text;
                         wrap: word-wrap;
                     }
-                    Text {
-                        text: root.showing-episode ? root.episode-overview : root.detail.overview;
-                        font-size: Theme.fs-body;
-                        color: Theme.text-dim;
-                        wrap: word-wrap;
-                        overflow: elide;
-                        // Series leave room for the seasons and episodes below.
-                        max-height: (root.detail.is-series ? 3 : 5) * Theme.fs-body * 1.45;
+                    // A few lines, ending in … when there's more (clipped, so it never
+                    // runs into what's below).
+                    Rectangle {
+                        property <length> line: Theme.fs-body * 1.4;
+                        height: min(item-overview.preferred-height, (root.detail.is-series ? 3 : 5) * self.line);
+                        clip: true;
+                        item-overview := Text {
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            text: root.showing-episode ? root.episode-overview : root.detail.overview;
+                            font-size: Theme.fs-body;
+                            color: Theme.text-dim;
+                            wrap: word-wrap;
+                            overflow: elide;
+                            vertical-alignment: top;
+                        }
                     }
                     if root.detail.genres != "": Text { text: root.detail.genres; font-size: Theme.fs-small; color: Theme.text-faint; }
                     if root.detail.cast != "": Text {

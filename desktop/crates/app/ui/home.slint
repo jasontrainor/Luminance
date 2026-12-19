@@ -54,39 +54,54 @@ export component TabBar inherits Rectangle {
 }
 
 // Hero text block for the focused item.
-export component Hero inherits VerticalLayout {
+// Hero text for the focused item. Clipped to its area, so a long title or synopsis never
+// runs into the rows below.
+export component Hero inherits Rectangle {
     in property <HeroVm> hero;
-    spacing: 10px * Theme.s;
-    alignment: start;
+    clip: true;
+    VerticalLayout {
+        width: parent.width;
+        spacing: 10px * Theme.s;
+        alignment: start;
 
-    if root.hero.has-logo: Image {
-        source: root.hero.logo;
-        height: 110px * Theme.s;
-        width: 420px * Theme.s;
-        image-fit: contain;
-        horizontal-alignment: left;
-    }
-    if !root.hero.has-logo: Text {
-        text: root.hero.title;
-        font-size: Theme.fs-hero;
-        font-weight: 800;
-        color: Theme.text;
-        wrap: word-wrap;
-        max-width: 760px * Theme.s;
-    }
-    Text {
-        text: root.hero.meta;
-        font-size: Theme.fs-body;
-        color: Theme.text-dim;
-    }
-    Text {
-        text: root.hero.overview;
-        font-size: Theme.fs-body;
-        color: Theme.text-dim;
-        wrap: word-wrap;
-        overflow: elide;
-        max-width: 720px * Theme.s;
-        max-height: 3 * Theme.fs-body * 1.45;
+        if root.hero.has-logo: Image {
+            source: root.hero.logo;
+            height: 110px * Theme.s;
+            width: 420px * Theme.s;
+            image-fit: contain;
+            horizontal-alignment: left;
+        }
+        if !root.hero.has-logo: Text {
+            text: root.hero.title;
+            font-size: Theme.fs-hero;
+            font-weight: 800;
+            color: Theme.text;
+            wrap: word-wrap;
+            max-width: 760px * Theme.s;
+        }
+        Text {
+            text: root.hero.meta;
+            font-size: Theme.fs-body;
+            color: Theme.text-dim;
+        }
+        // At most three lines, ending in … when there's more.
+        Rectangle {
+            property <length> line: Theme.fs-body * 1.4;
+            max-width: 720px * Theme.s;
+            height: min(overview.preferred-height, 3 * self.line);
+            clip: true;
+            overview := Text {
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: root.hero.overview;
+                font-size: Theme.fs-body;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+                overflow: elide;
+                vertical-alignment: top;
+            }
+        }
     }
 }
 
