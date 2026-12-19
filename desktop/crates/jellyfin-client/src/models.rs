@@ -380,6 +380,89 @@ pub struct Item {
     pub date_created: Option<String>,
     /// "Continuing" / "Ended" for series.
     pub status: Option<String>,
+    /// Trailers on the web (YouTube and the like).
+    pub remote_trailers: Vec<MediaUrl>,
+    /// Number of trailer files next to the item.
+    pub local_trailer_count: Option<i32>,
+    /// Number of extras (behind the scenes, deleted scenes, …).
+    pub special_feature_count: Option<i32>,
+    /// Live TV channel number.
+    pub channel_number: Option<String>,
+    /// Live TV: what's on the channel now.
+    pub current_program: Option<Box<Item>>,
+    /// Live TV programme times (ISO 8601).
+    pub start_date: Option<String>,
+    /// End of a programme.
+    pub end_date: Option<String>,
+    /// Entry id inside a playlist (for removing it).
+    pub playlist_item_id: Option<String>,
+    /// For extras: "BehindTheScenes", "DeletedScene", "Featurette", …
+    pub extra_type: Option<String>,
+}
+
+/// A link with a name (remote trailers).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct MediaUrl {
+    /// Address.
+    pub url: Option<String>,
+    /// Title.
+    pub name: Option<String>,
+}
+
+/// A subtitle file the server can download from a provider (OpenSubtitles, …).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct RemoteSubtitle {
+    /// Provider's id, passed back to download it.
+    pub id: String,
+    /// File name.
+    pub name: Option<String>,
+    /// "Open Subtitles", …
+    pub provider_name: Option<String>,
+    /// "srt", "ass", …
+    pub format: Option<String>,
+    /// Rating out of 10.
+    pub community_rating: Option<f32>,
+    /// Times downloaded.
+    pub download_count: Option<i64>,
+    /// Matches this exact file.
+    pub is_hash_match: Option<bool>,
+    /// Language (ISO 639-2).
+    #[serde(rename = "ThreeLetterISOLanguageName")]
+    pub language: Option<String>,
+}
+
+/// Another Jellyfin client session that can be controlled (send to device).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct SessionInfo {
+    /// Session id.
+    pub id: String,
+    /// "Living room TV".
+    pub device_name: Option<String>,
+    /// App name ("Jellyfin Android TV").
+    pub client: Option<String>,
+    /// Device id (to leave out this app).
+    pub device_id: Option<String>,
+    /// Accepts remote control.
+    pub supports_remote_control: bool,
+    /// What it's playing.
+    pub now_playing_item: Option<Box<Item>>,
+}
+
+/// A SyncPlay group.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct SyncPlayGroup {
+    /// Group id.
+    pub group_id: String,
+    /// Name.
+    pub group_name: Option<String>,
+    /// "Idle", "Waiting", "Paused", "Playing".
+    pub state: Option<String>,
+    /// User names in the group.
+    pub participants: Vec<String>,
 }
 
 /// One page of `GET /Items`.

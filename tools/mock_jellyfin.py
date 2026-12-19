@@ -33,7 +33,8 @@ ITEMS = {}  # id -> dict (Jellyfin BaseItemDto subset, PascalCase)
 CHILDREN = {}  # parent id -> [ids]
 FRAMES = []  # list of (poster_path, backdrop_path, thumb_path)
 VIDEO = None
-CAST_AFTER = None  # seconds after a /socket connect to send a Play command
+CAST_AFTER = None
+DOWNLOADED_SUBS = {}  # item id -> [(language, name)] "downloaded" through remote subtitle search  # seconds after a /socket connect to send a Play command
 RUNTIME = 661.0
 
 
@@ -235,12 +236,25 @@ class H(BaseHTTPRequestHandler):
                                    "AccessToken": uuid.uuid4().hex, "ServerId": SERVER_ID, "SessionInfo": {}})
         m = re.match(r"^/Items/([^/]+)/PlaybackInfo$", p)
         if m:
+            iid = m.group(1)
+            streams = [{"Index": 0, "Type": "Video", "Codec": "h264", "Width": 640, "Height": 480},
+                       {"Index": 1, "Type": "Audio", "Codec": "aac", "Language": "eng", "Channels": 2, "IsDefault": True}]
+            for n, (lang, name) in enumerate(DOWNLOADED_SUBS.get(iid, [])):
+                idx = 2 + n
+                streams.append({"Index": idx, "Type": "Subtitle", "Codec": "srt", "Language": lang, "DisplayTitle": name,
+                                "IsExternal": True, "DeliveryMethod": "External",
+                                "DeliveryUrl": f"/Videos/{iid}/{iid}/Subtitles/{idx}/0/Stream.srt"})
             return self.send_json({"PlaySessionId": uuid.uuid4().hex, "MediaSources": [{
-                "Id": m.group(1), "Name": "Default", "Container": "mkv", "Protocol": "File",
+                "Id": iid, "Name": "Default", "Container": "mkv", "Protocol": "File",
                 "SupportsDirectPlay": True, "SupportsDirectStream": True, "SupportsTranscoding": True,
-                "RunTimeTicks": int(RUNTIME * TICKS), "MediaStreams": [
-                    {"Index": 0, "Type": "Video", "Codec": "h264", "Width": 640, "Height": 480},
-                    {"Index": 1, "Type": "Audio", "Codec": "aac", "Language": "eng", "Channels": 2, "IsDefault": True}]}]})
+                "RunTimeTicks": int(RUNTIME * TICKS), "MediaStreams": streams}]})
+        m = re.match(r"^/Items/([^/]+)/RemoteSearch/Subtitles/([^/]+)$", p)
+        if m:
+            iid, sub_id = m.group(1), m.group(2)
+            lang, _, name = sub_id.partition("_")
+            DOWNLOADED_SUBS.setdefault(iid, []).append((lang, name.replace("-", " ")))
+            print("POST subtitle download", iid, sub_id, flush=True)
+            return self.no_content()
         if p.startswith("/Sessions/") or p.startswith("/UserPlayedItems/") or p.startswith("/UserFavoriteItems/"):
             print("POST", p, body[:160].decode(errors="replace"), flush=True)
             return self.no_content()
@@ -316,6 +330,21 @@ class H(BaseHTTPRequestHandler):
             seasons = [season] if season else CHILDREN.get(m.group(1), [])
             eps = [item_by_id(e) for s in seasons for e in CHILDREN.get(s, [])]
             return self.send_json(self.page(eps, q))
+        m = re.match(r"^/Items/([^/]+)/RemoteSearch/Subtitles/([^/]+)$", p)
+        if m:
+            lang = m.group(2)
+            return self.send_json([
+                {"Id": f"{lang}_Mock-Subs-{n}", "ProviderName": "Open Subtitles", "Name": f"Mock.Subs.{n}.{lang}.srt",
+                 "Format": "srt", "CommunityRating": 8.5 - n, "DownloadCount": 1000 // n, "IsHashMatch": n == 1,
+                 "ThreeLetterISOLanguageName": lang} for n in (1, 2, 3)])
+        m = re.match(r"^/Videos/[^/]+/[^/]+/Subtitles/(\d+)/.*Stream\.srt$", p)
+        if m:
+            body = f"1\n00:00:01,000 --> 00:10:00,000\nDOWNLOADED SUBTITLE {m.group(1)}\n".encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
         m = re.match(r"^/MediaSegments/([^/]+)$", p)
         if m:
             it = ITEMS.get(m.group(1), {})

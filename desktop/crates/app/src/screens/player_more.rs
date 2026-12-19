@@ -21,6 +21,7 @@ pub enum MoreRow {
     Chapters,
     Version,
     Quality,
+    FindSubtitles,
 }
 
 impl App {
@@ -33,6 +34,7 @@ impl App {
             rows.push(MoreRow::Version);
         }
         rows.push(MoreRow::Quality);
+        rows.push(MoreRow::FindSubtitles);
         rows
     }
 
@@ -89,6 +91,7 @@ impl App {
                         row("Version", name, "", true)
                     }
                     MoreRow::Quality => row("Quality", quality_label(self.settings.playback.max_bitrate_mbps), self.play_method_text(), true),
+                    MoreRow::FindSubtitles => row("Find subtitles", String::new(), "Search online and download through your server", true),
                 })
                 .collect(),
             Panel::Chapters => {
@@ -115,6 +118,7 @@ impl App {
                     .map(|(id, name)| ChoiceVm { label: name.into(), selected: Some(&id) == cur.as_ref(), ..Default::default() })
                     .collect()
             }
+            Panel::SubtitleSearch => self.subtitle_search_choices(),
             Panel::Quality => QUALITIES
                 .iter()
                 .map(|q| ChoiceVm {
@@ -192,6 +196,7 @@ impl App {
                     MoreRow::Chapters => self.open_panel(Panel::Chapters),
                     MoreRow::Version => self.open_panel(Panel::Versions),
                     MoreRow::Quality => self.open_panel(Panel::Quality),
+                    MoreRow::FindSubtitles => self.open_subtitle_search(),
                     _ => {
                         self.more_adjust(i, 1);
                         self.sync_panel();
@@ -214,6 +219,7 @@ impl App {
                     self.restart_stream(Some(v));
                 }
             }
+            Panel::SubtitleSearch => self.subtitle_search_choose(i),
             Panel::Quality => {
                 if let Some(q) = QUALITIES.get(i as usize) {
                     if *q != self.settings.playback.max_bitrate_mbps {
@@ -241,7 +247,7 @@ impl App {
     /// Back from a list opened from More goes back to More.
     pub(crate) fn more_parent(panel: Panel) -> Option<Panel> {
         match panel {
-            Panel::Chapters | Panel::Versions | Panel::Quality => Some(Panel::More),
+            Panel::Chapters | Panel::Versions | Panel::Quality | Panel::SubtitleSearch => Some(Panel::More),
             _ => None,
         }
     }
@@ -251,6 +257,143 @@ impl App {
         for (k, v) in [("audio-delay", "0"), ("sub-delay", "0"), ("video-aspect-override", "-1"), ("panscan", "0")] {
             let _ = self.player.set(k, v);
         }
+    }
+}
+
+/// Subtitle search in the player.
+#[derive(Default)]
+pub struct SubSearch {
+    pub language: String,
+    pub results: Vec<jellyfin_client::RemoteSubtitle>,
+    /// "Searching…", "Nothing found", an error, or "" with results.
+    pub status: String,
+}
+
+impl App {
+    pub(crate) fn open_subtitle_search(&mut self) {
+        if self.sub_search.language.is_empty() {
+            let pref = &self.settings.subtitles.subtitle_language;
+            self.sub_search.language = if pref.is_empty() { "eng".into() } else { pref.clone() };
+        }
+        self.open_panel(Panel::SubtitleSearch);
+        self.run_subtitle_search();
+    }
+
+    fn run_subtitle_search(&mut self) {
+        let (Some(client), Some(item)) = (self.client.clone(), self.playback.as_ref().map(|pb| pb.media.id.clone())) else { return };
+        let lang = self.sub_search.language.clone();
+        self.sub_search.results.clear();
+        self.sub_search.status = "Searching…".into();
+        self.sync_panel();
+        let want = lang.clone();
+        self.spawn_for_screen(async move { client.search_subtitles(&item, &lang).await }, move |app, r| {
+            if app.sub_search.language != want {
+                return;
+            }
+            match r {
+                Ok(list) => {
+                    app.sub_search.status = if list.is_empty() { "Nothing found in this language".into() } else { String::new() };
+                    app.sub_search.results = list;
+                }
+                Err(e) => app.sub_search.status = format!("Search failed: {e}"),
+            }
+            app.sync_panel();
+        });
+    }
+
+    fn subtitle_search_choices(&self) -> Vec<ChoiceVm> {
+        let s = &self.sub_search;
+        let mut rows = vec![ChoiceVm {
+            label: "Language".into(),
+            value: format!("‹ {} ›", player::language_name(&s.language)).into(),
+            ..Default::default()
+        }];
+        if !s.status.is_empty() {
+            rows.push(ChoiceVm { label: s.status.clone().into(), ..Default::default() });
+        }
+        for r in &s.results {
+            let mut detail: Vec<String> = Vec::new();
+            if let Some(p) = &r.provider_name {
+                detail.push(p.clone());
+            }
+            if let Some(f) = &r.format {
+                detail.push(f.to_uppercase());
+            }
+            if let Some(c) = r.community_rating.filter(|c| *c > 0.0) {
+                detail.push(format!("★ {c:.1}"));
+            }
+            if let Some(d) = r.download_count.filter(|d| *d > 0) {
+                detail.push(format!("{d} downloads"));
+            }
+            if r.is_hash_match == Some(true) {
+                detail.push("matches this file".into());
+            }
+            rows.push(ChoiceVm {
+                label: r.name.clone().unwrap_or_else(|| r.id.clone()).into(),
+                detail: detail.join(" · ").into(),
+                ..Default::default()
+            });
+        }
+        rows
+    }
+
+    /// Left / Right on the language row.
+    pub(crate) fn subtitle_search_language(&mut self, dir: i32) {
+        let n = player::LANGUAGES.len() as i32;
+        let at = player::LANGUAGES.iter().position(|(c, ..)| player::same_language(c, &self.sub_search.language)).unwrap_or(0) as i32;
+        self.sub_search.language = player::LANGUAGES[((at + dir) % n + n) as usize % player::LANGUAGES.len()].0.into();
+        self.run_subtitle_search();
+    }
+
+    fn subtitle_search_choose(&mut self, i: i32) {
+        if i == 0 {
+            return self.subtitle_search_language(1);
+        }
+        let offset = if self.sub_search.status.is_empty() { 1 } else { 2 };
+        let Some(r) = self.sub_search.results.get((i - offset) as usize).cloned() else { return };
+        let (Some(client), Some(pb)) = (self.client.clone(), self.playback.as_ref()) else { return };
+        let item = pb.media.id.clone();
+        let version = pb.version.clone();
+        let known: Vec<i32> = pb
+            .info
+            .as_ref()
+            .map(|info| client.external_subtitle_urls(info).into_iter().map(|(i, ..)| i).collect())
+            .unwrap_or_default();
+        self.sub_search.status = "Downloading…".into();
+        self.sync_panel();
+        self.spawn_for_screen(
+            async move {
+                client.download_subtitle(&item, &r.id).await?;
+                let opts = jellyfin_client::PlaybackOptions { media_source_id: version, ..Default::default() };
+                let info = client.playback_info(&item, opts).await?;
+                Ok::<_, jellyfin_client::Error>(client.external_subtitle_urls(&info))
+            },
+            move |app, res| match res {
+                Ok(subs) => {
+                    let new: Vec<_> = subs.into_iter().filter(|(i, ..)| !known.contains(i)).collect();
+                    if new.is_empty() {
+                        app.sub_search.status = "Downloaded, but the server didn't list it yet".into();
+                        return app.sync_panel();
+                    }
+                    for (_, url, label, lang) in &new {
+                        let _ = app.player.add_subtitle(url, label, lang);
+                    }
+                    // Turn on the one just added.
+                    let newest = app.player.tracks().into_iter().filter(|t| t.kind == player::TrackKind::Subtitle).map(|t| t.id).max();
+                    let _ = app.player.set_subtitle_track(newest);
+                    app.sub_search.status.clear();
+                    app.osd("Subtitles added".into());
+                    app.close_panel();
+                }
+                Err(e) => {
+                    app.sub_search.status = match e {
+                        jellyfin_client::Error::Http(403, _) => "Your account isn't allowed to download subtitles (a server setting)".into(),
+                        e => format!("Download failed: {e}"),
+                    };
+                    app.sync_panel();
+                }
+            },
+        );
     }
 }
 

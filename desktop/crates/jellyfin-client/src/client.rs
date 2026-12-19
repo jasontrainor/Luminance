@@ -14,7 +14,7 @@ use crate::error::{Error, Result};
 use crate::models::*;
 
 /// Fields requested for list rows (home rows, library grids, episode lists).
-const LIST_FIELDS: &str = "PrimaryImageAspectRatio,Overview,Genres,ChildCount,DateCreated";
+pub(crate) const LIST_FIELDS: &str = "PrimaryImageAspectRatio,Overview,Genres,ChildCount,DateCreated";
 /// Image kinds requested on every browse call.
 const IMAGE_TYPES: &str = "Primary,Backdrop,Thumb,Logo";
 /// Cast entries kept on the detail page.
@@ -157,7 +157,7 @@ pub fn auth_header(device: &DeviceInfo, token: Option<&str>) -> String {
     s
 }
 
-fn bool_str(b: bool) -> String {
+pub(crate) fn bool_str(b: bool) -> String {
     if b { "true".into() } else { "false".into() }
 }
 
@@ -196,7 +196,7 @@ struct PlaybackInfoResponse {
     error_code: Option<String>,
 }
 
-type Query = Vec<(&'static str, String)>;
+pub(crate) type Query = Vec<(&'static str, String)>;
 
 impl JellyfinClient {
     fn build(base: String, device: DeviceInfo, session: Option<Session>, cache_dir: Option<PathBuf>) -> Result<Self> {
@@ -252,15 +252,15 @@ impl JellyfinClient {
         }
     }
 
-    fn token(&self) -> Option<String> {
+    pub(crate) fn token(&self) -> Option<String> {
         self.inner.session.read().ok().and_then(|s| s.as_ref().map(|s| s.access_token.clone()))
     }
 
-    fn require_session(&self) -> Result<Session> {
+    pub(crate) fn require_session(&self) -> Result<Session> {
         self.session().ok_or(Error::NotLoggedIn)
     }
 
-    fn request(&self, method: Method, path: &str) -> RequestBuilder {
+    pub(crate) fn request(&self, method: Method, path: &str) -> RequestBuilder {
         let url = format!("{}{}", self.inner.base, path);
         self.inner
             .http
@@ -268,7 +268,7 @@ impl JellyfinClient {
             .header(reqwest::header::AUTHORIZATION, auth_header(&self.inner.device, self.token().as_deref()))
     }
 
-    async fn send(&self, rb: RequestBuilder) -> Result<Response> {
+    pub(crate) async fn send(&self, rb: RequestBuilder) -> Result<Response> {
         let resp = rb.send().await.map_err(Error::from_reqwest)?;
         let status = resp.status();
         if status == StatusCode::UNAUTHORIZED {
@@ -282,7 +282,7 @@ impl JellyfinClient {
         Ok(resp)
     }
 
-    async fn send_json<T: DeserializeOwned>(&self, rb: RequestBuilder) -> Result<T> {
+    pub(crate) async fn send_json<T: DeserializeOwned>(&self, rb: RequestBuilder) -> Result<T> {
         let resp = self.send(rb).await?;
         let bytes = resp.bytes().await.map_err(Error::from_reqwest)?;
         serde_json::from_slice(&bytes).map_err(|e| Error::Decode(e.to_string()))
@@ -290,7 +290,7 @@ impl JellyfinClient {
 
     /// GET JSON for a browse call, through the per-user disk cache.
     /// `R` is the wire type, `T` the (trimmed) type that gets cached and returned.
-    async fn get_cached<R, T>(&self, path: &str, query: Query, source: Source, convert: impl FnOnce(R) -> T) -> Result<T>
+    pub(crate) async fn get_cached<R, T>(&self, path: &str, query: Query, source: Source, convert: impl FnOnce(R) -> T) -> Result<T>
     where
         R: DeserializeOwned,
         T: Serialize + DeserializeOwned,
@@ -329,7 +329,7 @@ impl JellyfinClient {
         }
     }
 
-    fn image_query(q: &mut Query) {
+    pub(crate) fn image_query(q: &mut Query) {
         q.push(("enableImageTypes", IMAGE_TYPES.into()));
         q.push(("imageTypeLimit", "1".into()));
     }
@@ -761,7 +761,7 @@ impl JellyfinClient {
     }
 
     /// Make a server-relative URL absolute and make sure it carries the token.
-    fn absolute_with_key(&self, url: &str, token: &str) -> String {
+    pub(crate) fn absolute_with_key(&self, url: &str, token: &str) -> String {
         let mut abs = if url.starts_with("http://") || url.starts_with("https://") {
             url.to_string()
         } else if url.starts_with('/') {
@@ -981,7 +981,7 @@ impl JellyfinClient {
 }
 
 /// Percent-encode one path segment (ids are hex GUIDs, but be safe).
-fn urlencode_path(s: &str) -> String {
+pub(crate) fn urlencode_path(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {

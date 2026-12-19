@@ -79,6 +79,9 @@ pub struct App {
     pub refresh_switched: Option<crate::display::Switched>,
     /// Episodes played one after another with no button pressed (for "still watching?").
     pub autoplay_streak: u32,
+    pub sub_search: crate::screens::player_more::SubSearch,
+    /// Subtitles are lifted above the player controls.
+    pub subs_raised: bool,
     pub video_ready: Rc<Cell<bool>>,
     pub settings: Settings,
     pub device: DeviceInfo,
@@ -144,6 +147,8 @@ impl App {
             speaker_last_playing: None,
             refresh_switched: None,
             autoplay_streak: 0,
+            sub_search: Default::default(),
+            subs_raised: false,
             video_ready,
             settings,
             device,

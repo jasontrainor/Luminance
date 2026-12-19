@@ -31,6 +31,7 @@ pub enum Panel {
     Chapters,
     Versions,
     Quality,
+    SubtitleSearch,
 }
 
 /// Custom sound rows: (label, step, min, max, unit, what it does).
@@ -510,6 +511,11 @@ impl App {
             p.set_ends_at_text(if st.duration > 0.0 { format!("Ends at {ends}") } else { String::new() }.into());
         }
         p.set_overlay_visible(pb.overlay);
+        // Subtitles move up out of the way of the controls while they show.
+        if self.subs_raised != pb.overlay {
+            self.subs_raised = pb.overlay;
+            let _ = self.player.set("sub-margin-y", if pb.overlay { "150" } else { "22" });
+        }
         // Up next replaces Skip credits.
         let skip = self
             .current_segment()
@@ -632,7 +638,7 @@ impl App {
 
     fn panel_choices(&self, panel: Panel) -> Vec<ChoiceVm> {
         match panel {
-            Panel::More | Panel::Chapters | Panel::Versions | Panel::Quality => self.more_choices(panel),
+            Panel::More | Panel::Chapters | Panel::Versions | Panel::Quality | Panel::SubtitleSearch => self.more_choices(panel),
             Panel::Sound => {
                 let current = self.player.audio_preset();
                 let mut list: Vec<ChoiceVm> = AudioPreset::BUILT_IN
@@ -723,6 +729,7 @@ impl App {
                     Panel::Chapters => "Chapters",
                     Panel::Versions => "Version",
                     Panel::Quality => "Quality",
+                    Panel::SubtitleSearch => "Find subtitles",
                 }.into());
                 crate::app::sync_list(p.get_panel_items(), self.panel_choices(panel), |m| p.set_panel_items(m));
                 p.set_panel_focus(pb.panel_focus);
@@ -738,7 +745,7 @@ impl App {
     fn choose_in_panel(&mut self, i: i32) {
         let Some(panel) = self.playback.as_ref().and_then(|pb| pb.panel) else { return };
         match panel {
-            Panel::More | Panel::Chapters | Panel::Versions | Panel::Quality => return self.more_choose(panel, i),
+            Panel::More | Panel::Chapters | Panel::Versions | Panel::Quality | Panel::SubtitleSearch => return self.more_choose(panel, i),
             Panel::Sound => {
                 if let Some(p) = AudioPreset::BUILT_IN.get(i as usize).copied() {
                     self.set_audio_preset(p);
@@ -906,6 +913,9 @@ impl App {
                         self.close_panel();
                     }
                     return;
+                }
+                Nav::Left | Nav::Right if panel == Panel::SubtitleSearch && pb.panel_focus == 0 => {
+                    return self.subtitle_search_language(if nav == Nav::Left { -1 } else { 1 });
                 }
                 Nav::Back | Nav::Left if App::more_parent(panel).is_some() => {
                     return self.open_panel(App::more_parent(panel).unwrap());
