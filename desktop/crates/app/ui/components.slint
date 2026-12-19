@@ -201,6 +201,12 @@ export component Backdrop inherits Rectangle {
     Rectangle {
         background: @linear-gradient(0deg, Theme.bg 0%, Theme.bg.with-alpha(0.85) 35%, Theme.bg.with-alpha(0.0) 70%);
     }
+    // Top fade, so the tab bar stays readable over bright pictures.
+    Rectangle {
+        y: 0;
+        height: 150px * Theme.s;
+        background: @linear-gradient(180deg, Theme.bg.with-alpha(0.88) 0%, Theme.bg.with-alpha(0.6) 45%, Theme.bg.with-alpha(0.0) 100%);
+    }
 }
 
 export component Spinner inherits Rectangle {
