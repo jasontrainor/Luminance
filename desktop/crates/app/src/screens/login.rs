@@ -134,17 +134,15 @@ impl App {
         let l = ui.global::<LoginState>();
         let d = &self.login;
         l.set_stage(d.stage);
-        l.set_servers(App::buttons(
-            &d.servers.iter().map(|s| ("server", s.name.as_str(), "")).collect::<Vec<_>>(),
-        ));
         // Show the address under the name.
         let servers: Vec<crate::ButtonVm> = d
             .servers
             .iter()
             .map(|s| crate::ButtonVm { id: s.id.clone().into(), label: format!("{}  ·  {}", s.name, s.address).into(), icon: "".into() })
             .collect();
-        l.set_servers(slint::ModelRc::new(slint::VecModel::from(servers)));
-        l.set_users(App::buttons(&d.users.iter().map(|u| ("user", u.name.as_str(), "")).collect::<Vec<_>>()));
+        crate::app::sync_list(l.get_servers(), servers, |m| l.set_servers(m));
+        let users = App::buttons(&d.users.iter().map(|u| ("user", u.name.as_str(), "")).collect::<Vec<_>>());
+        crate::app::sync_list(l.get_users(), users, |m| l.set_users(m));
         l.set_server_name(d.server_name.clone().into());
         l.set_quick_code(d.quick.as_ref().map(|q| q.code.clone()).unwrap_or_default().into());
         l.set_busy(d.busy);

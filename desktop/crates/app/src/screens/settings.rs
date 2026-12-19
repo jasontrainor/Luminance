@@ -5,7 +5,7 @@ use crate::nav::Nav;
 use crate::settings::StartMode;
 use crate::{SettingVm, SettingsState};
 use player::AudioPreset;
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::ComponentHandle;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Row {
@@ -89,7 +89,7 @@ impl App {
             })
             .collect();
         let s = ui.global::<SettingsState>();
-        s.set_items(ModelRc::new(VecModel::from(items)));
+        crate::app::sync_list(s.get_items(), items, |m| s.set_items(m));
         s.set_focus_index(self.settings_focus);
         let pad = self.gamepad.clone().map(|n| format!("Controller: {n}")).unwrap_or_else(|| "No controller connected".into());
         s.set_footer(format!("jf_fe {}  ·  {pad}", env!("CARGO_PKG_VERSION")).into());

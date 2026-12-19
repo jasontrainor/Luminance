@@ -171,11 +171,10 @@ impl App {
     fn sync_item(&self) {
         let Some(ui) = self.ui() else { return };
         let s = ui.global::<ItemState>();
-        s.set_buttons(App::buttons(
-            &self.item.buttons.iter().map(|(id, l, i)| (*id, l.as_str(), *i)).collect::<Vec<_>>(),
-        ));
+        let buttons = App::buttons(&self.item.buttons.iter().map(|(id, l, i)| (*id, l.as_str(), *i)).collect::<Vec<_>>());
+        crate::app::sync_list(s.get_buttons(), buttons, |m| s.set_buttons(m));
         let seasons: Vec<SharedString> = self.item.seasons.iter().map(|s| s.name.clone().into()).collect();
-        s.set_seasons(ModelRc::new(VecModel::from(seasons)));
+        crate::app::sync_list(s.get_seasons(), seasons, |m| s.set_seasons(m));
         s.set_active_season(self.item.active_season as i32);
         s.set_episodes(ModelRc::from(self.item.ep_model.clone()));
         s.set_focus_zone(self.item.zone);

@@ -8,7 +8,7 @@ use crate::mpris::MprisUpdate;
 use crate::{ChoiceVm, PlayerState, Screen};
 use jellyfin_client::{MediaSegment, PlaybackInfo, PlaybackOptions, PlaybackReport, SegmentType, Source, seconds_to_ticks};
 use player::{AudioPreset, TrackKind};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, SharedString};
 use std::time::{Duration, Instant};
 
 const REPORT_EVERY: Duration = Duration::from_secs(10);
@@ -457,8 +457,8 @@ impl App {
         let (zone, index) = (pb.zone, pb.index);
         let Some(ui) = self.ui() else { return };
         let p = ui.global::<PlayerState>();
-        let model = App::buttons(&list.iter().map(|(id, l, i)| (*id, l.as_str(), *i)).collect::<Vec<_>>());
-        p.set_controls(model);
+        let buttons = App::buttons(&list.iter().map(|(id, l, i)| (*id, l.as_str(), *i)).collect::<Vec<_>>());
+        crate::app::sync_list(p.get_controls(), buttons, |m| p.set_controls(m));
         p.set_focus_zone(if self.playback.as_ref().is_some_and(|pb| pb.panel.is_some()) { 2 } else { zone });
         p.set_focus_index(index);
     }
@@ -534,7 +534,7 @@ impl App {
                     Panel::Audio => "Audio track",
                     Panel::Subtitles => "Subtitles",
                 }.into());
-                p.set_panel_items(ModelRc::new(VecModel::from(self.panel_choices(panel))));
+                crate::app::sync_list(p.get_panel_items(), self.panel_choices(panel), |m| p.set_panel_items(m));
                 p.set_panel_focus(pb.panel_focus);
                 p.set_panel_open(true);
             }

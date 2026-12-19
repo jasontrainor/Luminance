@@ -322,7 +322,7 @@ impl App {
         if let Some(ui) = self.ui() {
             let t = ui.global::<Tabs>();
             let labels: Vec<SharedString> = self.tabs.iter().map(|t| t.label().into()).collect();
-            t.set_tabs(ModelRc::new(VecModel::from(labels)));
+            sync_list(t.get_tabs(), labels, |m| t.set_tabs(m));
             t.set_active(self.active_tab as i32);
             t.set_focus(self.tab_focus as i32);
         }
@@ -452,12 +452,35 @@ impl App {
         }
     }
 
-    pub fn buttons(list: &[(&str, &str, &str)]) -> ModelRc<ButtonVm> {
-        ModelRc::new(VecModel::from(
-            list.iter()
-                .map(|(id, label, icon)| ButtonVm { id: (*id).into(), label: (*label).into(), icon: (*icon).into() })
-                .collect::<Vec<_>>(),
-        ))
+    pub fn buttons(list: &[(&str, &str, &str)]) -> Vec<ButtonVm> {
+        list.iter()
+            .map(|(id, label, icon)| ButtonVm { id: (*id).into(), label: (*label).into(), icon: (*icon).into() })
+            .collect()
+    }
+}
+
+/// Puts `new` into a list property, changing only the rows that differ.
+///
+/// Setting a fresh model makes Slint rebuild every element of the list, and a rebuilt button
+/// under the pointer loses its hover and press: a click that moved focus on the way in would
+/// never arrive. Hover handlers re-sync their lists, so every list goes through here.
+pub fn sync_list<T: Clone + PartialEq + 'static>(current: ModelRc<T>, new: Vec<T>, set: impl FnOnce(ModelRc<T>)) {
+    let Some(vm) = current.as_any().downcast_ref::<VecModel<T>>() else {
+        set(ModelRc::new(VecModel::from(new)));
+        return;
+    };
+    let len = new.len();
+    for (i, row) in new.into_iter().enumerate() {
+        if i < vm.row_count() {
+            if vm.row_data(i).as_ref() != Some(&row) {
+                vm.set_row_data(i, row);
+            }
+        } else {
+            vm.push(row);
+        }
+    }
+    while vm.row_count() > len {
+        vm.remove(vm.row_count() - 1);
     }
 }
 

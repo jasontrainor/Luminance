@@ -3,7 +3,7 @@
 use crate::app::App;
 use crate::nav::Nav;
 use crate::{GridState, KeyRowVm, KeyVm, LoginState, OskState};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 /// Which text field the keyboard types into.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,15 +89,22 @@ impl App {
         if self.osk.target.is_none() {
             return;
         }
-        let rows: Vec<KeyRowVm> = layout(self.osk.shift)
+        let keys: Vec<Vec<KeyVm>> = layout(self.osk.shift)
             .into_iter()
-            .map(|r| KeyRowVm {
-                keys: ModelRc::new(VecModel::from(
-                    r.into_iter().map(|(label, span)| KeyVm { label: label.into(), span }).collect::<Vec<_>>(),
-                )),
-            })
+            .map(|r| r.into_iter().map(|(label, span)| KeyVm { label: label.into(), span }).collect())
             .collect();
-        o.set_rows(ModelRc::new(VecModel::from(rows)));
+        // Update the keys in place (see `sync_list`), so a hovered key stays clickable.
+        let current = o.get_rows();
+        if current.row_count() == keys.len() {
+            for (i, row) in keys.into_iter().enumerate() {
+                let Some(vm) = current.row_data(i) else { continue };
+                crate::app::sync_list(vm.keys, row, |m| current.set_row_data(i, KeyRowVm { keys: m }));
+            }
+        } else {
+            let rows: Vec<KeyRowVm> =
+                keys.into_iter().map(|r| KeyRowVm { keys: ModelRc::new(VecModel::from(r)) }).collect();
+            o.set_rows(ModelRc::new(VecModel::from(rows)));
+        }
         o.set_focus_row(self.osk.row as i32);
         o.set_focus_col(self.osk.col as i32);
         let text = self.osk_text();
