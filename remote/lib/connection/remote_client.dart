@@ -11,7 +11,8 @@ import 'store.dart';
 
 typedef WebSocketConnector = Future<WebSocket> Function(Uri uri);
 
-Future<WebSocket> _defaultConnector(Uri uri) => WebSocket.connect(uri.toString());
+Future<WebSocket> _defaultConnector(Uri uri) =>
+    WebSocket.connect(uri.toString());
 
 enum ConnectionPhase {
   /// No desktop chosen, or the user disconnected.
@@ -105,8 +106,7 @@ class RemoteClient extends ChangeNotifier {
   DateTime? get nextRetryAt => _nextRetryAt;
 
   /// Name from `welcome`, falling back to the endpoint's name.
-  String get desktopName =>
-      _welcomeName ?? _endpoint?.displayName ?? 'Desktop';
+  String get desktopName => _welcomeName ?? _endpoint?.displayName ?? 'Desktop';
 
   bool get isConnected => _phase == ConnectionPhase.connected;
 
@@ -206,7 +206,8 @@ class RemoteClient extends ChangeNotifier {
       return;
     }
     if (found.address == ep.address) return;
-    if (_phase == ConnectionPhase.connected || _phase == ConnectionPhase.pairing) {
+    if (_phase == ConnectionPhase.connected ||
+        _phase == ConnectionPhase.pairing) {
       return;
     }
     _endpoint = DesktopEndpoint(
@@ -251,9 +252,11 @@ class RemoteClient extends ChangeNotifier {
       return;
     }
     _cancelRetry();
-    _setPhase(_attempt == 0 && state.value == null
-        ? ConnectionPhase.connecting
-        : ConnectionPhase.reconnecting);
+    _setPhase(
+      _attempt == 0 && state.value == null
+          ? ConnectionPhase.connecting
+          : ConnectionPhase.reconnecting,
+    );
     _open();
   }
 
@@ -313,9 +316,11 @@ class RemoteClient extends ChangeNotifier {
       if (gen == _gen) _sendRaw(const Ping());
     });
     final checkEvery = Duration(
-        microseconds: max(
-            min(silenceTimeout.inMicroseconds, connectTimeout.inMicroseconds) ~/ 4,
-            1000));
+      microseconds: max(
+        min(silenceTimeout.inMicroseconds, connectTimeout.inMicroseconds) ~/ 4,
+        1000,
+      ),
+    );
     final helloAt = DateTime.now();
     _watchdog = Timer.periodic(checkEvery, (_) {
       if (gen != _gen) return;
@@ -559,22 +564,27 @@ class RemoteClient extends ChangeNotifier {
     final id = 'r${++_nextRequestId}';
     final c = Completer<BrowseResult>();
     _pending[id] = c;
-    final ok = _sendRaw(Browse(
-      requestId: id,
-      path: path,
-      parentId: parentId,
-      start: start,
-      limit: limit,
-      search: search,
-    ));
+    final ok = _sendRaw(
+      Browse(
+        requestId: id,
+        path: path,
+        parentId: parentId,
+        start: start,
+        limit: limit,
+        search: search,
+      ),
+    );
     if (!ok) {
       _pending.remove(id);
       return Future.error(NotConnectedException());
     }
-    return c.future.timeout(requestTimeout, onTimeout: () {
-      _pending.remove(id);
-      throw TimeoutException('The desktop didn\'t answer', requestTimeout);
-    });
+    return c.future.timeout(
+      requestTimeout,
+      onTimeout: () {
+        _pending.remove(id);
+        throw TimeoutException('The desktop didn\'t answer', requestTimeout);
+      },
+    );
   }
 
   // ------------------------------------------------------------ commands
@@ -592,8 +602,11 @@ class RemoteClient extends ChangeNotifier {
   }
 
   bool seekRelative(double seconds) {
-    _optimistic((np) => np.copyWith(
-        position: (np.position + seconds).clamp(0, max(np.duration, 0))));
+    _optimistic(
+      (np) => np.copyWith(
+        position: (np.position + seconds).clamp(0, max(np.duration, 0)),
+      ),
+    );
     return playback(PlaybackAction.seekRelative, seconds);
   }
 
@@ -604,8 +617,7 @@ class RemoteClient extends ChangeNotifier {
 
   /// Current volume as best we know it: a recent local change wins over the
   /// last state, so quick repeated presses add up.
-  int get volume =>
-      _volumeGuess ?? state.value?.nowPlaying?.volume ?? 100;
+  int get volume => _volumeGuess ?? state.value?.nowPlaying?.volume ?? 100;
 
   bool setVolume(int level) {
     final l = level.clamp(0, 100);
@@ -659,6 +671,9 @@ class RemoteClient extends ChangeNotifier {
   }
 
   /// Cache key for an image that doesn't change when the token does.
-  String imageCacheKey(String itemId, {String type = 'Primary', int width = 400}) =>
-      '${_endpoint?.storageKey}/$itemId/$type/$width';
+  String imageCacheKey(
+    String itemId, {
+    String type = 'Primary',
+    int width = 400,
+  }) => '${_endpoint?.storageKey}/$itemId/$type/$width';
 }

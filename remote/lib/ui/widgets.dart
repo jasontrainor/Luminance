@@ -124,15 +124,24 @@ class ConnectionPill extends StatelessWidget {
       ConnectionPhase.paused => (Palette.textDim, 'Paused'),
       ConnectionPhase.idle => (Palette.textDim, 'Not connected'),
     };
-    final busy = client.phase == ConnectionPhase.connecting ||
+    final busy =
+        client.phase == ConnectionPhase.connecting ||
         client.phase == ConnectionPhase.reconnecting;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      _PulseDot(color: color, pulsing: busy),
-      const SizedBox(width: 7),
-      Text(text,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _PulseDot(color: color, pulsing: busy),
+        const SizedBox(width: 7),
+        Text(
+          text,
           style: TextStyle(
-              color: color, fontSize: 13, fontWeight: FontWeight.w600)),
-    ]);
+            color: color,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -188,7 +197,10 @@ class _PulseDotState extends State<_PulseDot>
           color: widget.color,
           shape: BoxShape.circle,
           boxShadow: [
-            BoxShadow(color: widget.color.withValues(alpha: 0.6), blurRadius: 8)
+            BoxShadow(
+              color: widget.color.withValues(alpha: 0.6),
+              blurRadius: 8,
+            ),
           ],
         ),
       ),
@@ -224,7 +236,9 @@ class PadButton extends StatelessWidget {
       child: Ink(
         decoration: highlight
             ? const BoxDecoration(
-                gradient: Palette.accentGradient, shape: BoxShape.circle)
+                gradient: Palette.accentGradient,
+                shape: BoxShape.circle,
+              )
             : null,
         child: InkWell(
           onTap: onTap,
@@ -232,9 +246,11 @@ class PadButton extends StatelessWidget {
           child: SizedBox(
             width: size,
             height: size,
-            child: Icon(icon,
-                size: size * 0.42,
-                color: highlight ? Palette.bg : Colors.white),
+            child: Icon(
+              icon,
+              size: size * 0.42,
+              color: highlight ? Palette.bg : Colors.white,
+            ),
           ),
         ),
       ),
@@ -242,15 +258,21 @@ class PadButton extends StatelessWidget {
     if (label == null) {
       return Semantics(button: true, child: button);
     }
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      Semantics(label: label, button: true, child: button),
-      const SizedBox(height: 6),
-      Text(label!,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(label: label, button: true, child: button),
+        const SizedBox(height: 6),
+        Text(
+          label!,
           style: const TextStyle(
-              fontSize: 12,
-              color: Palette.textDim,
-              fontWeight: FontWeight.w500)),
-    ]);
+            fontSize: 12,
+            color: Palette.textDim,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -271,12 +293,19 @@ String formatRuntime(double seconds) {
 }
 
 /// Image type and aspect ratio that suit an item in a row or grid.
-({String imageType, double aspect}) artFor(MediaItem item) => switch (item.type) {
-      'Episode' || 'CollectionFolder' || 'UserView' || 'Video' ||
-      'TvChannel' || 'Program' || 'Folder' =>
-        (imageType: 'Primary', aspect: 16 / 9),
-      'MusicAlbum' || 'Audio' || 'MusicArtist' || 'Playlist' =>
-        (imageType: 'Primary', aspect: 1),
+({String imageType, double aspect}) artFor(MediaItem item) =>
+    switch (item.type) {
+      'Episode' ||
+      'CollectionFolder' ||
+      'UserView' ||
+      'Video' ||
+      'TvChannel' ||
+      'Program' ||
+      'Folder' => (imageType: 'Primary', aspect: 16 / 9),
+      'MusicAlbum' ||
+      'Audio' ||
+      'MusicArtist' ||
+      'Playlist' => (imageType: 'Primary', aspect: 1),
       _ => (imageType: 'Primary', aspect: 2 / 3),
     };
 
@@ -297,10 +326,12 @@ class _ErrorListenerState extends State<ErrorListener> {
     super.didChangeDependencies();
     _sub ??= context.client.errors.listen((e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-        content: Text(e.message.isEmpty ? e.code : e.message),
-        duration: const Duration(seconds: 3),
-      ));
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(e.message.isEmpty ? e.code : e.message),
+          duration: const Duration(seconds: 3),
+        ),
+      );
     });
   }
 

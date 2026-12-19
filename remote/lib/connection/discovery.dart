@@ -20,7 +20,10 @@ class DesktopDiscovery extends ChangeNotifier {
 
   List<DesktopEndpoint> get desktops {
     final list = _found.values.toList()
-      ..sort((a, b) => a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()));
+      ..sort(
+        (a, b) =>
+            a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()),
+      );
     return list;
   }
 

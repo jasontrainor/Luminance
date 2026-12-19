@@ -74,81 +74,104 @@ class _PairingViewState extends State<PairingView>
         final checking = step == PairingStep.checking;
         final waiting = step == PairingStep.requesting;
         final t = Theme.of(context).textTheme;
-        return LayoutBuilder(builder: (context, box) {
-          final keySize = min(84.0, (box.maxHeight - 330) / 4 - 14).clamp(52.0, 84.0);
-          return Column(children: [
-            const Spacer(),
-            const Icon(Icons.tv_rounded, size: 40, color: Palette.accent),
-            const SizedBox(height: 14),
-            Text('Pair with ${_client.desktopName}',
-                textAlign: TextAlign.center,
-                style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            Text(
-              waiting
-                  ? 'Asking the TV for a PIN…'
-                  : 'Enter the 4-digit PIN shown on the TV',
-              style: const TextStyle(color: Palette.textDim),
-            ),
-            const SizedBox(height: 28),
-            AnimatedBuilder(
-              animation: _shake,
-              builder: (context, child) => Transform.translate(
-                offset: Offset(
-                    sin(_shake.value * pi * 6) * 14 * (1 - _shake.value), 0),
-                child: child,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var i = 0; i < 4; i++)
-                    _PinSlot(
-                      digit: i < _pin.length ? _pin[i] : null,
-                      active: i == _pin.length && !checking,
-                      error: _client.pairingError != null && _pin.isEmpty,
+        return LayoutBuilder(
+          builder: (context, box) {
+            final keySize = min(
+              84.0,
+              (box.maxHeight - 330) / 4 - 14,
+            ).clamp(52.0, 84.0);
+            return Column(
+              children: [
+                const Spacer(),
+                const Icon(Icons.tv_rounded, size: 40, color: Palette.accent),
+                const SizedBox(height: 14),
+                Text(
+                  'Pair with ${_client.desktopName}',
+                  textAlign: TextAlign.center,
+                  style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  waiting
+                      ? 'Asking the TV for a PIN…'
+                      : 'Enter the 4-digit PIN shown on the TV',
+                  style: const TextStyle(color: Palette.textDim),
+                ),
+                const SizedBox(height: 28),
+                AnimatedBuilder(
+                  animation: _shake,
+                  builder: (context, child) => Transform.translate(
+                    offset: Offset(
+                      sin(_shake.value * pi * 6) * 14 * (1 - _shake.value),
+                      0,
                     ),
-                ],
-              ),
-            ),
-            SizedBox(
-              height: 44,
-              child: Center(
-                child: checking
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2.4))
-                    : Text(
-                        _client.pairingError ?? '',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Palette.bad),
-                      ),
-              ),
-            ),
-            _Keypad(size: keySize, onDigit: _digit, onBackspace: _backspace),
-            const Spacer(),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              TextButton(
-                onPressed: () => _client.disconnect(),
-                child: const Text('Choose another'),
-              ),
-              const SizedBox(width: 8),
-              TextButton.icon(
-                onPressed: waiting ? null : _client.requestPairing,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('New PIN'),
-              ),
-            ]),
-            const SizedBox(height: 16),
-          ]);
-        });
+                    child: child,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < 4; i++)
+                        _PinSlot(
+                          digit: i < _pin.length ? _pin[i] : null,
+                          active: i == _pin.length && !checking,
+                          error: _client.pairingError != null && _pin.isEmpty,
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  height: 44,
+                  child: Center(
+                    child: checking
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2.4),
+                          )
+                        : Text(
+                            _client.pairingError ?? '',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Palette.bad),
+                          ),
+                  ),
+                ),
+                _Keypad(
+                  size: keySize,
+                  onDigit: _digit,
+                  onBackspace: _backspace,
+                ),
+                const Spacer(),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    TextButton(
+                      onPressed: () => _client.disconnect(),
+                      child: const Text('Choose another'),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      onPressed: waiting ? null : _client.requestPairing,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('New PIN'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+            );
+          },
+        );
       },
     );
   }
 }
 
 class _PinSlot extends StatelessWidget {
-  const _PinSlot({required this.digit, required this.active, required this.error});
+  const _PinSlot({
+    required this.digit,
+    required this.active,
+    required this.error,
+  });
   final String? digit;
   final bool active;
   final bool error;
@@ -158,10 +181,10 @@ class _PinSlot extends StatelessWidget {
     final border = error
         ? Palette.bad
         : active
-            ? Palette.accent
-            : digit != null
-                ? Palette.accent.withValues(alpha: 0.5)
-                : Palette.outline;
+        ? Palette.accent
+        : digit != null
+        ? Palette.accent.withValues(alpha: 0.5)
+        : Palette.outline;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 140),
       margin: const EdgeInsets.symmetric(horizontal: 7),
@@ -187,36 +210,46 @@ class _PinSlot extends StatelessWidget {
 }
 
 class _Keypad extends StatelessWidget {
-  const _Keypad({required this.size, required this.onDigit, required this.onBackspace});
+  const _Keypad({
+    required this.size,
+    required this.onDigit,
+    required this.onBackspace,
+  });
   final double size;
   final ValueChanged<String> onDigit;
   final VoidCallback onBackspace;
 
   @override
   Widget build(BuildContext context) {
-    Widget key(String d) => _Key(size: size, onTap: () => onDigit(d), child: Text(
-          d,
-          style: TextStyle(fontSize: size * 0.38, fontWeight: FontWeight.w600),
-        ));
+    Widget key(String d) => _Key(
+      size: size,
+      onTap: () => onDigit(d),
+      child: Text(
+        d,
+        style: TextStyle(fontSize: size * 0.38, fontWeight: FontWeight.w600),
+      ),
+    );
     Widget row(List<Widget> c) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 7),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: c),
-        );
-    return Column(children: [
-      row([key('1'), key('2'), key('3')]),
-      row([key('4'), key('5'), key('6')]),
-      row([key('7'), key('8'), key('9')]),
-      row([
-        SizedBox(width: size + 28),
-        key('0'),
-        _Key(
-          size: size,
-          onTap: onBackspace,
-          transparent: true,
-          child: Icon(Icons.backspace_outlined, size: size * 0.34),
-        ),
-      ]),
-    ]);
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: c),
+    );
+    return Column(
+      children: [
+        row([key('1'), key('2'), key('3')]),
+        row([key('4'), key('5'), key('6')]),
+        row([key('7'), key('8'), key('9')]),
+        row([
+          SizedBox(width: size + 28),
+          key('0'),
+          _Key(
+            size: size,
+            onTap: onBackspace,
+            transparent: true,
+            child: Icon(Icons.backspace_outlined, size: size * 0.34),
+          ),
+        ]),
+      ],
+    );
   }
 }
 
@@ -242,7 +275,11 @@ class _Key extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: SizedBox(width: size, height: size, child: Center(child: child)),
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Center(child: child),
+          ),
         ),
       ),
     );

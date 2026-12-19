@@ -24,23 +24,24 @@ abstract final class Palette {
 }
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: Palette.accent,
-    brightness: Brightness.dark,
-  ).copyWith(
-    primary: Palette.accent,
-    secondary: Palette.accent2,
-    surface: Palette.bg,
-    surfaceContainerLowest: Palette.bg,
-    surfaceContainerLow: Palette.surface,
-    surfaceContainer: Palette.surface,
-    surfaceContainerHigh: Palette.surfaceHigh,
-    surfaceContainerHighest: Palette.surfaceHighest,
-    outline: Palette.outline,
-    outlineVariant: Palette.outline,
-    onSurfaceVariant: Palette.textDim,
-    error: Palette.bad,
-  );
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: Palette.accent,
+        brightness: Brightness.dark,
+      ).copyWith(
+        primary: Palette.accent,
+        secondary: Palette.accent2,
+        surface: Palette.bg,
+        surfaceContainerLowest: Palette.bg,
+        surfaceContainerLow: Palette.surface,
+        surfaceContainer: Palette.surface,
+        surfaceContainerHigh: Palette.surfaceHigh,
+        surfaceContainerHighest: Palette.surfaceHighest,
+        outline: Palette.outline,
+        outlineVariant: Palette.outline,
+        onSurfaceVariant: Palette.textDim,
+        error: Palette.bad,
+      );
   final base = ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
@@ -69,11 +70,13 @@ ThemeData buildTheme() {
       indicatorColor: Palette.accent.withValues(alpha: 0.18),
       height: 68,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
-            color: s.contains(WidgetState.selected)
-                ? Palette.accent
-                : Palette.textDim,
-          )),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(
+          color: s.contains(WidgetState.selected)
+              ? Palette.accent
+              : Palette.textDim,
+        ),
+      ),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Palette.surface,
@@ -105,8 +108,8 @@ ThemeData buildTheme() {
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
     ),
-    pageTransitionsTheme: const PageTransitionsTheme(builders: {
-      TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-    }),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {TargetPlatform.android: FadeForwardsPageTransitionsBuilder()},
+    ),
   );
 }

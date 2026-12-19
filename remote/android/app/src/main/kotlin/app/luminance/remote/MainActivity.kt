@@ -1,8 +1,12 @@
 package app.luminance.remote
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.KeyEvent
+import androidx.core.content.FileProvider
+import java.io.File
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -12,6 +16,11 @@ import io.flutter.plugin.common.MethodChannel
  *  - deviceName: the user-visible phone name ("Galaxy S24 Ultra"), for pairing.
  *  - setInterceptVolumeKeys(bool): while on, the hardware volume keys are sent to
  *    Dart as "volumeKey" ("up"/"down") instead of changing the phone's volume.
+ *  - appVersion: this app's version name ("1.0.0").
+ *  - updatesDir: where a downloaded update APK goes (shared with the installer through
+ *    the FileProvider in AndroidManifest.xml).
+ *  - installApk(path): hands the APK to Android's installer. Returns "started", or
+ *    "permission" after opening the "Install unknown apps" setting for this app.
  */
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
@@ -27,10 +36,41 @@ class MainActivity : FlutterActivity() {
                     interceptVolume = call.arguments as? Boolean ?: false
                     result.success(null)
                 }
+                "appVersion" -> result.success(
+                    packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
+                )
+                "updatesDir" -> {
+                    val dir = File(cacheDir, "updates")
+                    dir.mkdirs()
+                    result.success(dir.absolutePath)
+                }
+                "installApk" -> {
+                    try {
+                        result.success(installApk(call.arguments as String))
+                    } catch (e: Exception) {
+                        result.error("install", e.message, null)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
         channel = ch
+    }
+
+    private fun installApk(path: String): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            )
+            return "permission"
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.updates", File(path))
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
+        return "started"
     }
 
     private fun deviceName(): String {

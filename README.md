@@ -1,12 +1,15 @@
-# luminance (working name)
+<p align="center"><img src="docs/branding/luminance-logo.svg" width="420" alt="Luminance"></p>
+
+# Luminance
 
 A fast Jellyfin player for a PC plugged into a TV, with a companion Android remote.
 Part of a media suite with Resonance (music) and ROMora (retro games).
 
 - **Desktop** (`desktop/`, Rust): Slint UI drawn on the GPU over mpv video. Works with mouse,
   keyboard, any gamepad, or the phone remote. Linux first.
-- **Remote** (`remote/`, Flutter): Android app that finds the desktop on the LAN, pairs with a
-  PIN, and works as a D-pad, now-playing screen and browser.
+- **Remote** (`remote/`, Flutter): Android app (Luminance Remote) that finds the desktop on the
+  LAN, pairs with a PIN, and works as a D-pad, now-playing screen and browser. Updates itself
+  from this repo's GitHub releases.
 - **Protocol** (`protocol/`): the desktop↔remote WebSocket protocol, as a spec, JSON Schema and
   examples that both sides test against.
 
@@ -53,6 +56,21 @@ caches in `~/.cache/luminance/`.
 cd remote
 flutter build apk --release
 ```
+
+Release builds are signed with the key named in `remote/android/key.properties` (not in git;
+the keystore lives in `~/Android/keys/`). Every update must be signed with that same key, so
+back it up. Without the file, builds fall back to the debug key.
+
+### Releasing a remote update
+
+```sh
+python3 -I tools/release_remote.py 1.0.1 "What changed"
+```
+
+This sets the version, builds the signed APK, commits and pushes the bump, and publishes a
+GitHub release tagged `remote-v1.0.1` with the APK. Installed remotes check the releases on
+start (at most twice a day, or from Settings → Check for updates), offer the update, download
+it and open Android's installer. Phones can only download releases from a public repo.
 
 ## Development
 

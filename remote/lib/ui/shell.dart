@@ -1,3 +1,5 @@
+import '../update/update_banner.dart';
+
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -52,7 +54,8 @@ class _ShellState extends State<Shell> {
   /// its address changed (matched by desktop id).
   void _syncDiscovery() {
     final d = _discovery;
-    final lost = (_client.phase == ConnectionPhase.reconnecting ||
+    final lost =
+        (_client.phase == ConnectionPhase.reconnecting ||
             _client.phase == ConnectionPhase.connecting) &&
         (_client.endpoint?.id?.isNotEmpty ?? false);
     if (lost && !_discovering) {
@@ -74,7 +77,8 @@ class _ShellState extends State<Shell> {
 
   void _syncVolumeKeys() {
     PlatformBridge.instance.setInterceptVolumeKeys(
-        _settings.volumeKeys && _client.isConnected);
+      _settings.volumeKeys && _client.isConnected,
+    );
   }
 
   @override
@@ -123,35 +127,47 @@ class _ShellState extends State<Shell> {
                     (client.phase == ConnectionPhase.reconnecting &&
                         client.token == null &&
                         client.state.value == null)) {
-                  body = _Connecting(key: const ValueKey('connecting'), client: client);
+                  body = _Connecting(
+                    key: const ValueKey('connecting'),
+                    client: client,
+                  );
                 } else {
                   body = KeyedSubtree(
                     key: const ValueKey('main'),
-                    child: Column(children: [
-                      _ReconnectBanner(client: client),
-                      Expanded(
-                        child: IndexedStack(index: _tab, children: [
-                          const RemoteView(),
-                          Navigator(
-                            key: _browseNav,
-                            onGenerateRoute: (_) => MaterialPageRoute(
-                                builder: (_) => const BrowseHome()),
+                    child: Column(
+                      children: [
+                        const UpdateBanner(),
+                        _ReconnectBanner(client: client),
+                        Expanded(
+                          child: IndexedStack(
+                            index: _tab,
+                            children: [
+                              const RemoteView(),
+                              Navigator(
+                                key: _browseNav,
+                                onGenerateRoute: (_) => MaterialPageRoute(
+                                  builder: (_) => const BrowseHome(),
+                                ),
+                              ),
+                            ],
                           ),
-                        ]),
-                      ),
-                      const NowPlayingBar(),
-                    ]),
+                        ),
+                        const NowPlayingBar(),
+                      ],
+                    ),
                   );
                 }
-                return Column(children: [
-                  _Header(client: client),
-                  Expanded(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
-                      child: body,
+                return Column(
+                  children: [
+                    _Header(client: client),
+                    Expanded(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        child: body,
+                      ),
                     ),
-                  ),
-                ]);
+                  ],
+                );
               },
             ),
           ),
@@ -200,30 +216,36 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
-      child: Row(children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(client.desktopName,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  client.desktopName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      fontSize: 22, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 2),
-              ConnectionPill(client: client),
-            ],
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                ConnectionPill(client: client),
+              ],
+            ),
           ),
-        ),
-        IconButton(
-          tooltip: 'Settings',
-          icon: const Icon(Icons.tune_rounded),
-          onPressed: () => showModalBottomSheet<void>(
-            context: context,
-            builder: (_) => const _SettingsSheet(),
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.tune_rounded),
+            onPressed: () => showModalBottomSheet<void>(
+              context: context,
+              builder: (_) => const _SettingsSheet(),
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -234,7 +256,8 @@ class _ReconnectBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final show = client.phase == ConnectionPhase.reconnecting ||
+    final show =
+        client.phase == ConnectionPhase.reconnecting ||
         client.phase == ConnectionPhase.paused;
     return AnimatedSize(
       duration: const Duration(milliseconds: 200),
@@ -250,22 +273,30 @@ class _ReconnectBanner extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: Palette.warn.withValues(alpha: 0.35)),
               ),
-              child: Row(children: [
-                const Icon(Icons.wifi_off_rounded, color: Palette.warn, size: 20),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    client.lastError == null
-                        ? 'Reconnecting…'
-                        : 'Reconnecting… (${client.lastError})',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.wifi_off_rounded,
+                    color: Palette.warn,
+                    size: 20,
                   ),
-                ),
-                TextButton(
-                    onPressed: client.retryNow, child: const Text('Retry now')),
-              ]),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      client.lastError == null
+                          ? 'Reconnecting…'
+                          : 'Reconnecting… (${client.lastError})',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: client.retryNow,
+                    child: const Text('Retry now'),
+                  ),
+                ],
+              ),
             ),
     );
   }
@@ -280,30 +311,43 @@ class _Connecting extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const SizedBox(
-              width: 44, height: 44, child: CircularProgressIndicator()),
-          const SizedBox(height: 24),
-          Text('Connecting to ${client.desktopName}',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 6),
-          Text(
-            client.lastError ?? client.endpoint?.displayAddress ?? '',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Palette.textDim),
-          ),
-          const SizedBox(height: 28),
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            TextButton(
-              onPressed: () => client.disconnect(),
-              child: const Text('Choose another'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(
+              width: 44,
+              height: 44,
+              child: CircularProgressIndicator(),
             ),
-            const SizedBox(width: 8),
-            FilledButton.tonal(
-                onPressed: client.retryNow, child: const Text('Retry now')),
-          ]),
-        ]),
+            const SizedBox(height: 24),
+            Text(
+              'Connecting to ${client.desktopName}',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              client.lastError ?? client.endpoint?.displayAddress ?? '',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Palette.textDim),
+            ),
+            const SizedBox(height: 28),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextButton(
+                  onPressed: () => client.disconnect(),
+                  child: const Text('Choose another'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonal(
+                  onPressed: client.retryNow,
+                  child: const Text('Retry now'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -318,40 +362,44 @@ class _SettingsSheet extends StatelessWidget {
     return SafeArea(
       child: ListenableBuilder(
         listenable: s.settings,
-        builder: (context, _) => Column(mainAxisSize: MainAxisSize.min, children: [
-          SwitchListTile(
-            secondary: const Icon(Icons.volume_up_rounded),
-            title: const Text('Volume keys control the TV'),
-            subtitle: const Text('While connected'),
-            value: s.settings.volumeKeys,
-            onChanged: s.settings.setVolumeKeys,
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.touch_app_rounded),
-            title: const Text('Touchpad instead of D-pad'),
-            value: s.settings.touchpad,
-            onChanged: s.settings.setTouchpad,
-          ),
-          const Divider(height: 24),
-          ListTile(
-            leading: const Icon(Icons.swap_horiz_rounded),
-            title: const Text('Switch desktop'),
-            onTap: () {
-              Navigator.pop(context);
-              s.client.disconnect();
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.link_off_rounded, color: Palette.bad),
-            title: const Text('Forget pairing'),
-            subtitle: const Text('Pair again with a new PIN'),
-            onTap: () {
-              Navigator.pop(context);
-              s.client.unpair();
-            },
-          ),
-          const SizedBox(height: 8),
-        ]),
+        builder: (context, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SwitchListTile(
+              secondary: const Icon(Icons.volume_up_rounded),
+              title: const Text('Volume keys control the TV'),
+              subtitle: const Text('While connected'),
+              value: s.settings.volumeKeys,
+              onChanged: s.settings.setVolumeKeys,
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.touch_app_rounded),
+              title: const Text('Touchpad instead of D-pad'),
+              value: s.settings.touchpad,
+              onChanged: s.settings.setTouchpad,
+            ),
+            const Divider(height: 24),
+            const UpdateTile(),
+            ListTile(
+              leading: const Icon(Icons.swap_horiz_rounded),
+              title: const Text('Switch desktop'),
+              onTap: () {
+                Navigator.pop(context);
+                s.client.disconnect();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.link_off_rounded, color: Palette.bad),
+              title: const Text('Forget pairing'),
+              subtitle: const Text('Pair again with a new PIN'),
+              onTap: () {
+                Navigator.pop(context);
+                s.client.unpair();
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     );
   }

@@ -18,3 +18,9 @@ const int kDefaultPort = 47800;
 
 /// Protocol version this remote speaks.
 const int kProtocolVersion = 1;
+
+/// GitHub repository whose releases carry the remote's APK (tags `remote-vX.Y.Z`).
+const String kReleasesRepo = 'jasontrainor/Luminance';
+
+/// Tag prefix of remote releases (desktop releases use other tags).
+const String kReleaseTagPrefix = 'remote-v';

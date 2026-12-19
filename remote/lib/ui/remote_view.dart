@@ -23,100 +23,119 @@ class RemoteView extends StatelessWidget {
       client.nav(a);
     }
 
-    return LayoutBuilder(builder: (context, box) {
-      final padSize = min(box.maxWidth - 48, box.maxHeight - 250).clamp(200.0, 340.0);
-      return SingleChildScrollView(
-        physics: const ClampingScrollPhysics(),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: box.maxHeight),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  PadButton(
+    return LayoutBuilder(
+      builder: (context, box) {
+        final padSize = min(
+          box.maxWidth - 48,
+          box.maxHeight - 250,
+        ).clamp(200.0, 340.0);
+        return SingleChildScrollView(
+          physics: const ClampingScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    PadButton(
                       icon: Icons.arrow_back_rounded,
                       label: 'Back',
                       size: 58,
-                      onTap: () => nav(NavAction.back)),
-                  PadButton(
+                      onTap: () => nav(NavAction.back),
+                    ),
+                    PadButton(
                       icon: Icons.home_rounded,
                       label: 'Home',
                       size: 58,
-                      onTap: () => nav(NavAction.home)),
-                  PadButton(
+                      onTap: () => nav(NavAction.home),
+                    ),
+                    PadButton(
                       icon: Icons.menu_rounded,
                       label: 'Menu',
                       size: 58,
-                      onTap: () => nav(NavAction.menu)),
-                  PadButton(
+                      onTap: () => nav(NavAction.menu),
+                    ),
+                    PadButton(
                       icon: Icons.keyboard_rounded,
                       label: 'Type',
                       size: 58,
-                      onTap: () => _openKeyboard(context, client)),
-                ],
-              ),
-              const SizedBox(height: 12),
-              ListenableBuilder(
-                listenable: s.settings,
-                builder: (context, _) => Column(children: [
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    child: s.settings.touchpad
-                        ? Touchpad(
-                            key: const ValueKey('touch'),
-                            size: padSize,
-                            onNav: nav)
-                        : DPad(
-                            key: const ValueKey('dpad'),
-                            size: padSize,
-                            onNav: nav),
-                  ),
-                  const SizedBox(height: 10),
-                  TextButton.icon(
-                    onPressed: () => s.settings.setTouchpad(!s.settings.touchpad),
-                    icon: Icon(
-                        s.settings.touchpad
-                            ? Icons.gamepad_rounded
-                            : Icons.touch_app_rounded,
-                        size: 18),
-                    label: Text(s.settings.touchpad ? 'Use D-pad' : 'Use touchpad'),
-                    style: TextButton.styleFrom(foregroundColor: Palette.textDim),
-                  ),
-                ]),
-              ),
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _VolumeRocker(client: client),
-                    ValueListenableBuilder(
-                      valueListenable: client.state,
-                      builder: (context, st, _) => PadButton(
-                        icon: st?.nowPlaying?.paused == false
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        size: 72,
-                        highlight: true,
-                        onTap: () {
-                          HapticFeedback.mediumImpact();
-                          client.playPause();
-                        },
-                      ),
+                      onTap: () => _openKeyboard(context, client),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 16),
-            ],
+                const SizedBox(height: 12),
+                ListenableBuilder(
+                  listenable: s.settings,
+                  builder: (context, _) => Column(
+                    children: [
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: s.settings.touchpad
+                            ? Touchpad(
+                                key: const ValueKey('touch'),
+                                size: padSize,
+                                onNav: nav,
+                              )
+                            : DPad(
+                                key: const ValueKey('dpad'),
+                                size: padSize,
+                                onNav: nav,
+                              ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextButton.icon(
+                        onPressed: () =>
+                            s.settings.setTouchpad(!s.settings.touchpad),
+                        icon: Icon(
+                          s.settings.touchpad
+                              ? Icons.gamepad_rounded
+                              : Icons.touch_app_rounded,
+                          size: 18,
+                        ),
+                        label: Text(
+                          s.settings.touchpad ? 'Use D-pad' : 'Use touchpad',
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Palette.textDim,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _VolumeRocker(client: client),
+                      ValueListenableBuilder(
+                        valueListenable: client.state,
+                        builder: (context, st, _) => PadButton(
+                          icon: st?.nowPlaying?.paused == false
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          size: 72,
+                          highlight: true,
+                          onTap: () {
+                            HapticFeedback.mediumImpact();
+                            client.playPause();
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 }
 
@@ -126,9 +145,10 @@ Future<void> _openKeyboard(BuildContext context, RemoteClient client) {
     isScrollControlled: true,
     builder: (context) => Padding(
       padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom + 16,
-          left: 20,
-          right: 20),
+        bottom: MediaQuery.viewInsetsOf(context).bottom + 16,
+        left: 20,
+        right: 20,
+      ),
       child: _KeyboardSheet(client: client),
     ),
   );
@@ -161,35 +181,45 @@ class _KeyboardSheetState extends State<_KeyboardSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Type on the TV',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 4),
-      const Text('Goes into the focused text field, such as search.',
-          style: TextStyle(color: Palette.textDim)),
-      const SizedBox(height: 14),
-      Row(children: [
-        Expanded(
-          child: TextField(
-            controller: _c,
-            autofocus: true,
-            textInputAction: TextInputAction.send,
-            onSubmitted: (_) => _send(),
-            decoration: const InputDecoration(
-              hintText: 'Search text',
-              prefixIcon: Icon(Icons.search_rounded),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Type on the TV',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Goes into the focused text field, such as search.',
+          style: TextStyle(color: Palette.textDim),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _c,
+                autofocus: true,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => _send(),
+                decoration: const InputDecoration(
+                  hintText: 'Search text',
+                  prefixIcon: Icon(Icons.search_rounded),
+                ),
+              ),
             ),
-          ),
+            const SizedBox(width: 10),
+            IconButton.filled(
+              onPressed: _send,
+              iconSize: 26,
+              padding: const EdgeInsets.all(14),
+              icon: const Icon(Icons.send_rounded),
+            ),
+          ],
         ),
-        const SizedBox(width: 10),
-        IconButton.filled(
-          onPressed: _send,
-          iconSize: 26,
-          padding: const EdgeInsets.all(14),
-          icon: const Icon(Icons.send_rounded),
-        ),
-      ]),
-    ]);
+      ],
+    );
   }
 }
 
@@ -210,39 +240,48 @@ class _VolumeRocker extends StatelessWidget {
             color: Palette.surfaceHigh,
             borderRadius: BorderRadius.circular(32),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            _RockerButton(
-              icon: Icons.remove_rounded,
-              onTap: () => client.changeVolume(-5),
-            ),
-            InkResponse(
-              onTap: () {
-                HapticFeedback.mediumImpact();
-                client.toggleMute();
-              },
-              radius: 28,
-              child: SizedBox(
-                width: 56,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-                      color: muted ? Palette.bad : Colors.white,
-                    ),
-                    if (np != null)
-                      Text(muted ? 'Muted' : '${np.volume}',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _RockerButton(
+                icon: Icons.remove_rounded,
+                onTap: () => client.changeVolume(-5),
+              ),
+              InkResponse(
+                onTap: () {
+                  HapticFeedback.mediumImpact();
+                  client.toggleMute();
+                },
+                radius: 28,
+                child: SizedBox(
+                  width: 56,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        muted
+                            ? Icons.volume_off_rounded
+                            : Icons.volume_up_rounded,
+                        color: muted ? Palette.bad : Colors.white,
+                      ),
+                      if (np != null)
+                        Text(
+                          muted ? 'Muted' : '${np.volume}',
                           style: const TextStyle(
-                              fontSize: 11, color: Palette.textDim)),
-                  ],
+                            fontSize: 11,
+                            color: Palette.textDim,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            _RockerButton(
-              icon: Icons.add_rounded,
-              onTap: () => client.changeVolume(5),
-            ),
-          ]),
+              _RockerButton(
+                icon: Icons.add_rounded,
+                onTap: () => client.changeVolume(5),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -286,7 +325,9 @@ class _RepeaterState extends State<_Repeater> {
     setState(() => _down = true);
     _delay = Timer(const Duration(milliseconds: 420), () {
       _repeat = Timer.periodic(
-          const Duration(milliseconds: 130), (_) => widget.onFire());
+        const Duration(milliseconds: 130),
+        (_) => widget.onFire(),
+      );
     });
   }
 
@@ -356,7 +397,9 @@ class _DPadState extends State<DPad> {
     if (a != NavAction.select) {
       _delay = Timer(const Duration(milliseconds: 450), () {
         _repeat = Timer.periodic(
-            const Duration(milliseconds: 110), (_) => widget.onNav(a));
+          const Duration(milliseconds: 110),
+          (_) => widget.onNav(a),
+        );
       });
     }
   }
@@ -386,51 +429,75 @@ class _DPadState extends State<DPad> {
         child: SizedBox(
           width: s,
           height: s,
-          child: Stack(children: [
-            Positioned.fill(
-              child: CustomPaint(painter: _DPadPainter(_pressed)),
-            ),
-            for (final (a, icon, align) in const [
-              (NavAction.up, Icons.keyboard_arrow_up_rounded, Alignment(0, -0.78)),
-              (NavAction.down, Icons.keyboard_arrow_down_rounded, Alignment(0, 0.78)),
-              (NavAction.left, Icons.keyboard_arrow_left_rounded, Alignment(-0.78, 0)),
-              (NavAction.right, Icons.keyboard_arrow_right_rounded, Alignment(0.78, 0)),
-            ])
-              Align(
-                alignment: align,
-                child: Icon(icon,
-                    size: s * 0.15,
-                    color: _pressed == a ? Colors.white : Palette.textDim),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: CustomPaint(painter: _DPadPainter(_pressed)),
               ),
-            Center(
-              child: AnimatedScale(
-                duration: const Duration(milliseconds: 90),
-                scale: _pressed == NavAction.select ? 0.93 : 1,
-                child: Container(
-                  width: s * 0.36,
-                  height: s * 0.36,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: Palette.accentGradient,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Palette.accent.withValues(
-                            alpha: _pressed == NavAction.select ? 0.55 : 0.25),
-                        blurRadius: 28,
-                      ),
-                    ],
+              for (final (a, icon, align) in const [
+                (
+                  NavAction.up,
+                  Icons.keyboard_arrow_up_rounded,
+                  Alignment(0, -0.78),
+                ),
+                (
+                  NavAction.down,
+                  Icons.keyboard_arrow_down_rounded,
+                  Alignment(0, 0.78),
+                ),
+                (
+                  NavAction.left,
+                  Icons.keyboard_arrow_left_rounded,
+                  Alignment(-0.78, 0),
+                ),
+                (
+                  NavAction.right,
+                  Icons.keyboard_arrow_right_rounded,
+                  Alignment(0.78, 0),
+                ),
+              ])
+                Align(
+                  alignment: align,
+                  child: Icon(
+                    icon,
+                    size: s * 0.15,
+                    color: _pressed == a ? Colors.white : Palette.textDim,
                   ),
-                  alignment: Alignment.center,
-                  child: Text('OK',
+                ),
+              Center(
+                child: AnimatedScale(
+                  duration: const Duration(milliseconds: 90),
+                  scale: _pressed == NavAction.select ? 0.93 : 1,
+                  child: Container(
+                    width: s * 0.36,
+                    height: s * 0.36,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: Palette.accentGradient,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Palette.accent.withValues(
+                            alpha: _pressed == NavAction.select ? 0.55 : 0.25,
+                          ),
+                          blurRadius: 28,
+                        ),
+                      ],
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      'OK',
                       style: TextStyle(
-                          color: Palette.bg,
-                          fontSize: s * 0.075,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1)),
+                        color: Palette.bg,
+                        fontSize: s * 0.075,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ]),
+            ],
+          ),
         ),
       ),
     );
@@ -452,12 +519,13 @@ class _DPadPainter extends CustomPainter {
       ).createShader(Rect.fromCircle(center: c, radius: r));
     canvas.drawCircle(c, r, ring);
     canvas.drawCircle(
-        c,
-        r - 0.75,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5
-          ..color = Palette.outline);
+      c,
+      r - 0.75,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = Palette.outline,
+    );
 
     // Diagonal separators.
     final sep = Paint()
@@ -465,8 +533,11 @@ class _DPadPainter extends CustomPainter {
       ..strokeWidth = 2;
     for (var k = 0; k < 4; k++) {
       final a = pi / 4 + k * pi / 2;
-      canvas.drawLine(c + Offset(cos(a), sin(a)) * r * 0.42,
-          c + Offset(cos(a), sin(a)) * r * 0.98, sep);
+      canvas.drawLine(
+        c + Offset(cos(a), sin(a)) * r * 0.42,
+        c + Offset(cos(a), sin(a)) * r * 0.98,
+        sep,
+      );
     }
 
     final p = pressed;
@@ -478,13 +549,20 @@ class _DPadPainter extends CustomPainter {
         _ => -3 * pi / 4,
       };
       final glow = Paint()
-        ..shader = RadialGradient(colors: [
-          Palette.accent.withValues(alpha: 0.0),
-          Palette.accent.withValues(alpha: 0.32),
-        ], stops: const [0.35, 1])
-            .createShader(Rect.fromCircle(center: c, radius: r));
-      canvas.drawArc(Rect.fromCircle(center: c, radius: r - 1), start, pi / 2,
-          true, glow);
+        ..shader = RadialGradient(
+          colors: [
+            Palette.accent.withValues(alpha: 0.0),
+            Palette.accent.withValues(alpha: 0.32),
+          ],
+          stops: const [0.35, 1],
+        ).createShader(Rect.fromCircle(center: c, radius: r));
+      canvas.drawArc(
+        Rect.fromCircle(center: c, radius: r - 1),
+        start,
+        pi / 2,
+        true,
+        glow,
+      );
     }
   }
 
@@ -555,9 +633,11 @@ class _TouchpadState extends State<Touchpad> {
       onPanEnd: (d) {
         final v = d.velocity.pixelsPerSecond;
         if (_steps == 0 && v.distance > 250) {
-          _emit(v.dx.abs() > v.dy.abs()
-              ? (v.dx > 0 ? NavAction.right : NavAction.left)
-              : (v.dy > 0 ? NavAction.down : NavAction.up));
+          _emit(
+            v.dx.abs() > v.dy.abs()
+                ? (v.dx > 0 ? NavAction.right : NavAction.left)
+                : (v.dy > 0 ? NavAction.down : NavAction.up),
+          );
         }
         setState(() => _finger = null);
       },
@@ -573,46 +653,55 @@ class _TouchpadState extends State<Touchpad> {
           ),
           border: Border.all(color: Palette.outline),
         ),
-        child: Stack(children: [
-          Center(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(
-                switch (_last) {
-                  NavAction.up => Icons.north_rounded,
-                  NavAction.down => Icons.south_rounded,
-                  NavAction.left => Icons.west_rounded,
-                  NavAction.right => Icons.east_rounded,
-                  NavAction.select => Icons.radio_button_checked_rounded,
-                  NavAction.menu => Icons.menu_rounded,
-                  _ => Icons.swipe_rounded,
-                },
-                size: 40,
-                color: Palette.outline,
+        child: Stack(
+          children: [
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    switch (_last) {
+                      NavAction.up => Icons.north_rounded,
+                      NavAction.down => Icons.south_rounded,
+                      NavAction.left => Icons.west_rounded,
+                      NavAction.right => Icons.east_rounded,
+                      NavAction.select => Icons.radio_button_checked_rounded,
+                      NavAction.menu => Icons.menu_rounded,
+                      _ => Icons.swipe_rounded,
+                    },
+                    size: 40,
+                    color: Palette.outline,
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Swipe to move · tap for OK\nhold for menu',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Palette.textDim, height: 1.4),
+                  ),
+                ],
               ),
-              const SizedBox(height: 10),
-              const Text('Swipe to move · tap for OK\nhold for menu',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Palette.textDim, height: 1.4)),
-            ]),
-          ),
-          if (_finger != null)
-            Positioned(
-              left: _finger!.dx - 30,
-              top: _finger!.dy - 30,
-              child: IgnorePointer(
-                child: Container(
-                  width: 60,
-                  height: 60,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Palette.accent.withValues(alpha: 0.18),
-                    border: Border.all(
-                        color: Palette.accent.withValues(alpha: 0.6), width: 2),
+            ),
+            if (_finger != null)
+              Positioned(
+                left: _finger!.dx - 30,
+                top: _finger!.dy - 30,
+                child: IgnorePointer(
+                  child: Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Palette.accent.withValues(alpha: 0.18),
+                      border: Border.all(
+                        color: Palette.accent.withValues(alpha: 0.6),
+                        width: 2,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-        ]),
+          ],
+        ),
       ),
     );
   }

@@ -1,6 +1,15 @@
+import java.util.Properties
+
 // ---- Branding: the app's id and launcher name live here (Dart side: lib/branding.dart).
 val appId = "app.luminance.remote"
 val appLabel = "Luminance Remote"
+
+// Release signing: android/key.properties (not in git) names the keystore and passwords.
+// Every update must be signed with the same key, so keep the keystore backed up.
+val keyProps = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
 
 plugins {
     id("com.android.application")
@@ -33,11 +42,22 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (keyProps.containsKey("storeFile")) {
+            create("release") {
+                storeFile = file(keyProps.getProperty("storeFile"))
+                storePassword = keyProps.getProperty("storePassword")
+                keyAlias = keyProps.getProperty("keyAlias")
+                keyPassword = keyProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without key.properties (a fresh clone), fall back to the debug key so
+            // `flutter build apk` still works; such builds can't update a released install.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 }
@@ -50,4 +70,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // FileProvider, for handing a downloaded update to the installer.
+    implementation("androidx.core:core:1.13.1")
 }

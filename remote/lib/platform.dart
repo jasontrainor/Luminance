@@ -38,4 +38,28 @@ class PlatformBridge {
       await _ch.invokeMethod<void>('setInterceptVolumeKeys', on);
     } catch (_) {}
   }
+
+  /// This app's version name, e.g. "1.0.0".
+  Future<String> appVersion() async {
+    try {
+      return await _ch.invokeMethod<String>('appVersion') ?? '0.0.0';
+    } catch (_) {
+      return '0.0.0';
+    }
+  }
+
+  /// Folder for a downloaded update (shared with the installer).
+  Future<String?> updatesDir() async {
+    try {
+      return await _ch.invokeMethod<String>('updatesDir');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Opens Android's installer for [path]. Returns "started", or "permission" when the
+  /// user first has to allow installs from this app (the setting is opened for them).
+  Future<String> installApk(String path) async {
+    return await _ch.invokeMethod<String>('installApk', path) ?? 'started';
+  }
 }

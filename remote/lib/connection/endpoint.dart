@@ -47,14 +47,15 @@ class DesktopEndpoint {
 
   /// Key under which this desktop's pairing token is stored. Prefer the
   /// desktop id (stable across IP changes); fall back to the address.
-  String get storageKey => id != null && id!.isNotEmpty ? 'id:$id' : 'addr:$address';
+  String get storageKey =>
+      id != null && id!.isNotEmpty ? 'id:$id' : 'addr:$address';
 
   DesktopEndpoint copyWith({String? name, String? id}) => DesktopEndpoint(
-        host: host,
-        port: port,
-        id: id ?? this.id,
-        name: name ?? this.name,
-      );
+    host: host,
+    port: port,
+    id: id ?? this.id,
+    name: name ?? this.name,
+  );
 
   /// Parses user input like `192.168.1.20`, `tv.local:47800`, `[fe80::1]:47800`.
   /// Returns null if it doesn't look like an address.
@@ -91,8 +92,12 @@ class DesktopEndpoint {
     return DesktopEndpoint(host: host, port: port);
   }
 
-  Map<String, dynamic> toJson() =>
-      {'host': host, 'port': port, 'id': id, 'name': name};
+  Map<String, dynamic> toJson() => {
+    'host': host,
+    'port': port,
+    'id': id,
+    'name': name,
+  };
 
   static DesktopEndpoint? fromJson(Map<String, dynamic>? j) {
     if (j == null || j['host'] is! String) return null;

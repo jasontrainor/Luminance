@@ -12,9 +12,15 @@ import 'widgets.dart';
 /// Runs [load] once connected; shows a spinner, an error with retry, or
 /// [builder]. Retries by itself when the connection comes back.
 class _Loader<T> extends StatefulWidget {
-  const _Loader({super.key, required this.load, required this.builder, this.loading});
+  const _Loader({
+    super.key,
+    required this.load,
+    required this.builder,
+    this.loading,
+  });
   final Future<T> Function(RemoteClient) load;
-  final Widget Function(BuildContext, T, Future<void> Function() reload) builder;
+  final Widget Function(BuildContext, T, Future<void> Function() reload)
+  builder;
   final Widget? loading;
 
   @override
@@ -87,7 +93,8 @@ class _ErrorState extends StatelessWidget {
   Widget build(BuildContext context) {
     var msg = error.toString();
     if (error is RemoteRequestException &&
-        (error as RemoteRequestException).error.code == ErrorCodes.unavailable) {
+        (error as RemoteRequestException).error.code ==
+            ErrorCodes.unavailable) {
       msg = 'The desktop isn\'t signed in to Jellyfin yet.';
     } else if (error is TimeoutException) {
       msg = 'The desktop didn\'t answer in time.';
@@ -95,13 +102,23 @@ class _ErrorState extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.cloud_off_rounded, size: 44, color: Palette.textDim),
-          const SizedBox(height: 14),
-          Text(msg, textAlign: TextAlign.center),
-          const SizedBox(height: 16),
-          FilledButton.tonal(onPressed: onRetry, child: const Text('Try again')),
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.cloud_off_rounded,
+              size: 44,
+              color: Palette.textDim,
+            ),
+            const SizedBox(height: 14),
+            Text(msg, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            FilledButton.tonal(
+              onPressed: onRetry,
+              child: const Text('Try again'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -134,42 +151,46 @@ class BrowseHome extends StatelessWidget {
         loading: const _HomeSkeleton(),
         builder: (context, data, reload) => RefreshIndicator(
           onRefresh: reload,
-          child: CustomScrollView(slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              sliver: SliverToBoxAdapter(child: _SearchField()),
-            ),
-            if (data.views.isNotEmpty) ...[
-              const _RowTitle('Libraries'),
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 108,
-                  child: ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    scrollDirection: Axis.horizontal,
-                    itemCount: data.views.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 12),
-                    itemBuilder: (context, i) =>
-                        _LibraryCard(item: data.views[i]),
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                sliver: SliverToBoxAdapter(child: _SearchField()),
+              ),
+              if (data.views.isNotEmpty) ...[
+                const _RowTitle('Libraries'),
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 108,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: data.views.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 12),
+                      itemBuilder: (context, i) =>
+                          _LibraryCard(item: data.views[i]),
+                    ),
                   ),
                 ),
-              ),
-            ],
-            for (final row in data.rows)
-              if (row.items.isNotEmpty) ...[
-                _RowTitle(row.title),
-                SliverToBoxAdapter(child: _ItemRow(items: row.items)),
               ],
-            if (data.views.isEmpty && data.rows.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Text('Nothing here yet',
-                      style: TextStyle(color: Palette.textDim)),
+              for (final row in data.rows)
+                if (row.items.isNotEmpty) ...[
+                  _RowTitle(row.title),
+                  SliverToBoxAdapter(child: _ItemRow(items: row.items)),
+                ],
+              if (data.views.isEmpty && data.rows.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Text(
+                      'Nothing here yet',
+                      style: TextStyle(color: Palette.textDim),
+                    ),
+                  ),
                 ),
-              ),
-            const SliverToBoxAdapter(child: SizedBox(height: 24)),
-          ]),
+              const SliverToBoxAdapter(child: SizedBox(height: 24)),
+            ],
+          ),
         ),
       ),
     );
@@ -184,17 +205,22 @@ class _SearchField extends StatelessWidget {
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const SearchPage())),
+        onTap: () =>
+            Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const SearchPage())),
         child: const SizedBox(
           height: 52,
-          child: Row(children: [
-            SizedBox(width: 16),
-            Icon(Icons.search_rounded, color: Palette.textDim),
-            SizedBox(width: 12),
-            Text('Search movies, shows, episodes',
-                style: TextStyle(color: Palette.textDim, fontSize: 15)),
-          ]),
+          child: Row(
+            children: [
+              SizedBox(width: 16),
+              Icon(Icons.search_rounded, color: Palette.textDim),
+              SizedBox(width: 12),
+              Text(
+                'Search movies, shows, episodes',
+                style: TextStyle(color: Palette.textDim, fontSize: 15),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -207,12 +233,14 @@ class _RowTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SliverPadding(
-        padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
-        sliver: SliverToBoxAdapter(
-          child: Text(title,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-        ),
-      );
+    padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
+    sliver: SliverToBoxAdapter(
+      child: Text(
+        title,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+      ),
+    ),
+  );
 }
 
 class _LibraryCard extends StatelessWidget {
@@ -225,28 +253,33 @@ class _LibraryCard extends StatelessWidget {
       width: 176,
       child: _Pressable(
         onTap: () => openItem(context, item),
-        child: Stack(fit: StackFit.expand, children: [
-          ArtImage(itemId: item.id, width: 176, radius: 18),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.transparent, Color(0xCC000000)],
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ArtImage(itemId: item.id, width: 176, radius: 18),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, Color(0xCC000000)],
+                ),
               ),
             ),
-          ),
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: 10,
-            child: Text(item.name,
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 10,
+              child: Text(
+                item.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700)),
-          ),
-        ]),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -269,8 +302,10 @@ class _ItemRow extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         itemCount: items.length,
         separatorBuilder: (_, _) => const SizedBox(width: 12),
-        itemBuilder: (context, i) =>
-            SizedBox(width: w, child: ItemCard(item: items[i], aspect: art.aspect)),
+        itemBuilder: (context, i) => SizedBox(
+          width: w,
+          child: ItemCard(item: items[i], aspect: art.aspect),
+        ),
       ),
     );
   }
@@ -287,53 +322,65 @@ class ItemCard extends StatelessWidget {
     final p = item.progress;
     return _Pressable(
       onTap: () => openItem(context, item),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        AspectRatio(
-          aspectRatio: aspect,
-          child: Stack(fit: StackFit.expand, children: [
-            LayoutBuilder(
-              builder: (context, box) => ArtImage(
-                itemId: item.id,
-                width: box.maxWidth,
-              ),
-            ),
-            if (item.played == true)
-              const Positioned(
-                top: 6,
-                right: 6,
-                child: CircleAvatar(
-                  radius: 11,
-                  backgroundColor: Palette.accent,
-                  child: Icon(Icons.check_rounded, size: 15, color: Palette.bg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: aspect,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                LayoutBuilder(
+                  builder: (context, box) =>
+                      ArtImage(itemId: item.id, width: box.maxWidth),
                 ),
-              ),
-            if (p != null && p > 0 && p < 1)
-              Positioned(
-                left: 8,
-                right: 8,
-                bottom: 7,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
-                  child: LinearProgressIndicator(
-                    value: p,
-                    minHeight: 4,
-                    backgroundColor: Colors.black54,
+                if (item.played == true)
+                  const Positioned(
+                    top: 6,
+                    right: 6,
+                    child: CircleAvatar(
+                      radius: 11,
+                      backgroundColor: Palette.accent,
+                      child: Icon(
+                        Icons.check_rounded,
+                        size: 15,
+                        color: Palette.bg,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-          ]),
-        ),
-        const SizedBox(height: 7),
-        Text(item.name,
+                if (p != null && p > 0 && p < 1)
+                  Positioned(
+                    left: 8,
+                    right: 8,
+                    bottom: 7,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: LinearProgressIndicator(
+                        value: p,
+                        minHeight: 4,
+                        backgroundColor: Colors.black54,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            item.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
-        if (_subtitleOf(item) case final s?)
-          Text(s,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+          ),
+          if (_subtitleOf(item) case final s?)
+            Text(
+              s,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Palette.textDim, fontSize: 12)),
-      ]),
+              style: const TextStyle(color: Palette.textDim, fontSize: 12),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -376,13 +423,13 @@ class _HomeSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget box(double w, double h) => Container(
-          width: w,
-          height: h,
-          decoration: BoxDecoration(
-            color: Palette.surfaceHigh,
-            borderRadius: BorderRadius.circular(14),
-          ),
-        );
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: Palette.surfaceHigh,
+        borderRadius: BorderRadius.circular(14),
+      ),
+    );
     return ListView(
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
@@ -394,12 +441,14 @@ class _HomeSkeleton extends StatelessWidget {
           const SizedBox(height: 12),
           SizedBox(
             height: 124,
-            child: Row(children: [
-              for (var i = 0; i < 3; i++) ...[
-                box(200, 112),
-                const SizedBox(width: 12),
+            child: Row(
+              children: [
+                for (var i = 0; i < 3; i++) ...[
+                  box(200, 112),
+                  const SizedBox(width: 12),
+                ],
               ],
-            ]),
+            ),
           ),
         ],
       ],
@@ -464,8 +513,12 @@ class _ItemsPageState extends State<ItemsPage> {
       _error = null;
     });
     try {
-      final r = await _client.browse(BrowsePath.items,
-          parentId: widget.parent.id, start: _items.length, limit: _pageSize);
+      final r = await _client.browse(
+        BrowsePath.items,
+        parentId: widget.parent.id,
+        start: _items.length,
+        limit: _pageSize,
+      );
       if (!mounted) return;
       final got = r.items ?? const [];
       setState(() {
@@ -487,8 +540,10 @@ class _ItemsPageState extends State<ItemsPage> {
     return Scaffold(
       backgroundColor: Palette.bg,
       appBar: AppBar(
-        title: Text(widget.parent.name,
-            style: const TextStyle(fontWeight: FontWeight.w800)),
+        title: Text(
+          widget.parent.name,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
       ),
       body: _body(),
     );
@@ -501,7 +556,8 @@ class _ItemsPageState extends State<ItemsPage> {
         return const Center(child: CircularProgressIndicator(strokeWidth: 2.6));
       }
       return const Center(
-          child: Text('Empty', style: TextStyle(color: Palette.textDim)));
+        child: Text('Empty', style: TextStyle(color: Palette.textDim)),
+      );
     }
     final art = artFor(_items.first);
     final wide = art.aspect > 1;
@@ -525,9 +581,11 @@ class _ItemsPageState extends State<ItemsPage> {
                 ? IconButton(onPressed: _more, icon: const Icon(Icons.refresh))
                 : const Center(
                     child: SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2)));
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  );
           }
           return ItemCard(item: _items[i], aspect: art.aspect);
         },
@@ -580,8 +638,12 @@ class _SearchPageState extends State<SearchPage> {
       _error = null;
     });
     try {
-      final r = await context.client
-          .browse(BrowsePath.items, search: q, start: 0, limit: 60);
+      final r = await context.client.browse(
+        BrowsePath.items,
+        search: q,
+        start: 0,
+        limit: 60,
+      );
       if (!mounted || seq != _seq) return;
       setState(() {
         _results = r.items ?? const [];
@@ -619,9 +681,11 @@ class _SearchPageState extends State<SearchPage> {
                   ? const Padding(
                       padding: EdgeInsets.all(14),
                       child: SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2)))
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
                   : null,
             ),
           ),
@@ -630,16 +694,19 @@ class _SearchPageState extends State<SearchPage> {
       body: _error != null
           ? _ErrorState(error: _error!, onRetry: () => _search(_c.text))
           : res == null
-              ? const SizedBox.shrink()
-              : res.isEmpty
-                  ? const Center(
-                      child: Text('No matches',
-                          style: TextStyle(color: Palette.textDim)))
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      itemCount: res.length,
-                      itemBuilder: (context, i) => _SearchTile(item: res[i]),
-                    ),
+          ? const SizedBox.shrink()
+          : res.isEmpty
+          ? const Center(
+              child: Text(
+                'No matches',
+                style: TextStyle(color: Palette.textDim),
+              ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              itemCount: res.length,
+              itemBuilder: (context, i) => _SearchTile(item: res[i]),
+            ),
     );
   }
 }
@@ -652,10 +719,7 @@ class _SearchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final art = artFor(item);
     final w = art.aspect > 1 ? 96.0 : 48.0;
-    final meta = [
-      item.type,
-      ?_subtitleOf(item),
-    ].join(' · ');
+    final meta = [item.type, ?_subtitleOf(item)].join(' · ');
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       leading: SizedBox(
@@ -664,10 +728,12 @@ class _SearchTile extends StatelessWidget {
         child: ArtImage(itemId: item.id, width: w, radius: 8, label: ''),
       ),
       title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(meta,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Palette.textDim)),
+      subtitle: Text(
+        meta,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: Palette.textDim),
+      ),
       trailing: item.hasChildren
           ? const Icon(Icons.chevron_right_rounded)
           : const Icon(Icons.play_circle_outline_rounded),
@@ -699,10 +765,12 @@ class _ItemSheet extends StatelessWidget {
     Navigator.pop(context);
     // On success the Now Playing bar updating is the feedback.
     if (!ok) {
-      messenger?.showSnackBar(const SnackBar(
-        content: Text('Not connected to the desktop'),
-        duration: Duration(seconds: 2),
-      ));
+      messenger?.showSnackBar(
+        const SnackBar(
+          content: Text('Not connected to the desktop'),
+          duration: Duration(seconds: 2),
+        ),
+      );
     }
   }
 
@@ -728,19 +796,30 @@ class _ItemSheet extends StatelessWidget {
               AspectRatio(
                 aspectRatio: art.aspect,
                 child: ArtImage(
-                    itemId: item.id, width: width, radius: 18, label: item.name),
+                  itemId: item.id,
+                  width: width,
+                  radius: 18,
+                  label: item.name,
+                ),
               )
             else
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SizedBox(
-                  width: 110,
-                  height: 110 / art.aspect,
-                  child: ArtImage(
-                      itemId: item.id, width: 110, radius: 14, label: item.name),
-                ),
-                const SizedBox(width: 16),
-                Expanded(child: _titleBlock(meta)),
-              ]),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 110,
+                    height: 110 / art.aspect,
+                    child: ArtImage(
+                      itemId: item.id,
+                      width: 110,
+                      radius: 14,
+                      label: item.name,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(child: _titleBlock(meta)),
+                ],
+              ),
             if (art.aspect > 1) ...[
               const SizedBox(height: 16),
               _titleBlock(meta),
@@ -750,16 +829,21 @@ class _ItemSheet extends StatelessWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(3),
                 child: LinearProgressIndicator(
-                    value: p,
-                    minHeight: 5,
-                    backgroundColor: Palette.surfaceHighest),
+                  value: p,
+                  minHeight: 5,
+                  backgroundColor: Palette.surfaceHighest,
+                ),
               ),
               if (rt != null && rt > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text('${formatDuration(rt * (1 - p))} left',
-                      style: const TextStyle(
-                          color: Palette.textDim, fontSize: 12.5)),
+                  child: Text(
+                    '${formatDuration(rt * (1 - p))} left',
+                    style: const TextStyle(
+                      color: Palette.textDim,
+                      fontSize: 12.5,
+                    ),
+                  ),
                 ),
             ],
             const SizedBox(height: 20),
@@ -792,20 +876,23 @@ class _ItemSheet extends StatelessWidget {
   }
 
   Widget _titleBlock(String meta) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(item.name,
-              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
-          if (item.subtitle != null) ...[
-            const SizedBox(height: 4),
-            Text(item.subtitle!,
-                style: const TextStyle(color: Palette.textDim, fontSize: 15)),
-          ],
-          const SizedBox(height: 6),
-          Text(meta,
-              style: const TextStyle(color: Palette.textDim, fontSize: 13)),
-        ],
-      );
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        item.name,
+        style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+      ),
+      if (item.subtitle != null) ...[
+        const SizedBox(height: 4),
+        Text(
+          item.subtitle!,
+          style: const TextStyle(color: Palette.textDim, fontSize: 15),
+        ),
+      ],
+      const SizedBox(height: 6),
+      Text(meta, style: const TextStyle(color: Palette.textDim, fontSize: 13)),
+    ],
+  );
 }
 
 class _BigButton extends StatelessWidget {
@@ -830,26 +917,37 @@ class _BigButton extends StatelessWidget {
         decoration: primary
             ? BoxDecoration(
                 gradient: Palette.accentGradient,
-                borderRadius: BorderRadius.circular(18))
+                borderRadius: BorderRadius.circular(18),
+              )
             : null,
         child: InkWell(
           onTap: onTap,
           child: SizedBox(
             height: 58,
             width: double.infinity,
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(icon, color: primary ? Palette.bg : Colors.white, size: 26),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text(label,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  color: primary ? Palette.bg : Colors.white,
+                  size: 26,
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: primary ? Palette.bg : Colors.white)),
-              ),
-            ]),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: primary ? Palette.bg : Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

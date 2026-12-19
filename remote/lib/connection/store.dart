@@ -29,9 +29,9 @@ String newDeviceId() {
 /// looked up in that order, so a desktop added by hand still matches once it's
 /// later found over mDNS (and vice versa).
 List<String> _tokenKeys(DesktopEndpoint d) => [
-      if (d.id != null && d.id!.isNotEmpty) 'token.id:${d.id}',
-      'token.addr:${d.address}',
-    ];
+  if (d.id != null && d.id!.isNotEmpty) 'token.id:${d.id}',
+  'token.addr:${d.address}',
+];
 
 class PrefsStore implements RemoteStore {
   PrefsStore(this._prefs);

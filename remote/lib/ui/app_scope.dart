@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../connection/discovery.dart';
 import '../connection/remote_client.dart';
 import '../connection/store.dart';
+import '../update/updater.dart';
 
 /// Small UI preferences, saved in the store.
 class AppSettings extends ChangeNotifier {
@@ -36,11 +37,13 @@ class AppServices {
     required this.discovery,
     required this.store,
     required this.settings,
-  });
+    Updater? updater,
+  }) : updater = updater ?? Updater(store: store);
   final RemoteClient client;
   final DesktopDiscovery discovery;
   final RemoteStore store;
   final AppSettings settings;
+  final Updater updater;
 }
 
 class AppScope extends InheritedWidget {

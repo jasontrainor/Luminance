@@ -163,6 +163,10 @@ Direction (to confirm with mockups before building screens):
   and episode strips, with ‹ › buttons; keys reveal focus, hover never scrolls; library Sort &
   filter panel, saved per library.
 
+- 2026-12-20: named **Luminance** (repo github.com/jasontrainor/Luminance); orange/yellow brand,
+  logo in the app and as icons; per-show volume, wheel volume; redesigned player controls;
+  remote self-update from GitHub releases (signed with a release key).
+
 **Verified**
 - Against the real server (12.4.0): discovery and Quick Connect code shown.
 - Against `tools/mock_jellyfin.py`: every screen by scripted runs and GPU snapshots; playback
