@@ -148,11 +148,15 @@ Direction (to confirm with mockups before building screens):
   per-user disk cache; playback info; progress reporting; media segments; image cache).
   Desktop screens: Login (LAN discovery + Quick Connect), Home (hero + rows), library grid,
   search, item page (series with seasons/episodes), player, settings.
-- Phase 2 (mostly): presets in the player's Sound panel and remembered per show; default preset
-  setting. Not yet: custom sliders, music loudness normalization.
-- Phase 3 (first pass): one focus system for keyboard, mouse, gamepad (gilrs) and remote.
+- Phase 2: presets in the player's Sound panel, remembered per show; default preset setting;
+  Custom preset with adjustable threshold/ratio/attack/release/makeup. (Music loudness
+  normalization belongs to the music app.)
+- Phase 3 (first pass): one focus system for keyboard, mouse, gamepad (gilrs) and remote;
+  on-screen keyboard for search and sign-in; MPRIS (media keys, KDE media controls, KDE Connect).
 - Phase 4: `remote-server` crate (protocol v1, PIN pairing, mDNS, image proxy), wired into the
-  app; Flutter remote app (see `remote/`).
+  app; Flutter remote app (`remote/`, 55 tests, installed on the S24, interop-tested against
+  the mock desktop). mDNS announces IPv4 only.
+- Phase 5: Jellyfin session socket, so Jellyfin apps can cast to the desktop and control it.
 - Extras: skip intro/credits buttons, next-episode autoplay, start-mode setting.
 
 **Verified**
@@ -160,20 +164,21 @@ Direction (to confirm with mockups before building screens):
 - Against `tools/mock_jellyfin.py`: every screen by scripted runs and GPU snapshots; playback
   start/progress/stop reports; resume; skip intro; Sound panel; search. Cold start shows
   cached Home in ~30 ms; first frame ~0.5 s.
-- Remote: pairing PIN overlay on the TV with a scripted client.
+- Remote: pairing PIN overlay on the TV with a scripted client; Flutter app against the mock
+  desktop over the real protocol.
+- MPRIS over D-Bus (metadata, PlayPause); casting via the mock's session socket.
 
 **Not yet verified (needs the owner)**
 - Signing in to the real server and browsing the real library (no credentials were available).
   `ApiKey=` query auth on stream URLs is untested against the real server.
 - Gamepad in practice, F11/full-screen on the TV, hearing the presets.
+- The phone remote against the real desktop app on the phone itself (pairing, D-pad).
 
 **Next**
 - Name the project (then: app id, window title, mDNS service name, config paths).
-- Custom compressor sliders; music normalization from `NormalizationGain`.
-- On-screen keyboard for controller-only search/login.
 - Trickplay thumbnails while seeking; chapter list.
-- MPRIS (media keys, KDE media controls).
-- Jellyfin Sessions integration (cast target for other apps).
+- Remote app icon; split-per-ABI APK (~18 MB instead of 53 MB).
+- Queue handling for "Play next"/"Play last" casts; audio/subtitle index mapping for casts.
 
 ## Machine prerequisites
 
