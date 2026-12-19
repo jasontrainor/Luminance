@@ -435,7 +435,7 @@ impl App {
             p.set_position_text(format_time(st.position).into());
             p.set_duration_text(format_time(st.duration).into());
             let left = (st.duration - st.position).max(0.0);
-            let ends = chrono_like_clock(left);
+            let ends = chrono_like_clock(left, &self.settings.time_format);
             p.set_ends_at_text(if st.duration > 0.0 { format!("Ends at {ends}") } else { String::new() }.into());
         }
         p.set_overlay_visible(pb.overlay);
@@ -863,7 +863,7 @@ impl App {
 }
 
 /// Local wall-clock time `seconds` from now, as "21:45".
-fn chrono_like_clock(seconds: f64) -> String {
+fn chrono_like_clock(seconds: f64, format: &str) -> String {
     // Local time via libc-free approach: read the UTC offset from the `date` of now.
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -871,7 +871,30 @@ fn chrono_like_clock(seconds: f64) -> String {
         .unwrap_or(0);
     let t = now + seconds as i64 + local_offset_seconds();
     let day = t.rem_euclid(86_400);
-    format!("{:02}:{:02}", day / 3600, (day / 60) % 60)
+    let (h, m) = (day / 3600, (day / 60) % 60);
+    if uses_12h(format) {
+        let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+        format!("{h12}:{m:02} {}", if h < 12 { "am" } else { "pm" })
+    } else {
+        format!("{h:02}:{m:02}")
+    }
+}
+
+/// "12h", "24h", or "system": 12-hour for locales that use it (US, Canada, Australia, …).
+fn uses_12h(format: &str) -> bool {
+    match format {
+        "12h" => true,
+        "24h" => false,
+        _ => {
+            let locale = ["LC_ALL", "LC_TIME", "LANG"]
+                .iter()
+                .find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty()))
+                .unwrap_or_default();
+            ["en_US", "en_CA", "en_AU", "en_NZ", "en_PH", "en_IN", "hi_IN", "ar_"]
+                .iter()
+                .any(|p| locale.starts_with(p))
+        }
+    }
 }
 
 /// The local UTC offset, read once from /etc/localtime via the TZ database (falls back to 0).

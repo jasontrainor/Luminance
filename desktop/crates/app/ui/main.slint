@@ -163,6 +163,17 @@ export global SettingsState {
     in property <int> reveal;
     callback hovered(int);
     callback activated(int);
+    in property <string> title: "Settings";
+    in property <bool> sub-page;
+    in property <bool> picker-open;
+    in property <string> picker-title;
+    in property <[ChoiceVm]> picker-items;
+    in property <int> picker-focus;
+    in property <int> picker-reveal;
+    callback picker-hovered(int);
+    callback picker-clicked(int);
+    callback picker-dismissed();
+    callback back-clicked();
 }
 
 export component MainWindow inherits Window {
@@ -372,6 +383,17 @@ export component MainWindow inherits Window {
         focus-index: SettingsState.focus-index;
         footer: SettingsState.footer;
         reveal: SettingsState.reveal;
+        title: SettingsState.title;
+        sub-page: SettingsState.sub-page;
+        picker-open: SettingsState.picker-open;
+        picker-title: SettingsState.picker-title;
+        picker-items: SettingsState.picker-items;
+        picker-focus: SettingsState.picker-focus;
+        picker-reveal: SettingsState.picker-reveal;
+        picker-hovered(i) => { SettingsState.picker-hovered(i); }
+        picker-clicked(i) => { SettingsState.picker-clicked(i); }
+        picker-dismissed => { SettingsState.picker-dismissed(); }
+        back-clicked => { SettingsState.back-clicked(); }
         tabs: Tabs.tabs;
         active-tab: Tabs.active;
         focus-tab: Tabs.focus;

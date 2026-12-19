@@ -190,7 +190,7 @@ fn wire_callbacks(ui: &MainWindow) {
             match a.screen {
                 Screen::Home => a.home.focus_row = -1,
                 Screen::Grid if !a.grid.search => a.grid.focus = -1,
-                Screen::Settings => a.settings_focus = -1,
+                Screen::Settings => a.settings_ui.focus = -1,
                 _ => {}
             }
             a.sync_tabs();
@@ -263,7 +263,11 @@ fn wire_callbacks(ui: &MainWindow) {
 
     let s = ui.global::<SettingsState>();
     s.on_hovered(|i| with_app(move |a| a.settings_hovered(i)));
-    s.on_activated(|i| with_app(move |a| a.settings_activate(i, true)));
+    s.on_activated(|i| with_app(move |a| a.settings_activate(i)));
+    s.on_back_clicked(|| with_app(|a| a.settings_back_clicked()));
+    s.on_picker_hovered(|i| with_app(move |a| a.settings_picker_hovered(i)));
+    s.on_picker_clicked(|i| with_app(move |a| a.settings_picker_choose(i)));
+    s.on_picker_dismissed(|| with_app(|a| a.settings_picker_dismissed()));
 }
 
 /// Re-applies focus after a tab-bar hover moved it.

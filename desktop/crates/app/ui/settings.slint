@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { TabBar } from "home.slint";
-import { ScrollArea } from "components.slint";
+import { ScrollArea, ChoicePanel, ChoiceVm, IconButton } from "components.slint";
 
 export struct SettingVm {
     label: string,
@@ -8,6 +8,30 @@ export struct SettingVm {
     hint: string,
     // Section heading shown above this row, empty for none.
     section: string,
+    // Opens a page (shows ›).
+    more: bool,
+    // -1: not a switch, 0: off, 1: on.
+    switch: int,
+}
+
+// On/off switch.
+component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <bool> focused;
+    width: 46px * Theme.s;
+    height: 26px * Theme.s;
+    border-radius: self.height / 2;
+    background: root.on ? Theme.accent : (root.focused ? #0b0d1240 : #ffffff26);
+    animate background { duration: Theme.quick; }
+    Rectangle {
+        width: parent.height - 6px * Theme.s;
+        height: self.width;
+        border-radius: self.width / 2;
+        x: root.on ? parent.width - self.width - 3px * Theme.s : 3px * Theme.s;
+        y: 3px * Theme.s;
+        background: root.on ? #0b0d12 : (root.focused ? #0b0d12 : Theme.text);
+        animate x { duration: Theme.quick; easing: ease-out; }
+    }
 }
 
 export component SettingsScreen inherits Rectangle {
@@ -17,13 +41,30 @@ export component SettingsScreen inherits Rectangle {
     in property <int> active-tab;
     in property <int> focus-tab;
     in property <string> footer;
+    in property <string> title: "Settings";
+    // A page below the section list: shows the back button.
+    in property <bool> sub-page;
     // Bump to scroll the focused row into view.
     in property <int> reveal;
 
+    // Option picker.
+    in property <bool> picker-open;
+    in property <string> picker-title;
+    in property <[ChoiceVm]> picker-items;
+    in property <int> picker-focus;
+    in property <int> picker-reveal;
+    callback picker-hovered(int);
+    callback picker-clicked(int);
+    callback picker-dismissed();
+
     callback hovered(int);
     callback activated(int);
+    callback back-clicked();
     callback tab-hovered(int);
     callback tab-clicked(int);
+
+    // Leaves room on the right for extra content (the speaker test diagram).
+    in property <bool> side-panel;
 
     background: Theme.bg;
 
@@ -36,23 +77,37 @@ export component SettingsScreen inherits Rectangle {
         clicked(i) => { root.tab-clicked(i); }
     }
 
-    Text {
-        x: Theme.pad;
-        y: 90px * Theme.s;
-        text: "Settings";
-        font-size: Theme.fs-title * 1.2;
-        font-weight: 800;
-        color: Theme.text;
+    HorizontalLayout {
+        x: Theme.pad - (root.sub-page ? 10px * Theme.s : 0);
+        y: 84px * Theme.s;
+        height: 56px * Theme.s;
+        spacing: 10px * Theme.s;
+        if root.sub-page: IconButton {
+            y: (parent.height - self.height) / 2;
+            size: 46px * Theme.s;
+            icon: "back";
+            tip: "Back";
+            clicked => { root.back-clicked(); }
+        }
+        Text {
+            text: root.title;
+            font-size: Theme.fs-title * 1.2;
+            font-weight: 800;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
     }
 
     list := ScrollArea {
         y: 150px * Theme.s;
         height: parent.height - self.y;
+        width: root.side-panel ? min(parent.width * 0.55, 900px * Theme.s + 2 * Theme.pad) : parent.width;
         content-height: col.preferred-height;
         col := VerticalLayout {
             x: Theme.pad;
             width: min(list.width - 2 * Theme.pad, 900px * Theme.s);
             padding-top: 10px * Theme.s;
+            padding-bottom: 20px * Theme.s;
             spacing: 6px * Theme.s;
             alignment: start;
             for item[i] in root.items: VerticalLayout {
@@ -78,11 +133,13 @@ export component SettingsScreen inherits Rectangle {
                         spacing: 16px * Theme.s;
                         VerticalLayout {
                             alignment: center;
+                            horizontal-stretch: 1;
                             Text {
                                 text: item.label;
                                 font-size: Theme.fs-body;
                                 font-weight: 600;
                                 color: root.focus-index == i ? #0b0d12 : Theme.text;
+                                overflow: elide;
                             }
                             if item.hint != "": Text {
                                 text: item.hint;
@@ -91,11 +148,24 @@ export component SettingsScreen inherits Rectangle {
                                 overflow: elide;
                             }
                         }
-                        Text {
+                        if item.switch < 0 && item.value != "": Text {
                             text: item.value;
                             font-size: Theme.fs-body;
                             color: root.focus-index == i ? #0b0d12 : Theme.text-dim;
                             horizontal-alignment: right;
+                            vertical-alignment: center;
+                            max-width: 360px * Theme.s;
+                            overflow: elide;
+                        }
+                        if item.switch >= 0: Switch {
+                            y: (parent.height - self.height) / 2;
+                            on: item.switch == 1;
+                            focused: root.focus-index == i;
+                        }
+                        if item.more: Text {
+                            text: "›";
+                            font-size: Theme.fs-title;
+                            color: root.focus-index == i ? #0b0d12 : Theme.text-faint;
                             vertical-alignment: center;
                         }
                     }
@@ -114,5 +184,23 @@ export component SettingsScreen inherits Rectangle {
                 vertical-alignment: center;
             }
         }
+    }
+
+    @children
+
+    if root.picker-open: TouchArea {
+        clicked => { root.picker-dismissed(); }
+        Rectangle { background: #00000060; }
+    }
+    if root.picker-open: ChoicePanel {
+        x: parent.width - self.width;
+        height: parent.height;
+        width: 460px * Theme.s;
+        title: root.picker-title;
+        items: root.picker-items;
+        focus-index: root.picker-focus;
+        reveal: root.picker-reveal;
+        hovered(i) => { root.picker-hovered(i); }
+        clicked(i) => { root.picker-clicked(i); }
     }
 }

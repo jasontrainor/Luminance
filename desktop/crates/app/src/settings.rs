@@ -44,6 +44,135 @@ impl CustomSound {
     }
 }
 
+/// Video output.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct VideoSettings {
+    /// mpv hwdec: "auto-safe" or "no".
+    pub hwdec: String,
+    /// Scaling quality: "fast", "default" or "high".
+    pub quality: String,
+    /// Resample audio to the display and blend frames (smoother pans).
+    pub smooth_motion: bool,
+    /// Switch the display's refresh rate to suit the video while playing (KDE).
+    pub match_refresh: bool,
+}
+
+impl Default for VideoSettings {
+    fn default() -> Self {
+        Self { hwdec: "auto-safe".into(), quality: "default".into(), smooth_motion: false, match_refresh: false }
+    }
+}
+
+/// Audio output.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct AudioSettings {
+    /// mpv audio-device name; "auto" for the system default.
+    pub device: String,
+    /// Speaker layout: "auto", "stereo", "5.1" or "7.1".
+    pub channels: String,
+    /// Formats sent untouched to an AV receiver or soundbar: ac3, eac3, dts, dts-hd, truehd.
+    pub passthrough: Vec<String>,
+}
+
+impl Default for AudioSettings {
+    fn default() -> Self {
+        Self { device: "auto".into(), channels: "auto".into(), passthrough: Vec::new() }
+    }
+}
+
+/// Preferred languages and how subtitles look.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct SubtitleSettings {
+    /// ISO 639-2 code, empty for the file's default.
+    pub audio_language: String,
+    pub subtitle_language: String,
+    /// "off", "on", "forced" (foreign parts only) or "smart" (on when the audio isn't
+    /// in the subtitle language).
+    pub mode: String,
+    /// "small", "normal", "large", "huge".
+    pub size: String,
+    /// Font family ("" for the default).
+    pub font: String,
+    /// "white", "yellow", "cyan", "green".
+    pub color: String,
+    /// "outline", "shadow", "box".
+    pub background: String,
+    /// "bottom", "raised", "high".
+    pub position: String,
+    /// Apply these to styled (ASS) subtitles too.
+    pub override_styled: bool,
+}
+
+impl Default for SubtitleSettings {
+    fn default() -> Self {
+        Self {
+            audio_language: String::new(),
+            subtitle_language: String::new(),
+            mode: "smart".into(),
+            size: "normal".into(),
+            font: String::new(),
+            color: "white".into(),
+            background: "outline".into(),
+            position: "bottom".into(),
+            override_styled: false,
+        }
+    }
+}
+
+/// Playback behaviour.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct PlaybackSettings {
+    pub skip_back_seconds: u32,
+    pub skip_forward_seconds: u32,
+    /// Play the next episode when one ends.
+    pub autoplay_next: bool,
+    /// When to offer the next episode: "credits", "end" (last 30 s) or "off".
+    pub next_prompt: String,
+    /// Ask "Still watching?" after this many episodes in a row without input; 0 = never.
+    pub still_watching_after: u32,
+    /// Intros and recaps: "ask" (button), "auto" or "off".
+    pub skip_intro: String,
+    /// Maximum streaming bitrate in Mbit/s; 0 = original quality (direct play).
+    pub max_bitrate_mbps: u32,
+}
+
+impl Default for PlaybackSettings {
+    fn default() -> Self {
+        Self {
+            skip_back_seconds: 10,
+            skip_forward_seconds: 30,
+            autoplay_next: true,
+            next_prompt: "credits".into(),
+            still_watching_after: 3,
+            skip_intro: "ask".into(),
+            max_bitrate_mbps: 0,
+        }
+    }
+}
+
+/// One Home row: its key ("resume", "nextup", "latest:<library id>", "upcoming",
+/// "favourites") and whether it shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct HomeRowPref {
+    pub key: String,
+    pub shown: bool,
+}
+
+/// Home screen layout.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct HomeSettings {
+    /// Row order and visibility; rows not listed show after these, in the usual order.
+    pub rows: Vec<HomeRowPref>,
+    /// Library ids left out of the top bar and Home.
+    pub hidden_libraries: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Settings {
@@ -70,6 +199,13 @@ pub struct Settings {
     pub custom_sound: CustomSound,
     /// Sort and filters per library, keyed by library id.
     pub library_views: BTreeMap<String, crate::screens::filters::LibraryView>,
+    /// Clock style: "system", "24h" or "12h".
+    pub time_format: String,
+    pub video: VideoSettings,
+    pub audio: AudioSettings,
+    pub subtitles: SubtitleSettings,
+    pub playback: PlaybackSettings,
+    pub home: HomeSettings,
 }
 
 impl Default for Settings {
@@ -87,6 +223,12 @@ impl Default for Settings {
             remote_enabled: true,
             custom_sound: CustomSound::default(),
             library_views: BTreeMap::new(),
+            time_format: "system".into(),
+            video: VideoSettings::default(),
+            audio: AudioSettings::default(),
+            subtitles: SubtitleSettings::default(),
+            playback: PlaybackSettings::default(),
+            home: HomeSettings::default(),
         }
     }
 }

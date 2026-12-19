@@ -88,7 +88,7 @@ pub struct App {
     pub item: ItemData,
     pub login: LoginData,
     pub playback: Option<PlaybackData>,
-    pub settings_focus: i32,
+    pub settings_ui: crate::screens::settings::SettingsData,
     pub osk: crate::osk::OskData,
     pub mpris: Option<tokio::sync::mpsc::UnboundedSender<crate::mpris::MprisUpdate>>,
     /// Last (playing, whole seconds) sent to MPRIS, to send only changes.
@@ -145,7 +145,7 @@ impl App {
             item: ItemData::default(),
             login: LoginData::default(),
             playback: None,
-            settings_focus: 0,
+            settings_ui: Default::default(),
             osk: Default::default(),
             mpris: None,
             mpris_last: None,
@@ -267,6 +267,9 @@ impl App {
         if self.osk.target.is_some() {
             self.osk_close();
         }
+        if self.screen == Screen::Settings && screen != Screen::Settings {
+            self.settings_left();
+        }
         if remember && self.screen != screen && self.screen != Screen::Login {
             self.history.push(self.screen);
             if self.history.len() > 30 {
@@ -344,7 +347,7 @@ impl App {
             Tab::Search => self.open_search(),
             Tab::Settings => {
                 self.show(Screen::Settings, false);
-                self.settings_focus = 0;
+                self.settings_ui = Default::default();
                 self.refresh_settings();
             }
         }
