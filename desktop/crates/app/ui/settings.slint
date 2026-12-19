@@ -61,6 +61,7 @@ export component SettingsScreen inherits Rectangle {
     callback activated(int);
     callback back-clicked();
     callback tab-hovered(int);
+    callback tab-unhovered(int);
     callback tab-clicked(int);
 
     // Leaves room on the right for extra content (the speaker test diagram).
@@ -74,6 +75,7 @@ export component SettingsScreen inherits Rectangle {
         active: root.active-tab;
         focused: root.focus-index < 0 ? root.focus-tab : -1;
         hovered(i) => { root.tab-hovered(i); }
+        unhovered(i) => { root.tab-unhovered(i); }
         clicked(i) => { root.tab-clicked(i); }
     }
 

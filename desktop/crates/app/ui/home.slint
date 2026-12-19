@@ -17,6 +17,7 @@ export component TabBar inherits Rectangle {
     in property <int> active;
     in property <int> focused: -1;
     callback hovered(int);
+    callback unhovered(int);
     callback clicked(int);
 
     height: 64px * Theme.s;
@@ -47,7 +48,7 @@ export component TabBar inherits Rectangle {
             TouchArea {
                 mouse-cursor: pointer;
                 clicked => { root.clicked(i); }
-                changed has-hover => { if (self.has-hover) { root.hovered(i); } }
+                changed has-hover => { if (self.has-hover) { root.hovered(i); } else { root.unhovered(i); } }
             }
         }
     }
@@ -128,6 +129,7 @@ export component HomeScreen inherits Rectangle {
     callback card-hovered(int, int);
     callback card-clicked(int, int);
     callback tab-hovered(int);
+    callback tab-unhovered(int);
     callback tab-clicked(int);
     callback wheel(int);   // +1 down, -1 up
     // Bump to scroll the focused card into view.
@@ -146,6 +148,7 @@ export component HomeScreen inherits Rectangle {
         active: root.active-tab;
         focused: root.focus-row < 0 ? root.focus-tab : -1;
         hovered(i) => { root.tab-hovered(i); }
+        unhovered(i) => { root.tab-unhovered(i); }
         clicked(i) => { root.tab-clicked(i); }
     }
 
@@ -308,6 +311,7 @@ export component GridScreen inherits Rectangle {
     callback card-hovered(int);
     callback card-clicked(int);
     callback tab-hovered(int);
+    callback tab-unhovered(int);
     callback tab-clicked(int);
     callback search-edited(string);
     callback search-accepted();
@@ -327,6 +331,7 @@ export component GridScreen inherits Rectangle {
         active: root.active-tab;
         focused: root.focus-index == -1 && !root.show-search ? root.focus-tab : -1;
         hovered(i) => { root.tab-hovered(i); }
+        unhovered(i) => { root.tab-unhovered(i); }
         clicked(i) => { root.tab-clicked(i); }
     }
 

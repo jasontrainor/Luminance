@@ -197,6 +197,16 @@ fn wire_callbacks(ui: &MainWindow) {
     let t = ui.global::<Tabs>();
     t.on_hovered(|i| {
         with_app(move |a| {
+            // Remember where focus was, to put it back when the pointer leaves the tabs.
+            if a.tab_hover_restore.is_none() {
+                let content = match a.screen {
+                    Screen::Home => a.home.focus_row,
+                    Screen::Grid => a.grid.focus,
+                    Screen::Settings => a.settings_ui.focus,
+                    _ => -1,
+                };
+                a.tab_hover_restore = Some((content, a.tab_focus));
+            }
             a.tab_focus = i as usize;
             match a.screen {
                 Screen::Home => a.home.focus_row = -1,
@@ -208,7 +218,26 @@ fn wire_callbacks(ui: &MainWindow) {
             refresh_focus(a);
         })
     });
-    t.on_clicked(|i| with_app(move |a| a.open_tab(i as usize)));
+    t.on_unhovered(|_| {
+        with_app(|a| {
+            let Some((content, tab)) = a.tab_hover_restore.take() else { return };
+            a.tab_focus = tab;
+            match a.screen {
+                Screen::Home => a.home.focus_row = content,
+                Screen::Grid if !a.grid.search => a.grid.focus = content,
+                Screen::Settings => a.settings_ui.focus = content,
+                _ => {}
+            }
+            a.sync_tabs();
+            refresh_focus(a);
+        })
+    });
+    t.on_clicked(|i| {
+        with_app(move |a| {
+            a.tab_hover_restore = None;
+            a.open_tab(i as usize)
+        })
+    });
 
     let h = ui.global::<HomeState>();
     h.on_card_hovered(|r, c| with_app(move |a| a.home_card_hovered(r as usize, c as usize)));

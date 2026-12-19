@@ -105,6 +105,8 @@ pub struct App {
     pub has_live_tv: bool,
     /// SyncPlay group, while in one.
     pub syncplay: Option<crate::syncplay::SyncState>,
+    /// Focus before the pointer moved onto the tabs: (screen focus, tab focus).
+    pub tab_hover_restore: Option<(i32, usize)>,
     /// Subtitles are lifted above the player controls.
     pub subs_raised: bool,
     /// Seek preview thumbnails for the item playing.
@@ -184,6 +186,7 @@ impl App {
             has_collections: false,
             has_live_tv: false,
             syncplay: None,
+            tab_hover_restore: None,
             subs_raised: false,
             trick: Default::default(),
             video_ready,
@@ -448,6 +451,8 @@ impl App {
     pub fn nav(&mut self, nav: Nav) {
         self.last_activity = Instant::now();
         self.autoplay_streak = 0;
+        // Keys took over: keep focus where it is when the pointer leaves the tabs.
+        self.tab_hover_restore = None;
         match nav {
             Nav::Fullscreen => return self.toggle_fullscreen(),
             Nav::Home if self.client.is_some() && self.screen != Screen::Player => return self.open_tab(0),

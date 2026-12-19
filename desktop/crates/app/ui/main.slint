@@ -44,6 +44,7 @@ export global Tabs {
     in property <int> focus: 0;
     callback hovered(int);
     callback clicked(int);
+    callback unhovered(int);
 }
 
 export global GridState {
@@ -313,6 +314,7 @@ export component MainWindow inherits Window {
         card-clicked(r, c) => { HomeState.card-clicked(r, c); }
         wheel(d) => { HomeState.wheel(d); }
         tab-hovered(i) => { Tabs.hovered(i); }
+        tab-unhovered(i) => { Tabs.unhovered(i); }
         tab-clicked(i) => { Tabs.clicked(i); }
     }
 
@@ -350,6 +352,7 @@ export component MainWindow inherits Window {
         card-hovered(i) => { GridState.card-hovered(i); }
         card-clicked(i) => { GridState.card-clicked(i); }
         tab-hovered(i) => { Tabs.hovered(i); }
+        tab-unhovered(i) => { Tabs.unhovered(i); }
         tab-clicked(i) => { Tabs.clicked(i); }
         search-edited(t) => { GridState.search-edited(t); }
         search-accepted => { GridState.search-accepted(); }
@@ -467,6 +470,7 @@ export component MainWindow inherits Window {
         hovered(i) => { SettingsState.hovered(i); }
         activated(i) => { SettingsState.activated(i); }
         tab-hovered(i) => { Tabs.hovered(i); }
+        tab-unhovered(i) => { Tabs.unhovered(i); }
         tab-clicked(i) => { Tabs.clicked(i); }
     }
 
