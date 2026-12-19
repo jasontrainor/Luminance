@@ -1,0 +1,29 @@
+{
+  "type": "state",
+  "screen": "player",
+  "now_playing": {
+    "item_id": "a1b2c3",
+    "title": "Born to Be Beavers",
+    "subtitle": "The Angry Beavers \u00b7 S1E1",
+    "position": 12.5,
+    "duration": 661.0,
+    "paused": false,
+    "volume": 100,
+    "muted": false,
+    "audio_preset": "night",
+    "audio_tracks": [
+      {
+        "index": 1,
+        "label": "English \u00b7 Stereo",
+        "selected": true
+      }
+    ],
+    "subtitle_tracks": [
+      {
+        "index": 3,
+        "label": "English",
+        "selected": false
+      }
+    ]
+  }
+}

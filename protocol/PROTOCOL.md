@@ -1,0 +1,103 @@
+# Desktop <-> remote protocol, version 1
+
+The desktop app runs a small server on the LAN. The Android remote finds it with mDNS, pairs
+once with a PIN shown on the TV, then controls the desktop over a WebSocket.
+
+- **Discovery:** mDNS service type `_jffe-remote._tcp.local.`, default port **47800**.
+  TXT records: `name=<desktop display name>`, `id=<desktop instance id>`, `proto=1`.
+  The remote also accepts a manually entered `host[:port]`.
+- **WebSocket:** `ws://<host>:<port>/ws`. Text frames, one JSON object each, always with a
+  `"type"` field (snake_case). Unknown fields are ignored; unknown `type`s get an
+  `error` with code `unknown_type`.
+- **Images:** `GET http://<host>:<port>/image/<item_id>?type=Primary&w=<px>&token=<pair token>`.
+  The desktop fetches from Jellyfin (with its own credentials) and returns the bytes. The remote
+  never sees Jellyfin credentials. `type` is a Jellyfin image type: `Primary`, `Backdrop`,
+  `Thumb`, `Logo`.
+- **Health:** `GET /health` returns `{"ok":true,"proto":1,"name":"..."}`.
+
+`schema.json` is the source of truth; `examples/*.json` hold one valid message each (the file
+name is the message type). Both the Rust (`remote-server`) and Dart (`remote/`) test suites parse
+every example.
+
+## Connection and pairing
+
+```
+remote                                     desktop
+  hello {device_id, device_name, token?} ->
+                                        <- welcome {paired: true, ...}          (token valid)
+                                        <- welcome {paired: false, ...}         (no/invalid token)
+  pair_request {}                       ->      desktop shows a 4-digit PIN on the TV
+                                        <- pair_prompt {}
+  pair_confirm {pin}                    ->
+                                        <- paired {token}                       (PIN right)
+                                        <- error {code: "bad_pin"}             (PIN wrong; 5 tries, then a new PIN)
+                                        <- state {...}                          (after paired / welcome paired)
+```
+
+- `hello` must be the first message. Before pairing, only `hello`, `pair_request`,
+  `pair_confirm` and `ping` are accepted; anything else gets `error {code: "not_paired"}`.
+- The token is opaque (32+ random chars). The desktop stores paired devices
+  (device_id, device_name, token) and keeps them across restarts.
+- `ping {}` -> `pong {}` at any time. The remote pings every 15 s; either side drops the
+  connection after 45 s of silence.
+
+## Remote -> desktop (after pairing)
+
+| type | fields | meaning |
+|---|---|---|
+| `nav` | `action`: `up` `down` `left` `right` `select` `back` `home` `menu` | Same as a D-pad/controller press |
+| `text` | `text` | Types text into the focused text field (search) |
+| `playback` | `action`: `play_pause` `play` `pause` `stop` `seek_relative` `seek_absolute` `next` `previous`; `value` (seconds, for seeks) | Transport control |
+| `set_volume` | `level` 0–100 | Player volume |
+| `set_mute` | `muted` | |
+| `set_audio_preset` | `preset`: `off` `normalize` `night` `dialog_boost` | Compressor preset |
+| `set_audio_track` | `index` (Jellyfin stream index) | |
+| `set_subtitle_track` | `index` or `null` (off) | |
+| `browse` | `request_id`, `path`, `parent_id?`, `start?`, `limit?`, `search?` | See below; answered by `browse_result` |
+| `play_item` | `item_id`, `resume` (bool) | Plays on the desktop |
+| `get_state` | — | Desktop replies with `state` |
+
+### browse
+
+`path` values:
+- `home`: returns `rows` (Continue Watching, Next Up, Latest per library), no `items`.
+- `views`: the user's libraries as `items`.
+- `items`: children of `parent_id` (a library, series, season, folder), paged by `start`/`limit`.
+  With `search` and no `parent_id`, searches the whole library.
+
+`browse_result {request_id, rows?, items?, total?}`. An item:
+`{id, name, type, subtitle?, year?, runtime_seconds?, played?, progress?, has_children}`,
+where `type` is the Jellyfin item type (`Movie`, `Series`, `Season`, `Episode`, `CollectionFolder`, ...),
+`progress` is 0–1 for partly watched, and `has_children` says whether to browse into it rather than play.
+A row: `{title, items}`.
+
+## Desktop -> remote
+
+| type | fields |
+|---|---|
+| `welcome` | `proto` (1), `name`, `paired` |
+| `pair_prompt` | — |
+| `paired` | `token` |
+| `state` | `screen` (`home` `library` `item` `player` `settings` `login`), `now_playing` (object or `null`) |
+| `browse_result` | as above |
+| `error` | `code`, `message`, `request_id?` |
+| `pong` | — |
+
+`now_playing`:
+```json
+{
+  "item_id": "…", "title": "Born to Be Beavers", "subtitle": "The Angry Beavers · S1E1",
+  "position": 12.5, "duration": 661.0, "paused": false,
+  "volume": 100, "muted": false, "audio_preset": "night",
+  "audio_tracks": [{"index": 1, "label": "English · Stereo", "selected": true}],
+  "subtitle_tracks": [{"index": 3, "label": "English", "selected": false}]
+}
+```
+
+The desktop sends `state` on connect, whenever something in it changes, and at most once per
+second for position changes while playing.
+
+## Error codes
+
+`not_paired`, `bad_pin`, `pairing_locked` (too many tries; a new PIN is shown), `unknown_type`,
+`bad_request`, `not_found`, `unavailable` (e.g. not logged in to Jellyfin), `internal`.

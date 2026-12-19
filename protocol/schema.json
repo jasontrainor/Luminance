@@ -1,0 +1,688 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "jf_fe/remote-protocol/1",
+  "title": "jf_fe remote protocol v1",
+  "description": "One WebSocket text frame. See PROTOCOL.md.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/hello"
+    },
+    {
+      "$ref": "#/$defs/pair_request"
+    },
+    {
+      "$ref": "#/$defs/pair_confirm"
+    },
+    {
+      "$ref": "#/$defs/ping"
+    },
+    {
+      "$ref": "#/$defs/nav"
+    },
+    {
+      "$ref": "#/$defs/text"
+    },
+    {
+      "$ref": "#/$defs/playback"
+    },
+    {
+      "$ref": "#/$defs/set_volume"
+    },
+    {
+      "$ref": "#/$defs/set_mute"
+    },
+    {
+      "$ref": "#/$defs/set_audio_preset"
+    },
+    {
+      "$ref": "#/$defs/set_audio_track"
+    },
+    {
+      "$ref": "#/$defs/set_subtitle_track"
+    },
+    {
+      "$ref": "#/$defs/browse"
+    },
+    {
+      "$ref": "#/$defs/play_item"
+    },
+    {
+      "$ref": "#/$defs/get_state"
+    },
+    {
+      "$ref": "#/$defs/welcome"
+    },
+    {
+      "$ref": "#/$defs/pair_prompt"
+    },
+    {
+      "$ref": "#/$defs/paired"
+    },
+    {
+      "$ref": "#/$defs/state"
+    },
+    {
+      "$ref": "#/$defs/browse_result"
+    },
+    {
+      "$ref": "#/$defs/error"
+    },
+    {
+      "$ref": "#/$defs/pong"
+    }
+  ],
+  "$defs": {
+    "audio_preset": {
+      "enum": [
+        "off",
+        "normalize",
+        "night",
+        "dialog_boost"
+      ]
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "type",
+        "has_children"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "runtime_seconds": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "played": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "progress": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "has_children": {
+          "type": "boolean"
+        }
+      }
+    },
+    "track": {
+      "type": "object",
+      "required": [
+        "index",
+        "label",
+        "selected"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer"
+        },
+        "label": {
+          "type": "string"
+        },
+        "selected": {
+          "type": "boolean"
+        }
+      }
+    },
+    "now_playing": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "item_id",
+        "title",
+        "position",
+        "duration",
+        "paused",
+        "volume",
+        "muted",
+        "audio_preset",
+        "audio_tracks",
+        "subtitle_tracks"
+      ],
+      "properties": {
+        "item_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "position": {
+          "type": "number"
+        },
+        "duration": {
+          "type": "number"
+        },
+        "paused": {
+          "type": "boolean"
+        },
+        "volume": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "audio_preset": {
+          "$ref": "#/$defs/audio_preset"
+        },
+        "audio_tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/track"
+          }
+        },
+        "subtitle_tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/track"
+          }
+        }
+      }
+    },
+    "hello": {
+      "type": "object",
+      "required": [
+        "type",
+        "device_id",
+        "device_name"
+      ],
+      "properties": {
+        "type": {
+          "const": "hello"
+        },
+        "device_id": {
+          "type": "string"
+        },
+        "device_name": {
+          "type": "string"
+        },
+        "token": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "pair_request": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "pair_request"
+        }
+      }
+    },
+    "pair_confirm": {
+      "type": "object",
+      "required": [
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "type": {
+          "const": "pair_confirm"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$"
+        }
+      }
+    },
+    "ping": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "ping"
+        }
+      }
+    },
+    "nav": {
+      "type": "object",
+      "required": [
+        "type",
+        "action"
+      ],
+      "properties": {
+        "type": {
+          "const": "nav"
+        },
+        "action": {
+          "enum": [
+            "up",
+            "down",
+            "left",
+            "right",
+            "select",
+            "back",
+            "home",
+            "menu"
+          ]
+        }
+      }
+    },
+    "text": {
+      "type": "object",
+      "required": [
+        "type",
+        "text"
+      ],
+      "properties": {
+        "type": {
+          "const": "text"
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "playback": {
+      "type": "object",
+      "required": [
+        "type",
+        "action"
+      ],
+      "properties": {
+        "type": {
+          "const": "playback"
+        },
+        "action": {
+          "enum": [
+            "play_pause",
+            "play",
+            "pause",
+            "stop",
+            "seek_relative",
+            "seek_absolute",
+            "next",
+            "previous"
+          ]
+        },
+        "value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "set_volume": {
+      "type": "object",
+      "required": [
+        "type",
+        "level"
+      ],
+      "properties": {
+        "type": {
+          "const": "set_volume"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    },
+    "set_mute": {
+      "type": "object",
+      "required": [
+        "type",
+        "muted"
+      ],
+      "properties": {
+        "type": {
+          "const": "set_mute"
+        },
+        "muted": {
+          "type": "boolean"
+        }
+      }
+    },
+    "set_audio_preset": {
+      "type": "object",
+      "required": [
+        "type",
+        "preset"
+      ],
+      "properties": {
+        "type": {
+          "const": "set_audio_preset"
+        },
+        "preset": {
+          "$ref": "#/$defs/audio_preset"
+        }
+      }
+    },
+    "set_audio_track": {
+      "type": "object",
+      "required": [
+        "type",
+        "index"
+      ],
+      "properties": {
+        "type": {
+          "const": "set_audio_track"
+        },
+        "index": {
+          "type": "integer"
+        }
+      }
+    },
+    "set_subtitle_track": {
+      "type": "object",
+      "required": [
+        "type",
+        "index"
+      ],
+      "properties": {
+        "type": {
+          "const": "set_subtitle_track"
+        },
+        "index": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "browse": {
+      "type": "object",
+      "required": [
+        "type",
+        "request_id",
+        "path"
+      ],
+      "properties": {
+        "type": {
+          "const": "browse"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "path": {
+          "enum": [
+            "home",
+            "views",
+            "items"
+          ]
+        },
+        "parent_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "start": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 200
+        },
+        "search": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "play_item": {
+      "type": "object",
+      "required": [
+        "type",
+        "item_id",
+        "resume"
+      ],
+      "properties": {
+        "type": {
+          "const": "play_item"
+        },
+        "item_id": {
+          "type": "string"
+        },
+        "resume": {
+          "type": "boolean"
+        }
+      }
+    },
+    "get_state": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "get_state"
+        }
+      }
+    },
+    "welcome": {
+      "type": "object",
+      "required": [
+        "type",
+        "proto",
+        "name",
+        "paired"
+      ],
+      "properties": {
+        "type": {
+          "const": "welcome"
+        },
+        "proto": {
+          "const": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "paired": {
+          "type": "boolean"
+        }
+      }
+    },
+    "pair_prompt": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "pair_prompt"
+        }
+      }
+    },
+    "paired": {
+      "type": "object",
+      "required": [
+        "type",
+        "token"
+      ],
+      "properties": {
+        "type": {
+          "const": "paired"
+        },
+        "token": {
+          "type": "string"
+        }
+      }
+    },
+    "state": {
+      "type": "object",
+      "required": [
+        "type",
+        "screen",
+        "now_playing"
+      ],
+      "properties": {
+        "type": {
+          "const": "state"
+        },
+        "screen": {
+          "enum": [
+            "home",
+            "library",
+            "item",
+            "player",
+            "settings",
+            "login"
+          ]
+        },
+        "now_playing": {
+          "$ref": "#/$defs/now_playing"
+        }
+      }
+    },
+    "browse_result": {
+      "type": "object",
+      "required": [
+        "type",
+        "request_id"
+      ],
+      "properties": {
+        "type": {
+          "const": "browse_result"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "rows": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "items"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/item"
+                }
+              }
+            }
+          }
+        },
+        "items": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        },
+        "total": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": [
+        "type",
+        "code",
+        "message"
+      ],
+      "properties": {
+        "type": {
+          "const": "error"
+        },
+        "code": {
+          "enum": [
+            "not_paired",
+            "bad_pin",
+            "pairing_locked",
+            "unknown_type",
+            "bad_request",
+            "not_found",
+            "unavailable",
+            "internal"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "request_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "pong": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "pong"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "type": "browse",
+  "request_id": "r7",
+  "path": "items",
+  "parent_id": "f00d",
+  "start": 0,
+  "limit": 50,
+  "search": null
+}

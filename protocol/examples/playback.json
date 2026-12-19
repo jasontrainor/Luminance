@@ -1,0 +1,5 @@
+{
+  "type": "playback",
+  "action": "seek_relative",
+  "value": -10
+}

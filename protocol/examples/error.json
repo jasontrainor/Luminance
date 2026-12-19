@@ -1,0 +1,6 @@
+{
+  "type": "error",
+  "code": "bad_pin",
+  "message": "Wrong PIN, 4 tries left",
+  "request_id": null
+}

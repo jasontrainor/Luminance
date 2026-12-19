@@ -5,3 +5,17 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+axum = { version = "0.8.9", features = ["ws"] }
+futures-util = "0.3.34"
+hostname = "0.4.2"
+mdns-sd = "0.23.1"
+rand = "0.10.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "sync", "macros", "time", "net", "fs"] }
+
+[dev-dependencies]
+jsonschema = "0.66.1"
+tempfile = "3.27.0"
+tokio-tungstenite = "0.30.0"

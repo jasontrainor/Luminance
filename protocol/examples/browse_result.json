@@ -1,0 +1,24 @@
+{
+  "type": "browse_result",
+  "request_id": "r7",
+  "rows": [
+    {
+      "title": "Continue Watching",
+      "items": [
+        {
+          "id": "a1b2c3",
+          "name": "Born to Be Beavers",
+          "type": "Episode",
+          "subtitle": "The Angry Beavers \u00b7 S1E1",
+          "year": 1997,
+          "runtime_seconds": 661.0,
+          "played": false,
+          "progress": 0.25,
+          "has_children": false
+        }
+      ]
+    }
+  ],
+  "items": null,
+  "total": null
+}
