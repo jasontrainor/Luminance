@@ -6,12 +6,12 @@ import { Theme } from "theme.slint";
 import { CardVm, RowVm, ButtonVm, ChoiceVm } from "components.slint";
 import { HomeScreen, GridScreen, HeroVm } from "home.slint";
 import { ItemScreen, DetailVm } from "item.slint";
-import { PlayerOverlay } from "player.slint";
+import { PlayerOverlay, ClipVm } from "player.slint";
 import { LoginScreen } from "login.slint";
 import { SettingsScreen, SettingVm, SpeakerDiagram, SpeakerVm, SubtitlePreview, SubPreviewVm } from "settings.slint";
 import { Osk, KeyVm, KeyRowVm } from "osk.slint";
 
-export { Theme, CardVm, RowVm, ButtonVm, HeroVm, DetailVm, ChoiceVm, SettingVm, KeyVm, KeyRowVm, SpeakerVm, SubPreviewVm }
+export { Theme, CardVm, RowVm, ButtonVm, HeroVm, DetailVm, ChoiceVm, SettingVm, KeyVm, KeyRowVm, SpeakerVm, SubPreviewVm, ClipVm }
 
 export global OskState {
     in property <bool> visible;
@@ -145,6 +145,10 @@ export global PlayerState {
     in property <float> prompt-progress;
     in property <int> prompt-focus;
     callback prompt-clicked(int);
+    in property <bool> preview-ready;
+    in property <image> preview-image;
+    in property <ClipVm> preview-clip;
+    callback preview-at(float);
 }
 
 export global LoginState {
@@ -386,6 +390,10 @@ export component MainWindow inherits Window {
         prompt-progress: PlayerState.prompt-progress;
         prompt-focus: PlayerState.prompt-focus;
         prompt-clicked(i) => { PlayerState.prompt-clicked(i); }
+        preview-ready: PlayerState.preview-ready;
+        preview-image: PlayerState.preview-image;
+        preview-clip: PlayerState.preview-clip;
+        preview-at(f) => { PlayerState.preview-at(f); }
         volume-to(v) => { PlayerState.volume-to(v); }
         focus-zone: PlayerState.focus-zone;
         focus-index: PlayerState.focus-index;

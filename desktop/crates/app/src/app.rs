@@ -82,6 +82,8 @@ pub struct App {
     pub sub_search: crate::screens::player_more::SubSearch,
     /// Subtitles are lifted above the player controls.
     pub subs_raised: bool,
+    /// Seek preview thumbnails for the item playing.
+    pub trick: crate::screens::trickplay::TrickState,
     pub video_ready: Rc<Cell<bool>>,
     pub settings: Settings,
     pub device: DeviceInfo,
@@ -149,6 +151,7 @@ impl App {
             autoplay_streak: 0,
             sub_search: Default::default(),
             subs_raised: false,
+            trick: Default::default(),
             video_ready,
             settings,
             device,

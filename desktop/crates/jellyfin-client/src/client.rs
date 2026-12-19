@@ -944,6 +944,19 @@ impl JellyfinClient {
         self.fetch_cached_bytes(&url).await
     }
 
+    /// One trickplay sheet (`/Videos/{id}/Trickplay/{width}/{index}.jpg`): a grid of preview
+    /// frames for seeking, cached like images.
+    pub async fn trickplay_tile(&self, item_id: &str, media_source_id: &str, width: i32, index: i32) -> Result<Arc<Vec<u8>>> {
+        self.require_session()?;
+        let url = format!(
+            "{}/Videos/{}/Trickplay/{width}/{index}.jpg?mediaSourceId={}",
+            self.inner.base,
+            urlencode_path(item_id),
+            urlencode_path(media_source_id)
+        );
+        self.fetch_cached_bytes(&url).await
+    }
+
     async fn fetch_cached_bytes(&self, url: &str) -> Result<Arc<Vec<u8>>> {
         if let Some(b) = self.inner.images.lock().ok().and_then(|mut l| l.get(url)) {
             return Ok(b);

@@ -40,6 +40,8 @@ component SoundPill inherits Rectangle {
     }
 }
 
+export struct ClipVm { x: int, y: int, w: int, h: int }
+
 // Drawn over mpv's video. The window background stays opaque black; mpv paints first.
 export component PlayerOverlay inherits Rectangle {
     in property <bool> overlay-visible;
@@ -90,6 +92,12 @@ export component PlayerOverlay inherits Rectangle {
     in property <float> prompt-progress;
     in property <int> prompt-focus;
     callback prompt-clicked(int);
+
+    // Seek preview frame: a crop of a thumbnail sheet.
+    in property <bool> preview-ready;
+    in property <image> preview-image;
+    in property <ClipVm> preview-clip;
+    callback preview-at(float);
 
     // m:ss or h:mm:ss for a seek preview.
     pure function clock(t: float) -> string {
@@ -192,6 +200,33 @@ export component PlayerOverlay inherits Rectangle {
                 background: Theme.focus;
                 animate width, height { duration: Theme.quick; }
             }
+            // Preview frame above the time (pointer, or keys on the bar).
+            property <bool> previewing: root.preview-ready && (seek-touch.has-hover || root.focus-zone == 0);
+            property <float> preview-frac: seek-touch.has-hover ? self.hover-frac : root.progress;
+            if bar.previewing: Rectangle {
+                property <length> w: 240px * Theme.s;
+                width: self.w + 6px * Theme.s;
+                height: self.w * root.preview-clip.h / max(1, root.preview-clip.w) + 6px * Theme.s;
+                y: -self.height - 44px * Theme.s;
+                x: clamp(bar.width * bar.preview-frac - self.width / 2, 0, bar.width - self.width);
+                border-radius: 8px * Theme.s;
+                background: #0b0d12;
+                border-width: 2px * Theme.s;
+                border-color: #ffffffc0;
+                clip: true;
+                Image {
+                    x: 3px * Theme.s;
+                    y: 3px * Theme.s;
+                    width: parent.w;
+                    height: parent.height - 6px * Theme.s;
+                    source: root.preview-image;
+                    source-clip-x: root.preview-clip.x;
+                    source-clip-y: root.preview-clip.y;
+                    source-clip-width: root.preview-clip.w;
+                    source-clip-height: root.preview-clip.h;
+                    image-fit: fill;
+                }
+            }
             if seek-touch.has-hover && root.duration > 0: Rectangle {
                 y: -self.height - 6px * Theme.s;
                 x: clamp(bar.width * bar.hover-frac - self.width / 2, 0, bar.width - self.width);
@@ -203,6 +238,7 @@ export component PlayerOverlay inherits Rectangle {
             }
             seek-touch := TouchArea {
                 mouse-cursor: pointer;
+                changed mouse-x => { if (self.has-hover) { root.preview-at(clamp(self.mouse-x / self.width, 0, 1)); } }
                 clicked => {
                     if (root.duration > 0) {
                         root.seek-to(root.duration * clamp(self.mouse-x / self.width, 0, 1));

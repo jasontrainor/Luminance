@@ -179,6 +179,22 @@ def apply_filters(items, q):
     return items
 
 
+TRICKPLAY_DIR = None
+TRICK = {"Width": 320, "Height": 180, "TileWidth": 10, "TileHeight": 10, "Interval": 10000}
+
+
+def make_trickplay(video, outdir):
+    """Thumbnail sheets like Jellyfin's: one frame every 10 s, 10x10 per sheet."""
+    global TRICKPLAY_DIR
+    TRICKPLAY_DIR = os.path.join(outdir, "trickplay")
+    os.makedirs(TRICKPLAY_DIR, exist_ok=True)
+    if not os.path.exists(os.path.join(TRICKPLAY_DIR, "0.jpg")):
+        subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", video, "-vf",
+                        "fps=1/10,scale=320:180:force_original_aspect_ratio=increase,crop=320:180,tile=10x10",
+                        "-start_number", "0", os.path.join(TRICKPLAY_DIR, "%d.jpg")], check=True)
+    TRICK["ThumbnailCount"] = int(RUNTIME // 10) + 1
+
+
 def make_frames(video, outdir, count=12):
     for i in range(count):
         t = 20 + i * (RUNTIME - 40) / count
@@ -373,7 +389,19 @@ class H(BaseHTTPRequestHandler):
         m = re.match(r"^/Items/([^/]+)$", p)
         if m:
             it = item_by_id(m.group(1))
+            if it and it.get("MediaType") == "Video" and TRICKPLAY_DIR:
+                it["Trickplay"] = {it["Id"]: {"320": TRICK}}
             return self.send_json(it) if it else self.send_json({"error": "not found"}, 404)
+        m = re.match(r"^/Videos/[^/]+/Trickplay/320/(\d+)\.jpg$", p)
+        if m and TRICKPLAY_DIR:
+            path = os.path.join(TRICKPLAY_DIR, f"{m.group(1)}.jpg")
+            if os.path.exists(path):
+                data = open(path, "rb").read()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                return self.wfile.write(data)
         m = re.match(r"^/(Videos|Audio)/([^/]+)/stream", p)
         if m:
             return self.stream(head)
@@ -456,6 +484,7 @@ def main():
     CAST_AFTER = a.cast_after
     os.makedirs(a.frames_dir, exist_ok=True)
     make_frames(VIDEO, a.frames_dir)
+    make_trickplay(VIDEO, a.frames_dir)
     build_library()
     add_many(a.many)
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)

@@ -212,7 +212,10 @@ impl App {
                 match info {
                     Ok(info) => {
                         pb.segments = segments;
+                        let ms_id = info.media_source.id.clone().unwrap_or_else(|| info.item_id.clone());
+                        let item_id = info.item_id.clone();
                         pb.info = Some(info);
+                        app.load_trickplay(item_id, ms_id);
                         app.player_tick();
                     }
                     Err(e) => {
@@ -838,6 +841,14 @@ impl App {
         }
     }
 
+    /// Preview frame at the position being seeked to (keys on the seek bar).
+    fn preview_current(&mut self) {
+        let st = self.player.state();
+        if st.duration > 0.0 {
+            self.preview_at((st.position / st.duration) as f32);
+        }
+    }
+
     pub fn skip_back_secs(&self) -> f64 {
         f64::from(self.settings.playback.skip_back_seconds.max(1))
     }
@@ -957,8 +968,14 @@ impl App {
                 _ => {}
             },
             _ => match (pb.zone, nav) {
-                (0, Nav::Left) => self.seek_by(-self.skip_back_secs()),
-                (0, Nav::Right) => self.seek_by(self.skip_forward_secs()),
+                (0, Nav::Left) => {
+                    self.seek_by(-self.skip_back_secs());
+                    self.preview_current();
+                }
+                (0, Nav::Right) => {
+                    self.seek_by(self.skip_forward_secs());
+                    self.preview_current();
+                }
                 (0, Nav::Down) => pb.zone = 1,
                 (0, Nav::Select) => {
                     let _ = self.player.toggle_pause();
