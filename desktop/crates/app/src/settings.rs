@@ -201,6 +201,8 @@ pub struct Settings {
     pub library_views: BTreeMap<String, crate::screens::filters::LibraryView>,
     /// Clock style: "system", "24h" or "12h".
     pub time_format: String,
+    /// Play a show's or film's theme music on its page.
+    pub theme_music: bool,
     pub video: VideoSettings,
     pub audio: AudioSettings,
     pub subtitles: SubtitleSettings,
@@ -224,6 +226,7 @@ impl Default for Settings {
             custom_sound: CustomSound::default(),
             library_views: BTreeMap::new(),
             time_format: "system".into(),
+            theme_music: false,
             video: VideoSettings::default(),
             audio: AudioSettings::default(),
             subtitles: SubtitleSettings::default(),

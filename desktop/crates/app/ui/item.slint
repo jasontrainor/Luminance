@@ -16,7 +16,70 @@ export struct DetailVm {
     is-series: bool,
 }
 
-// Zones: 0 = action buttons, 1 = season tabs, 2 = episodes.
+export struct SectionVm {
+    title: string,
+    cards: [CardVm],
+    wide: bool,
+    // People: round photos.
+    round: bool,
+}
+
+// A person: round photo, name, role.
+component PersonCard inherits Rectangle {
+    in property <CardVm> card;
+    in property <bool> focused;
+    callback clicked();
+    callback hovered();
+    VerticalLayout {
+        spacing: 8px * Theme.s;
+        alignment: start;
+        Rectangle {
+            width: 150px * Theme.s;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Theme.surface;
+            clip: true;
+            border-width: root.focused ? 4px * Theme.s : 0;
+            border-color: Theme.focus;
+            if !root.card.has-image: Text {
+                text: root.card.title;
+                color: Theme.text-faint;
+                font-size: Theme.fs-small;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+                width: parent.width - 20px * Theme.s;
+            }
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.card.image;
+                image-fit: cover;
+            }
+        }
+        Text {
+            text: root.card.title;
+            color: root.focused ? Theme.text : Theme.text-dim;
+            font-size: Theme.fs-small;
+            font-weight: root.focused ? 600 : 400;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            text: root.card.subtitle;
+            color: Theme.text-faint;
+            font-size: Theme.fs-tiny;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { if (self.has-hover) { root.hovered(); } }
+    }
+}
+
+// Zones: 0 = action buttons, 1 = season tabs, 2 = episodes, 3+ = sections.
 export component ItemScreen inherits Rectangle {
     in property <DetailVm> detail;
     in property <[ButtonVm]> buttons;
@@ -38,6 +101,9 @@ export component ItemScreen inherits Rectangle {
     callback episode-hovered(int);
     callback episode-clicked(int);
     callback back-clicked();
+    in property <[SectionVm]> sections;
+    callback section-hovered(int, int);
+    callback section-clicked(int, int);
 
     background: Theme.bg;
 
@@ -49,141 +115,218 @@ export component ItemScreen inherits Rectangle {
     // While an episode is focused, the text block describes it instead of the series.
     property <bool> showing-episode: root.focus-zone == 2 && root.episode-title != "";
 
-    content := VerticalLayout {
-        x: Theme.pad;
-        y: 70px * Theme.s;
-        width: min(parent.width * 0.62, 900px * Theme.s);
-        spacing: 12px * Theme.s;
-        alignment: start;
-
-        if root.detail.has-logo: Image {
-            source: root.detail.logo;
-            height: 130px * Theme.s;
-            width: 460px * Theme.s;
-            image-fit: contain;
-            horizontal-alignment: left;
-        }
-        if !root.detail.has-logo: Text {
-            text: root.detail.title;
-            font-size: Theme.fs-hero * 1.1;
-            font-weight: 800;
-            color: Theme.text;
-            wrap: word-wrap;
-        }
-        Text {
-            text: root.showing-episode ? root.episode-title : root.detail.meta;
-            font-size: Theme.fs-body;
-            font-weight: root.showing-episode ? 600 : 400;
-            color: root.showing-episode ? Theme.text : Theme.text-dim;
-        }
-        if root.detail.tagline != "" && !root.showing-episode: Text {
-            text: root.detail.tagline;
-            font-size: Theme.fs-body;
-            font-italic: true;
-            color: Theme.text;
-            wrap: word-wrap;
-        }
-        Text {
-            text: root.showing-episode ? root.episode-overview : root.detail.overview;
-            font-size: Theme.fs-body;
-            color: Theme.text-dim;
-            wrap: word-wrap;
-            overflow: elide;
-            // Series leave room for the seasons and episodes below.
-            max-height: (root.detail.is-series ? 3 : 5) * Theme.fs-body * 1.45;
-        }
-        if root.detail.genres != "": Text { text: root.detail.genres; font-size: Theme.fs-small; color: Theme.text-faint; }
-        if root.detail.cast != "": Text {
-            text: root.detail.cast;
-            font-size: Theme.fs-small;
-            color: Theme.text-faint;
-            overflow: elide;
-        }
-
-        Rectangle { height: 10px * Theme.s; }
-
-        HorizontalLayout {
-            spacing: 12px * Theme.s;
+    // The whole page scrolls; keys move focus and the page follows it.
+    page := ScrollArea {
+        x: 0;
+        content-height: col.preferred-height;
+        col := VerticalLayout {
+            width: page.width;
             alignment: start;
-            for b[i] in root.buttons: FocusButton {
-                text: b.label;
-                icon: b.icon;
-                primary: i == 0;
-                focused: root.focus-zone == 0 && root.focus-index == i;
-                hovered => { root.button-hovered(i); }
-                clicked => { root.button-clicked(i); }
-            }
-        }
-    }
 
-    if root.detail.is-series: Rectangle {
-        y: parent.height - self.height;
-        height: 320px * Theme.s;
+            // Details and buttons fill the top of the screen.
+            Rectangle {
+                height: max(content.preferred-height + 100px * Theme.s, root.height * (root.detail.is-series ? 0.56 : 0.62));
+                property <int> rv: root.reveal;
+                changed rv => { if (root.focus-zone == 0) { page.content-y = 0; } }
+                content := VerticalLayout {
+                    x: Theme.pad;
+                    y: 70px * Theme.s;
+                    width: min(parent.width * 0.62, 900px * Theme.s);
+                    spacing: 12px * Theme.s;
+                    alignment: start;
 
-        // Season tabs.
-        HorizontalLayout {
-            x: Theme.pad - 14px * Theme.s;
-            y: 0;
-            height: 48px * Theme.s;
-            spacing: 6px * Theme.s;
-            alignment: start;
-            for s[i] in root.seasons: Rectangle {
-                width: season-label.preferred-width + 28px * Theme.s;
-                border-radius: self.height / 2;
-                background: root.focus-zone == 1 && root.focus-index == i ? Theme.focus : (i == root.active-season ? #ffffff1c : transparent);
-                animate background { duration: Theme.quick; }
-                season-label := Text {
-                    text: s;
-                    font-size: Theme.fs-body;
-                    font-weight: i == root.active-season ? 600 : 400;
-                    color: root.focus-zone == 1 && root.focus-index == i ? #0b0d12 : (i == root.active-season ? Theme.text : Theme.text-dim);
-                }
-                TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.season-clicked(i); }
-                    changed has-hover => { if (self.has-hover) { root.season-hovered(i); } }
+                    if root.detail.has-logo: Image {
+                        source: root.detail.logo;
+                        height: 130px * Theme.s;
+                        width: 460px * Theme.s;
+                        image-fit: contain;
+                        horizontal-alignment: left;
+                    }
+                    if !root.detail.has-logo: Text {
+                        text: root.detail.title;
+                        font-size: Theme.fs-hero * 1.1;
+                        font-weight: 800;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: root.showing-episode ? root.episode-title : root.detail.meta;
+                        font-size: Theme.fs-body;
+                        font-weight: root.showing-episode ? 600 : 400;
+                        color: root.showing-episode ? Theme.text : Theme.text-dim;
+                    }
+                    if root.detail.tagline != "" && !root.showing-episode: Text {
+                        text: root.detail.tagline;
+                        font-size: Theme.fs-body;
+                        font-italic: true;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: root.showing-episode ? root.episode-overview : root.detail.overview;
+                        font-size: Theme.fs-body;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        // Series leave room for the seasons and episodes below.
+                        max-height: (root.detail.is-series ? 3 : 5) * Theme.fs-body * 1.45;
+                    }
+                    if root.detail.genres != "": Text { text: root.detail.genres; font-size: Theme.fs-small; color: Theme.text-faint; }
+                    if root.detail.cast != "": Text {
+                        text: root.detail.cast;
+                        font-size: Theme.fs-small;
+                        color: Theme.text-faint;
+                        overflow: elide;
+                    }
+
+                    Rectangle { height: 10px * Theme.s; }
+
+                    HorizontalLayout {
+                        spacing: 12px * Theme.s;
+                        alignment: start;
+                        for b[i] in root.buttons: FocusButton {
+                            text: b.label;
+                            icon: b.icon;
+                            primary: i == 0;
+                            focused: root.focus-zone == 0 && root.focus-index == i;
+                            hovered => { root.button-hovered(i); }
+                            clicked => { root.button-clicked(i); }
+                        }
+                    }
                 }
             }
-        }
 
-        // Episodes strip: wheel, touchpad and drag scroll it; keys move focus and reveal.
-        TouchArea {
-            y: 52px * Theme.s;
-            height: parent.height - self.y;
-            // A plain vertical wheel scrolls the strip sideways.
-            scroll-event(e) => {
-                if (e.delta-y != 0 && e.delta-x == 0) { strip.scroll-x(e.delta-y); return accept; }
-                reject
+            // Season tabs.
+            if root.detail.is-series: Rectangle {
+                height: 56px * Theme.s;
+                property <int> rv: root.reveal;
+                changed rv => { if (root.focus-zone == 1) { page.ensure-y(self.y, self.height + 220px * Theme.s); } }
+                HorizontalLayout {
+                    x: Theme.pad - 14px * Theme.s;
+                    y: 4px * Theme.s;
+                    height: 48px * Theme.s;
+                    spacing: 6px * Theme.s;
+                    alignment: start;
+                    for s[i] in root.seasons: Rectangle {
+                        width: season-label.preferred-width + 28px * Theme.s;
+                        border-radius: self.height / 2;
+                        background: root.focus-zone == 1 && root.focus-index == i ? Theme.focus : (i == root.active-season ? #ffffff1c : transparent);
+                        animate background { duration: Theme.quick; }
+                        season-label := Text {
+                            text: s;
+                            font-size: Theme.fs-body;
+                            font-weight: i == root.active-season ? 600 : 400;
+                            color: root.focus-zone == 1 && root.focus-index == i ? #0b0d12 : (i == root.active-season ? Theme.text : Theme.text-dim);
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.season-clicked(i); }
+                            changed has-hover => { if (self.has-hover) { root.season-hovered(i); } }
+                        }
+                    }
+                }
             }
-            strip := ScrollArea {
-                content-width: 2 * Theme.pad + root.episodes.length * (Theme.wide-w + Theme.gap) - Theme.gap;
-                reveal-margin: Theme.pad;
+
+            // Episodes.
+            if root.detail.is-series: Rectangle {
+                height: Theme.wide-h + 52px * Theme.s + 30px * Theme.s;
                 property <int> rv: root.reveal;
                 changed rv => {
-                    if (root.focus-zone == 2) { self.ensure-x(Theme.pad + root.focus-index * (Theme.wide-w + Theme.gap), Theme.wide-w); }
-                    else { self.content-x = 0; }
+                    if (root.focus-zone == 2) {
+                        page.ensure-y(self.y - 56px * Theme.s, self.height + 56px * Theme.s);
+                        strip.ensure-x(Theme.pad + root.focus-index * (Theme.wide-w + Theme.gap), Theme.wide-w);
+                    } else if (root.focus-zone < 2) {
+                        strip.content-x = 0;
+                    }
                 }
-                for ep[i] in root.episodes: Card {
-                    x: Theme.pad + i * (Theme.wide-w + Theme.gap);
-                    y: 12px * Theme.s;
-                    card: ep;
-                    wide: true;
-                    focused: root.focus-zone == 2 && root.focus-index == i;
-                    hovered => { root.episode-hovered(i); }
-                    clicked => { root.episode-clicked(i); }
+                strip := ScrollArea {
+                    content-width: 2 * Theme.pad + root.episodes.length * (Theme.wide-w + Theme.gap) - Theme.gap;
+                    reveal-margin: Theme.pad;
+                    for ep[i] in root.episodes: Card {
+                        x: Theme.pad + i * (Theme.wide-w + Theme.gap);
+                        y: 12px * Theme.s;
+                        card: ep;
+                        wide: true;
+                        focused: root.focus-zone == 2 && root.focus-index == i;
+                        hovered => { root.episode-hovered(i); }
+                        clicked => { root.episode-clicked(i); }
+                    }
+                }
+                if strip.can-left: PageButton {
+                    x: Theme.pad * 0.5 - self.width / 2 + 4px * Theme.s;
+                    y: 12px * Theme.s + (Theme.wide-h - self.height) / 2;
+                    clicked => { strip.page-x(-1); }
+                }
+                if strip.can-right: PageButton {
+                    right: true;
+                    x: parent.width - Theme.pad * 0.5 - self.width / 2 - 4px * Theme.s;
+                    y: 12px * Theme.s + (Theme.wide-h - self.height) / 2;
+                    clicked => { strip.page-x(1); }
                 }
             }
-            if strip.can-left: PageButton {
-                x: Theme.pad * 0.5 - self.width / 2 + 4px * Theme.s;
-                y: 12px * Theme.s + (Theme.wide-h - self.height) / 2;
-                clicked => { strip.page-x(-1); }
+
+            // Cast & crew, Extras & trailers, More like this.
+            for sec[si] in root.sections: Rectangle {
+                property <length> card-w: sec.round ? 150px * Theme.s : (sec.wide ? Theme.wide-w : Theme.poster-w);
+                property <length> card-h: sec.round ? 150px * Theme.s : (sec.wide ? Theme.wide-h : Theme.poster-h);
+                height: 44px * Theme.s + self.card-h + 52px * Theme.s + 24px * Theme.s;
+                property <int> rv: root.reveal;
+                changed rv => {
+                    if (root.focus-zone == 3 + si) {
+                        page.ensure-y(self.y, self.height);
+                        sstrip.ensure-x(Theme.pad + root.focus-index * (self.card-w + Theme.gap), self.card-w);
+                    }
+                }
+                Text {
+                    x: Theme.pad;
+                    y: 6px * Theme.s;
+                    height: 36px * Theme.s;
+                    text: sec.title;
+                    font-size: Theme.fs-title * 0.8;
+                    font-weight: 700;
+                    color: root.focus-zone == 3 + si ? Theme.text : Theme.text-dim;
+                    vertical-alignment: center;
+                }
+                sstrip := ScrollArea {
+                    y: 40px * Theme.s;
+                    height: parent.height - self.y;
+                    content-width: 2 * Theme.pad + sec.cards.length * (parent.card-w + Theme.gap) - Theme.gap;
+                    reveal-margin: Theme.pad;
+                    for c[i] in sec.cards: Rectangle {
+                        x: Theme.pad + i * ((sec.round ? 150px * Theme.s : (sec.wide ? Theme.wide-w : Theme.poster-w)) + Theme.gap);
+                        y: 8px * Theme.s;
+                        width: (sec.round ? 150px * Theme.s : (sec.wide ? Theme.wide-w : Theme.poster-w));
+                        height: parent.height - 8px * Theme.s;
+                        if !sec.round: Card {
+                            x: 0;
+                            y: 0;
+                            card: c;
+                            wide: sec.wide;
+                            focused: root.focus-zone == 3 + si && root.focus-index == i;
+                            hovered => { root.section-hovered(si, i); }
+                            clicked => { root.section-clicked(si, i); }
+                        }
+                        if sec.round: PersonCard {
+                            card: c;
+                            focused: root.focus-zone == 3 + si && root.focus-index == i;
+                            hovered => { root.section-hovered(si, i); }
+                            clicked => { root.section-clicked(si, i); }
+                        }
+                    }
+                }
+                if sstrip.can-left: PageButton {
+                    x: Theme.pad * 0.5 - self.width / 2 + 4px * Theme.s;
+                    y: 48px * Theme.s + (parent.card-h - self.height) / 2;
+                    clicked => { sstrip.page-x(-1); }
+                }
+                if sstrip.can-right: PageButton {
+                    right: true;
+                    x: parent.width - Theme.pad * 0.5 - self.width / 2 - 4px * Theme.s;
+                    y: 48px * Theme.s + (parent.card-h - self.height) / 2;
+                    clicked => { sstrip.page-x(1); }
+                }
             }
-            if strip.can-right: PageButton {
-                right: true;
-                x: parent.width - Theme.pad * 0.5 - self.width / 2 - 4px * Theme.s;
-                y: 12px * Theme.s + (Theme.wide-h - self.height) / 2;
-                clicked => { strip.page-x(1); }
-            }
+            Rectangle { height: 30px * Theme.s; }
         }
     }
 

@@ -813,6 +813,8 @@ pub struct ItemsQuery {
     pub name_starts_with: Option<String>,
     /// Names sorting before this (sort name); `Some("A")` lists names starting with digits/symbols.
     pub name_less_than: Option<String>,
+    /// Only items with this person in them.
+    pub person_ids: Vec<String>,
 }
 
 /// The values a library's items use, for building filter choices.

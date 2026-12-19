@@ -84,6 +84,8 @@ pub struct App {
     pub libraries: Vec<Media>,
     /// Quick Connect code being typed for approval.
     pub quick_code: String,
+    /// Theme music on item pages.
+    pub theme_player: Option<player::ThemePlayer>,
     /// Subtitles are lifted above the player controls.
     pub subs_raised: bool,
     /// Seek preview thumbnails for the item playing.
@@ -156,6 +158,7 @@ impl App {
             sub_search: Default::default(),
             libraries: Vec::new(),
             quick_code: String::new(),
+            theme_player: None,
             subs_raised: false,
             trick: Default::default(),
             video_ready,
@@ -297,6 +300,9 @@ impl App {
         }
         if self.screen == Screen::Settings && screen != Screen::Settings {
             self.settings_left();
+        }
+        if screen != Screen::Item {
+            self.stop_theme_music();
         }
         if remember && self.screen != screen && self.screen != Screen::Login {
             self.history.push(self.screen);

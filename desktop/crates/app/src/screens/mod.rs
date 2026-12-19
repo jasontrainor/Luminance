@@ -5,6 +5,7 @@ pub mod filters;
 pub mod grid;
 pub mod home;
 pub mod item;
+pub mod item_extra;
 pub mod login;
 pub mod playback;
 pub mod player_more;

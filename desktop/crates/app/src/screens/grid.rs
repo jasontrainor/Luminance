@@ -78,6 +78,14 @@ impl App {
         self.reload_grid();
     }
 
+    /// A grid of whatever `query` lists (a person's films, favourites, …), from another screen.
+    pub fn open_query_grid(&mut self, title: String, query: ItemsQuery) {
+        let query = ItemsQuery { start: 0, limit: Some(PAGE), ..query };
+        self.start_grid(title, query, false);
+        self.show(Screen::Grid, true);
+        self.reload_grid();
+    }
+
     /// A folder, collection or season opened from another screen.
     pub fn open_folder(&mut self, m: &Media) {
         let query = ItemsQuery {

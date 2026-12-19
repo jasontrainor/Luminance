@@ -18,8 +18,11 @@ pub struct ItemData {
     pub episodes: Vec<Media>,
     pub ep_keys: Vec<Option<ImageKey>>,
     pub ep_model: Rc<VecModel<CardVm>>,
-    /// 0: buttons, 1: seasons, 2: episodes.
+    /// 0: buttons, 1: seasons, 2: episodes, 3+: sections (cast, extras, similar).
     pub zone: i32,
+    pub sections: Vec<crate::screens::item_extra::Section>,
+    pub local_trailers: Vec<Media>,
+    pub remote_trailers: Vec<crate::screens::item_extra::Entry>,
     pub index: i32,
     backdrop: Option<ImageKey>,
     logo: Option<ImageKey>,
@@ -32,8 +35,12 @@ impl App {
         }
         self.item = ItemData { ep_model: Rc::new(VecModel::default()), ..Default::default() };
         self.show(Screen::Item, true);
+        self.sync_item_sections();
         self.set_item_media(m.clone());
         self.fetch_item(m.id.clone());
+        if m.is_series() || m.kind == "Movie" {
+            self.start_theme_music(&m.id);
+        }
     }
 
     /// Re-fetch after coming back (watched state and resume point may have changed).
@@ -61,9 +68,19 @@ impl App {
                 if series {
                     app.load_seasons();
                 }
+                if app.item.sections.is_empty() {
+                    app.load_item_sections(&item);
+                }
             }
             Err(e) => app.notify(format!("Couldn't load details: {e}")),
         });
+    }
+
+    /// Rebuilds the buttons (the Trailer button appears once trailers are known).
+    pub(crate) fn refresh_item_buttons(&mut self) {
+        if let Some(m) = self.item.media.clone() {
+            self.set_item_media(m);
+        }
     }
 
     fn set_item_media(&mut self, m: Media) {
@@ -77,6 +94,9 @@ impl App {
             }
         } else if m.is_series() {
             buttons.push(("play", "Play".into(), "▶"));
+        }
+        if self.has_trailer() {
+            buttons.push(("trailer", "Trailer".into(), "▶"));
         }
         buttons.push(("watched", if m.played { "Watched".into() } else { "Mark watched".into() }, if m.played { "✓" } else { "○" }));
         buttons.push(("favorite", "Favourite".into(), if m.favorite { "♥" } else { "♡" }));
@@ -187,6 +207,7 @@ impl App {
 
     pub fn item_image_arrived(&mut self, key: &ImageKey, img: &Image) {
         App::patch_cards(&self.item.ep_model, &self.item.ep_keys, key, img);
+        self.item_sections_image_arrived(key, img);
         let Some(ui) = self.ui() else { return };
         let s = ui.global::<ItemState>();
         if self.item.backdrop.as_ref() == Some(key) {
@@ -209,25 +230,33 @@ impl App {
             match zone {
                 0 => app.item.buttons.len() as i32,
                 1 => app.item.seasons.len() as i32,
-                _ => app.item.episodes.len() as i32,
+                2 => app.item.episodes.len() as i32,
+                z => app.item.sections.get((z - 3) as usize).map(|s| s.entries.len() as i32).unwrap_or(0),
             }
         };
+        // The next zone down / up that has something in it.
+        let zones: Vec<i32> = (0..3 + self.item.sections.len() as i32).filter(|z| len(self, *z) > 0 && (series || *z == 0 || *z >= 3)).collect();
+        let here = zones.iter().position(|z| *z == self.item.zone).unwrap_or(0);
         match nav {
             Nav::Left => self.item.index = (self.item.index - 1).max(0),
             Nav::Right => self.item.index = (self.item.index + 1).min(len(self, self.item.zone) - 1).max(0),
-            Nav::Down if series && self.item.zone < 2 => {
-                let next = self.item.zone + 1;
-                if len(self, next) > 0 {
-                    self.item.zone = next;
-                    self.item.index = match next {
-                        1 => self.item.active_season as i32,
-                        _ => self.item.episodes.iter().position(|e| !e.played).unwrap_or(0) as i32,
-                    };
-                }
+            Nav::Down if here + 1 < zones.len() => {
+                let next = zones[here + 1];
+                self.item.zone = next;
+                self.item.index = match next {
+                    1 => self.item.active_season as i32,
+                    2 => self.item.episodes.iter().position(|e| !e.played).unwrap_or(0) as i32,
+                    _ => 0,
+                };
             }
-            Nav::Up if self.item.zone > 0 => {
-                self.item.zone -= 1;
-                self.item.index = if self.item.zone == 1 { self.item.active_season as i32 } else { 0 };
+            Nav::Up if here > 0 => {
+                let prev = zones[here - 1];
+                self.item.zone = prev;
+                self.item.index = match prev {
+                    1 => self.item.active_season as i32,
+                    2 => self.item.episodes.iter().position(|e| !e.played).unwrap_or(0) as i32,
+                    _ => 0,
+                };
             }
             Nav::Select => return self.item_activate(),
             Nav::PlayPause => {
@@ -249,9 +278,7 @@ impl App {
             _ => return,
         }
         self.sync_item();
-        if self.item.zone == 2 {
-            self.reveal_episode();
-        }
+        self.reveal_episode();
     }
 
     /// Scrolls the episode strip to the focused episode, or back to the start when focus
@@ -273,6 +300,7 @@ impl App {
                     "play" | "start" if m.is_playable() => self.play_media(&m, false, Vec::new()),
                     "play" => self.play_series(&m),
                     "watched" => self.toggle_flag(&m, true),
+                    "trailer" => self.play_trailer(),
                     "favorite" => self.toggle_flag(&m, false),
                     _ => {}
                 }
@@ -286,6 +314,9 @@ impl App {
                     self.load_episodes();
                 }
                 self.sync_item();
+            }
+            z if z >= crate::screens::item_extra::FIRST_SECTION_ZONE => {
+                self.item_section_activate((z - 3) as usize, self.item.index as usize);
             }
             _ => {
                 let i = self.item.index as usize;

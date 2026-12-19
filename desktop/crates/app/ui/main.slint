@@ -5,13 +5,13 @@
 import { Theme } from "theme.slint";
 import { CardVm, RowVm, ButtonVm, ChoiceVm } from "components.slint";
 import { HomeScreen, GridScreen, HeroVm } from "home.slint";
-import { ItemScreen, DetailVm } from "item.slint";
+import { ItemScreen, DetailVm, SectionVm } from "item.slint";
 import { PlayerOverlay, ClipVm } from "player.slint";
 import { LoginScreen } from "login.slint";
 import { SettingsScreen, SettingVm, SpeakerDiagram, SpeakerVm, SubtitlePreview, SubPreviewVm } from "settings.slint";
 import { Osk, KeyVm, KeyRowVm } from "osk.slint";
 
-export { Theme, CardVm, RowVm, ButtonVm, HeroVm, DetailVm, ChoiceVm, SettingVm, KeyVm, KeyRowVm, SpeakerVm, SubPreviewVm, ClipVm }
+export { Theme, CardVm, RowVm, ButtonVm, HeroVm, DetailVm, ChoiceVm, SettingVm, KeyVm, KeyRowVm, SpeakerVm, SubPreviewVm, ClipVm, SectionVm }
 
 export global OskState {
     in property <bool> visible;
@@ -98,6 +98,9 @@ export global ItemState {
     callback episode-clicked(int);
     in property <int> reveal;
     callback back-clicked();
+    in property <[SectionVm]> sections;
+    callback section-hovered(int, int);
+    callback section-clicked(int, int);
 }
 
 export global PlayerState {
@@ -359,6 +362,9 @@ export component MainWindow inherits Window {
         episode-hovered(i) => { ItemState.episode-hovered(i); }
         episode-clicked(i) => { ItemState.episode-clicked(i); }
         back-clicked => { ItemState.back-clicked(); }
+        sections: ItemState.sections;
+        section-hovered(s, i) => { ItemState.section-hovered(s, i); }
+        section-clicked(s, i) => { ItemState.section-clicked(s, i); }
     }
 
     if root.screen == Screen.player: PlayerOverlay {

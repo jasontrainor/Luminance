@@ -123,6 +123,26 @@ impl App {
         self.play_media_from(m, if resume { m.resume } else { 0.0 }, queue, None);
     }
 
+    /// Plays a web video (an online trailer) through mpv and yt-dlp. Nothing is reported to
+    /// the server.
+    pub fn play_web(&mut self, url: &str, title: &str) {
+        let m = Media { id: format!("web:{url}"), name: title.to_string(), kind: "Web".into(), ..Default::default() };
+        if let Some(old) = self.playback.take() {
+            self.report_stopped(&old);
+        }
+        self.play_media_from(&m, 0.0, Vec::new(), None);
+        if let Some(pb) = self.playback.as_mut() {
+            pb.info = Some(jellyfin_client::PlaybackInfo {
+                item_id: m.id.clone(),
+                play_session_id: None,
+                media_source: Default::default(),
+                url: url.to_string(),
+                play_method: jellyfin_client::PlayMethod::DirectPlay,
+                versions: Vec::new(),
+            });
+        }
+    }
+
     /// Plays `m` from `start_at` seconds; `version` picks a media source.
     pub fn play_media_from(&mut self, m: &Media, start_at: f64, queue: Vec<String>, version: Option<String>) {
         let Some(client) = self.client.clone() else { return };
@@ -194,6 +214,9 @@ impl App {
         }
         self.sync_player_controls();
 
+        if m.kind == "Web" {
+            return;
+        }
         let id = m.id.clone();
         let mbps = self.settings.playback.max_bitrate_mbps;
         let opts = PlaybackOptions {
@@ -229,6 +252,9 @@ impl App {
     }
 
     fn report(&self, pb: &PlaybackData, kind: u8) {
+        if pb.media.kind == "Web" {
+            return;
+        }
         let (Some(client), Some(info)) = (self.client.clone(), pb.info.as_ref()) else { return };
         let st = self.player.state();
         let r = PlaybackReport {

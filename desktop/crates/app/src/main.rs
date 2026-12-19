@@ -249,6 +249,8 @@ fn wire_callbacks(ui: &MainWindow) {
     it.on_episode_hovered(|i| with_app(move |a| a.item_hovered(2, i)));
     it.on_episode_clicked(|i| with_app(move |a| a.item_clicked(2, i)));
     it.on_back_clicked(|| with_app(|a| a.back()));
+    it.on_section_hovered(|s, i| with_app(move |a| a.item_hovered(3 + s, i)));
+    it.on_section_clicked(|s, i| with_app(move |a| a.item_clicked(3 + s, i)));
 
     let p = ui.global::<PlayerState>();
     p.on_control_hovered(|i| with_app(move |a| a.player_control_hovered(i)));

@@ -172,6 +172,12 @@ impl App {
                     },
                     "How the app opens. F11 or double-click switches for now only.",
                 ),
+                Row::toggle(
+                    Id::Key("theme-music"),
+                    "Theme music",
+                    self.settings.theme_music,
+                    "Plays a show's or film's theme quietly on its page, when the server has one",
+                ),
                 Row::choice(
                     Id::TimeFormat,
                     "Clock",

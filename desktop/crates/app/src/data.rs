@@ -34,6 +34,8 @@ pub struct Media {
     pub is_folder: bool,
     pub collection_type: String,
     pub status: String,
+    /// For extras: "BehindTheScenes", "DeletedScene", …
+    pub extra_type: String,
     pub primary: Option<(String, String)>,
     pub backdrop: Option<(String, String)>,
     pub logo: Option<(String, String)>,
@@ -87,6 +89,7 @@ impl From<&Item> for Media {
             is_folder: i.is_folder.unwrap_or(false),
             collection_type: i.collection_type.clone().unwrap_or_default(),
             status: i.status.clone().unwrap_or_default(),
+            extra_type: i.extra_type.clone().unwrap_or_default(),
             primary: i.primary(),
             backdrop: i.backdrop(),
             logo: i.logo(),

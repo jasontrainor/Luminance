@@ -53,6 +53,17 @@ def image_tags(i):
     return {"Primary": f"p{i}", "Thumb": f"t{i}"}
 
 
+def person(name, kind, role, img):
+    pid = nid("person", name)
+    if pid not in ITEMS:
+        add({"Id": pid, "Name": name, "Type": "Person", "ImageTags": {"Primary": f"p{img}"},
+             "Overview": f"{name} is a beaver of the screen."})
+    d = {"Name": name, "Id": pid, "Type": kind, "PrimaryImageTag": f"p{img}"}
+    if role:
+        d["Role"] = role
+    return d
+
+
 def build_library():
     movies = add({"Id": nid("lib", "movies"), "Name": "Movies", "Type": "CollectionFolder",
                   "CollectionType": "movies", "IsFolder": True, "ImageTags": {}})
@@ -74,9 +85,10 @@ def build_library():
             "Taglines": ["Every dam thing counts."] if n == 0 else [],
             "ImageTags": image_tags(n), "BackdropImageTags": [f"b{n}"], "IsFolder": False,
             "MediaType": "Video", "DateCreated": f"2026-12-{10 + n:02d}T00:00:00Z",
-            "People": [{"Name": "Ada Beaver", "Type": "Actor", "Role": "Norb"},
-                       {"Name": "Bo Beaver", "Type": "Actor", "Role": "Dag"},
-                       {"Name": "Cee Director", "Type": "Director"}],
+            "People": [person("Ada Beaver", "Actor", "Norb", 3), person("Bo Beaver", "Actor", "Dag", 7),
+                       person("Cee Director", "Director", None, 9)],
+            "LocalTrailerCount": 1 if n == 0 else 0, "SpecialFeatureCount": 2 if n == 0 else 0,
+            "RemoteTrailers": [{"Url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Name": "Official trailer"}] if n == 0 else [],
             "UserData": {"Played": n == 5, "PlaybackPositionTicks": int(200 * TICKS) if n == 1 else 0,
                          "PlayedPercentage": 30.0 if n == 1 else None, "IsFavorite": n == 2},
         }, movies["Id"])
@@ -331,6 +343,10 @@ class H(BaseHTTPRequestHandler):
                 items = [i for i in items if i["Id"] in CHILDREN.get(parent, [])]
             else:
                 items = [item_by_id(i) for i in CHILDREN.get(parent, [])]
+            if q.get("personIds"):
+                pid = q["personIds"][0]
+                items = [dict(v) for v in ITEMS.values() if v.get("Type") in ("Movie", "Series")
+                         and any(x.get("Id") == pid for x in v.get("People", []))]
             items = apply_filters(items, q)
             return self.send_json(self.page(items, q))
         if p == "/Items/Filters":
@@ -351,6 +367,22 @@ class H(BaseHTTPRequestHandler):
             seasons = [season] if season else CHILDREN.get(m.group(1), [])
             eps = [item_by_id(e) for s in seasons for e in CHILDREN.get(s, [])]
             return self.send_json(self.page(eps, q))
+        m = re.match(r"^/Items/([^/]+)/(Similar|SpecialFeatures|LocalTrailers|ThemeSongs)$", p)
+        if m:
+            iid, what = m.group(1), m.group(2)
+            it = ITEMS.get(iid, {})
+            if what == "Similar":
+                same = [dict(v) for v in ITEMS.values() if v.get("Type") == it.get("Type") and v["Id"] != iid][:12]
+                return self.send_json({"Items": same, "TotalRecordCount": len(same), "StartIndex": 0})
+            if what == "ThemeSongs":
+                return self.send_json({"Items": [], "TotalRecordCount": 0, "StartIndex": 0})
+            n = it.get("LocalTrailerCount", 0) if what == "LocalTrailers" else it.get("SpecialFeatureCount", 0)
+            kinds = ["BehindTheScenes", "DeletedScene"]
+            out = [{"Id": nid(what, iid, str(k)), "Name": ("Trailer" if what == "LocalTrailers" else f"Extra {k + 1}"),
+                    "Type": "Trailer" if what == "LocalTrailers" else "Video", "MediaType": "Video",
+                    "ExtraType": "Trailer" if what == "LocalTrailers" else kinds[k % 2],
+                    "RunTimeTicks": int(90 * TICKS), "ImageTags": {}, "IsFolder": False} for k in range(n)]
+            return self.send_json(out)
         m = re.match(r"^/Items/([^/]+)/RemoteSearch/Subtitles/([^/]+)$", p)
         if m:
             lang = m.group(2)
