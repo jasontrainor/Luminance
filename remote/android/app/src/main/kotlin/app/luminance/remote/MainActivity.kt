@@ -1,4 +1,4 @@
-package nz.jffe.jffe_remote
+package app.luminance.remote
 
 import android.os.Build
 import android.provider.Settings
@@ -8,7 +8,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Adds a small platform channel ("jffe/platform"):
+ * Adds a small platform channel ("luminance/platform"):
  *  - deviceName: the user-visible phone name ("Galaxy S24 Ultra"), for pairing.
  *  - setInterceptVolumeKeys(bool): while on, the hardware volume keys are sent to
  *    Dart as "volumeKey" ("up"/"down") instead of changing the phone's volume.
@@ -19,7 +19,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jffe/platform")
+        val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "luminance/platform")
         ch.setMethodCallHandler { call, result ->
             when (call.method) {
                 "deviceName" -> result.success(deviceName())

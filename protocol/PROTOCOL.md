@@ -3,7 +3,7 @@
 The desktop app runs a small server on the LAN. The Android remote finds it with mDNS, pairs
 once with a PIN shown on the TV, then controls the desktop over a WebSocket.
 
-- **Discovery:** mDNS service type `_jffe-remote._tcp.local.`, default port **47800**.
+- **Discovery:** mDNS service type `_luminance._tcp.local.`, default port **47800**.
   TXT records: `name=<desktop display name>`, `id=<desktop instance id>`, `proto=1`.
   The remote also accepts a manually entered `host[:port]`.
 - **WebSocket:** `ws://<host>:<port>/ws`. Text frames, one JSON object each, always with a

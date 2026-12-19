@@ -1,5 +1,5 @@
 //! Read-only test against a real server. Skipped (passes with a message) unless
-//! `~/.config/jf_fe/dev-server.toml` exists with `url` and either `api_key` + `username` or
+//! `~/.config/luminance/dev-server.toml` exists with `url` and either `api_key` + `username` or
 //! `username` + `password`. Never changes server state apart from a login with a password.
 
 use jellyfin_client::*;
@@ -13,7 +13,7 @@ struct DevServer {
 }
 
 fn config() -> Option<DevServer> {
-    let path = dirs::config_dir()?.join("jf_fe").join("dev-server.toml");
+    let path = dirs::config_dir()?.join("luminance").join("dev-server.toml");
     let text = std::fs::read_to_string(&path).ok()?;
     match toml::from_str(&text) {
         Ok(c) => Some(c),
@@ -24,14 +24,14 @@ fn config() -> Option<DevServer> {
 #[tokio::test(flavor = "multi_thread")]
 async fn live_read_only() {
     let Some(cfg) = config() else {
-        eprintln!("live test skipped: ~/.config/jf_fe/dev-server.toml not found");
+        eprintln!("live test skipped: ~/.config/luminance/dev-server.toml not found");
         return;
     };
     let cache = tempfile::tempdir().unwrap();
     let device = DeviceInfo {
-        client: "jf_fe".into(),
-        device: "jf_fe live test".into(),
-        device_id: "jf_fe-live-test".into(),
+        client: "luminance".into(),
+        device: "luminance live test".into(),
+        device_id: "luminance-live-test".into(),
         version: env!("CARGO_PKG_VERSION").into(),
     };
     let c = JellyfinClient::new(&cfg.url, device, Some(cache.path().to_path_buf())).unwrap();

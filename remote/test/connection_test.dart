@@ -3,10 +3,10 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:jffe_remote/connection/endpoint.dart';
-import 'package:jffe_remote/connection/remote_client.dart';
-import 'package:jffe_remote/connection/store.dart';
-import 'package:jffe_remote/protocol/messages.dart';
+import 'package:luminance_remote/connection/endpoint.dart';
+import 'package:luminance_remote/connection/remote_client.dart';
+import 'package:luminance_remote/connection/store.dart';
+import 'package:luminance_remote/protocol/messages.dart';
 
 import 'fake_desktop.dart';
 

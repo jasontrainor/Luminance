@@ -101,7 +101,16 @@ export component LoginScreen inherits Rectangle {
             width: 420px * Theme.s;
             alignment: center;
             spacing: 14px * Theme.s;
-            Text { text: "jf_fe"; font-size: Theme.fs-hero * 1.4; font-weight: 800; color: Theme.text; }
+            HorizontalLayout {
+                spacing: 16px * Theme.s;
+                alignment: start;
+                Image {
+                    source: @image-url("images/luminance-mark.svg");
+                    width: 72px * Theme.s;
+                    height: 72px * Theme.s;
+                }
+                Text { text: "Luminance"; font-size: Theme.fs-hero * 1.3; font-weight: 800; color: Theme.text; vertical-alignment: center; }
+            }
             Text {
                 text: root.stage == 0 ? "Connect to your Jellyfin server." : "Sign in to " + root.server-name + ".";
                 font-size: Theme.fs-title * 0.8;

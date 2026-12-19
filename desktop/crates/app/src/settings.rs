@@ -1,4 +1,4 @@
-//! User settings, stored as TOML in `$XDG_CONFIG_HOME/jf_fe/settings.toml`.
+//! User settings, stored as TOML in `$XDG_CONFIG_HOME/luminance/settings.toml`.
 
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
@@ -93,7 +93,7 @@ impl Default for Settings {
 
 impl Settings {
     pub fn path() -> Option<PathBuf> {
-        dirs::config_dir().map(|d| d.join("jf_fe").join("settings.toml"))
+        dirs::config_dir().map(|d| d.join("luminance").join("settings.toml"))
     }
 
     /// Missing or unreadable settings fall back to defaults; a broken file is reported, not fatal.
@@ -118,8 +118,21 @@ impl Settings {
         s
     }
 
+    /// The app was called jf_fe before it was named Luminance: move its settings, sign-in and
+    /// caches to the new folders once, so nobody has to sign in again.
+    pub fn migrate_old_dirs() {
+        for base in [dirs::config_dir(), dirs::cache_dir()].into_iter().flatten() {
+            let (old, new) = (base.join("jf_fe"), base.join("luminance"));
+            if old.is_dir() && !new.exists() {
+                if let Err(e) = std::fs::rename(&old, &new) {
+                    eprintln!("moving {} to {}: {e}", old.display(), new.display());
+                }
+            }
+        }
+    }
+
     pub fn config_dir() -> Option<PathBuf> {
-        dirs::config_dir().map(|d| d.join("jf_fe"))
+        dirs::config_dir().map(|d| d.join("luminance"))
     }
 
     pub fn save(&self) -> anyhow::Result<()> {

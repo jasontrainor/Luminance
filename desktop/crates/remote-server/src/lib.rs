@@ -1,7 +1,7 @@
-//! LAN server for the jf_fe Android remote.
+//! LAN server for the Luminance Android remote.
 //!
 //! The desktop app starts a [`RemoteServer`]; remotes find it over mDNS
-//! (`_jffe-remote._tcp.local.`), pair once with a PIN shown on the TV and then control the
+//! (`_luminance._tcp.local.`), pair once with a PIN shown on the TV and then control the
 //! desktop over a WebSocket at `/ws`. The protocol is described in `protocol/PROTOCOL.md`
 //! and its serde types live in [`protocol`].
 //!
@@ -29,7 +29,7 @@ pub use store::{PairedDevice, generate_instance_id};
 /// Default TCP port of the remote server.
 pub const DEFAULT_PORT: u16 = 47800;
 /// mDNS service type advertised by the desktop.
-pub const MDNS_SERVICE_TYPE: &str = "_jffe-remote._tcp.local.";
+pub const MDNS_SERVICE_TYPE: &str = "_luminance._tcp.local.";
 /// How long a pairing PIN stays valid.
 pub const PIN_LIFETIME: Duration = Duration::from_secs(120);
 /// Wrong PIN attempts before the PIN is replaced.
@@ -46,7 +46,7 @@ pub struct Config {
     pub instance_id: String,
     /// JSON file holding the paired devices; written atomically, mode 0600.
     pub pairing_file: PathBuf,
-    /// Advertise `_jffe-remote._tcp.local.` with TXT `name`, `id`, `proto=1`.
+    /// Advertise `_luminance._tcp.local.` with TXT `name`, `id`, `proto=1`.
     pub advertise_mdns: bool,
     /// How long to wait for the app to answer a browse request (10 s by default).
     pub browse_timeout: Duration,
@@ -70,13 +70,13 @@ impl Config {
     }
 }
 
-/// The machine's hostname, or `"jf_fe desktop"` if it cannot be read.
+/// The machine's hostname, or `"Luminance desktop"` if it cannot be read.
 pub fn default_display_name() -> String {
     hostname::get()
         .ok()
         .and_then(|h| h.into_string().ok())
         .filter(|h| !h.is_empty())
-        .unwrap_or_else(|| "jf_fe desktop".to_owned())
+        .unwrap_or_else(|| "Luminance desktop".to_owned())
 }
 
 /// A command from a paired remote, for the app to carry out.

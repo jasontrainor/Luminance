@@ -27,7 +27,7 @@ const BODY_SNIPPET: usize = 300;
 /// Identifies this app/device to the server (shown in the Jellyfin dashboard).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceInfo {
-    /// App name, e.g. "jf_fe".
+    /// App name, e.g. "luminance".
     pub client: String,
     /// Device name, e.g. "Living Room PC".
     pub device: String,
@@ -121,9 +121,9 @@ pub fn normalize_server_url(input: &str) -> Result<String> {
     Ok(with_scheme.trim_end_matches('/').to_string())
 }
 
-/// Default cache directory: `$XDG_CACHE_HOME/jf_fe` (usually `~/.cache/jf_fe`).
+/// Default cache directory: `$XDG_CACHE_HOME/luminance` (usually `~/.cache/luminance`).
 pub fn default_cache_dir() -> Option<PathBuf> {
-    dirs::cache_dir().map(|d| d.join("jf_fe"))
+    dirs::cache_dir().map(|d| d.join("luminance"))
 }
 
 /// Escape a value for the `MediaBrowser` auth header: percent-encode anything that would break
@@ -1000,9 +1000,9 @@ mod tests {
 
     #[test]
     fn header_escapes() {
-        let d = DeviceInfo { client: "jf_fe".into(), device: "Bob's \"TV\", den".into(), device_id: "abc".into(), version: "0.1.0".into() };
+        let d = DeviceInfo { client: "luminance".into(), device: "Bob's \"TV\", den".into(), device_id: "abc".into(), version: "0.1.0".into() };
         let h = auth_header(&d, None);
-        assert_eq!(h, "MediaBrowser Client=\"jf_fe\", Device=\"Bob%27s %22TV%22%2C den\", DeviceId=\"abc\", Version=\"0.1.0\"");
+        assert_eq!(h, "MediaBrowser Client=\"luminance\", Device=\"Bob%27s %22TV%22%2C den\", DeviceId=\"abc\", Version=\"0.1.0\"");
         assert!(auth_header(&d, Some("tok")).ends_with(", Token=\"tok\""));
     }
 }

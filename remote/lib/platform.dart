@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
-/// Talks to MainActivity.kt over the "jffe/platform" channel.
+/// Talks to MainActivity.kt over the "luminance/platform" channel.
 class PlatformBridge {
   PlatformBridge._() {
     _ch.setMethodCallHandler((call) async {
@@ -15,7 +15,7 @@ class PlatformBridge {
 
   static final PlatformBridge instance = PlatformBridge._();
 
-  static const _ch = MethodChannel('jffe/platform');
+  static const _ch = MethodChannel('luminance/platform');
   final _volumeKeys = StreamController<int>.broadcast();
   bool _intercepting = false;
 

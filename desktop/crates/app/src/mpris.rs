@@ -34,9 +34,9 @@ pub fn start() -> Option<UnboundedSender<MprisUpdate>> {
             };
             let local = tokio::task::LocalSet::new();
             local.block_on(&rt, async move {
-                let player = match Player::builder("jf_fe")
-                    .identity("jf_fe")
-                    .desktop_entry("jf_fe")
+                let player = match Player::builder("luminance")
+                    .identity("Luminance")
+                    .desktop_entry("luminance")
                     .can_play(true)
                     .can_pause(true)
                     .can_seek(true)
@@ -71,7 +71,7 @@ pub fn start() -> Option<UnboundedSender<MprisUpdate>> {
                     let r = match u {
                         MprisUpdate::Track { id, title, subtitle, duration, art } => {
                             let mut m = Metadata::builder()
-                                .trackid(mpris_server::TrackId::try_from(format!("/jf_fe/item/{}", sanitize(&id))).unwrap_or_default())
+                                .trackid(mpris_server::TrackId::try_from(format!("/luminance/item/{}", sanitize(&id))).unwrap_or_default())
                                 .title(title)
                                 .artist([subtitle])
                                 .length(Time::from_micros((duration * 1e6) as i64));

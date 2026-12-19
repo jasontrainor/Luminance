@@ -4,16 +4,19 @@
 export global Theme {
     in-out property <float> s: 1.0;
 
-    out property <color> bg: #0b0d12;
+    out property <color> bg: #080b12;
     out property <color> surface: #161a22;
     out property <color> surface-hi: #222836;
     out property <color> text: #f4f5f7;
     out property <color> text-dim: #aab0bc;
     out property <color> text-faint: #6c7383;
-    out property <color> accent: #7aa2ff;
-    out property <color> accent-2: #b48cff;
+    // Brand: the Luminance logo's orange → yellow.
+    out property <color> accent: #ff9900;
+    out property <color> accent-deep: #ff5500;
+    out property <color> accent-2: #ffe000;
+    out property <brush> brand: @linear-gradient(90deg, #ff5500 0%, #ff9900 52%, #ffe000 100%);
     out property <color> focus: #ffffff;
-    out property <color> progress: #7aa2ff;
+    out property <brush> progress: @linear-gradient(90deg, #ff5500 0%, #ff9900 60%, #ffb800 100%);
     out property <color> good: #59d49b;
 
     out property <length> pad: 48px * s;

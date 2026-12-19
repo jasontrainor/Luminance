@@ -1,5 +1,5 @@
 //! Jellyfin session socket: lets the official apps and the web UI cast to this player and
-//! control it ("Play on jf_fe"). Connects to `/socket`, keeps it alive, reconnects with backoff,
+//! control it ("Play on Luminance"). Connects to `/socket`, keeps it alive, reconnects with backoff,
 //! and turns server messages into [`SessionCommand`]s for the UI thread.
 
 use crate::nav::Nav;

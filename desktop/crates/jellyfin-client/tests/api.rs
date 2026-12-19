@@ -6,7 +6,7 @@ use wiremock::matchers::{body_partial_json, method, path, query_param};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 fn device() -> DeviceInfo {
-    DeviceInfo { client: "jf_fe".into(), device: "Test PC".into(), device_id: "dev123".into(), version: "0.1.0".into() }
+    DeviceInfo { client: "luminance".into(), device: "Test PC".into(), device_id: "dev123".into(), version: "0.1.0".into() }
 }
 
 fn session(url: &str) -> Session {
@@ -25,7 +25,7 @@ fn logged_in(server: &MockServer, cache: Option<std::path::PathBuf>) -> Jellyfin
 }
 
 const AUTH_TOKEN: &str =
-    "MediaBrowser Client=\"jf_fe\", Device=\"Test PC\", DeviceId=\"dev123\", Version=\"0.1.0\", Token=\"tok123\"";
+    "MediaBrowser Client=\"luminance\", Device=\"Test PC\", DeviceId=\"dev123\", Version=\"0.1.0\", Token=\"tok123\"";
 
 /// Exact match on the raw Authorization header (wiremock's `header` matcher splits on commas).
 fn auth_is(expected: &'static str) -> impl Fn(&Request) -> bool + Send + Sync + 'static {
@@ -67,7 +67,7 @@ async fn auth_header_before_and_after_login() {
     Mock::given(method("POST"))
         .and(path("/Users/AuthenticateByName"))
         .and(auth_is(
-            "MediaBrowser Client=\"jf_fe\", Device=\"Test PC\", DeviceId=\"dev123\", Version=\"0.1.0\"",
+            "MediaBrowser Client=\"luminance\", Device=\"Test PC\", DeviceId=\"dev123\", Version=\"0.1.0\"",
         ))
         .and(body_partial_json(json!({ "Username": "alice", "Pw": "secret" })))
         .respond_with(ResponseTemplate::new(200).set_body_json(auth_result()))
@@ -127,7 +127,7 @@ async fn quick_connect_flow() {
         .and(path("/QuickConnect/Initiate"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "Authenticated": false, "Secret": "sec", "Code": "123456", "DeviceId": "dev123",
-            "DeviceName": "Test PC", "AppName": "jf_fe", "AppVersion": "0.1.0", "DateAdded": "2026-01-01T00:00:00Z"
+            "DeviceName": "Test PC", "AppName": "luminance", "AppVersion": "0.1.0", "DateAdded": "2026-01-01T00:00:00Z"
         })))
         .mount(&server)
         .await;
@@ -523,8 +523,8 @@ async fn session_roundtrip_and_device_id() {
 
     let dir = tempfile::tempdir().unwrap();
     let f = dir.path().join("sub/device_id");
-    let a = DeviceInfo::with_persistent_id("jf_fe", "PC", "0.1", &f).unwrap();
-    let b = DeviceInfo::with_persistent_id("jf_fe", "PC", "0.1", &f).unwrap();
+    let a = DeviceInfo::with_persistent_id("luminance", "PC", "0.1", &f).unwrap();
+    let b = DeviceInfo::with_persistent_id("luminance", "PC", "0.1", &f).unwrap();
     assert_eq!(a.device_id, b.device_id);
     assert!(!a.device_id.is_empty());
 }
@@ -555,7 +555,7 @@ async fn api_key_login() {
     Mock::given(method("GET"))
         .and(path("/Users"))
         .and(auth_is(
-            "MediaBrowser Client=\"jf_fe\", Device=\"Test PC\", DeviceId=\"dev123\", Version=\"0.1.0\", Token=\"key\"",
+            "MediaBrowser Client=\"luminance\", Device=\"Test PC\", DeviceId=\"dev123\", Version=\"0.1.0\", Token=\"key\"",
         ))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([{ "Name": "bob", "Id": "u0" }, { "Name": "Alice", "Id": "user1" }])))
         .mount(&server)

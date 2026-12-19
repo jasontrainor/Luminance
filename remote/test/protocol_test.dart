@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:jffe_remote/connection/endpoint.dart';
-import 'package:jffe_remote/protocol/messages.dart';
+import 'package:luminance_remote/connection/endpoint.dart';
+import 'package:luminance_remote/protocol/messages.dart';
 
 /// Shared examples live next to the Rust side: ../protocol/examples.
 final examplesDir = Directory('../protocol/examples');

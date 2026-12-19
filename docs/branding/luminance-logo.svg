@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675">
+  <rect width="1200" height="675" fill="#080b12" />
+
+  <g transform="translate(615, 275)">
+    <defs>
+      <linearGradient id="luminance-grad" gradientUnits="userSpaceOnUse" x1="-125" y1="-115" x2="96" y2="115">
+        <stop offset="0%" stop-color="#ff5500" />
+        <stop offset="52%" stop-color="#ff9900" />
+        <stop offset="100%" stop-color="#ffe000" />
+      </linearGradient>
+    </defs>
+
+    
+    <path d="M 44 -72 L -66 -122 C -96 -136, -104 -108, -104 -72 C -104 -32, -108 -28, -108 0 C -108 28, -104 32, -104 72 C -104 108, -96 136, -66 122 L 44 72" fill="none" stroke="url(#luminance-grad)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" />
+
+    
+    <path d="M -50 -56 L 84 0 L -50 56 Z" fill="url(#luminance-grad)" stroke="url(#luminance-grad)" stroke-width="24" stroke-linejoin="round" />
+  </g>
+
+  <text x="600" y="538" text-anchor="middle" fill="#ffffff" font-family="&#39;Outfit&#39;, &#39;Quicksand&#39;, &#39;Nunito&#39;, &#39;Plus Jakarta Sans&#39;, &#39;Segoe UI&#39;, system-ui, sans-serif" font-weight="700" font-size="94" letter-spacing="-0.5">Luminance</text>
+</svg>

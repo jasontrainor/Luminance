@@ -50,7 +50,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
           gradient: RadialGradient(
             center: Alignment(-0.8, -1.1),
             radius: 1.4,
-            colors: [Color(0xFF1B2140), Palette.bg],
+            colors: [Color(0xFF2A1A0C), Palette.bg],
           ),
         ),
         child: SafeArea(

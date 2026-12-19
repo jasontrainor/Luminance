@@ -52,7 +52,7 @@ fn remove_session() {
     }
 }
 
-/// Developer convenience: with JF_FE_DEV_LOGIN=1, sign in from ~/.config/jf_fe/dev-server.toml
+/// Developer convenience: with LUMINANCE_DEV_LOGIN=1, sign in from ~/.config/luminance/dev-server.toml
 /// (`url` plus `api_key` + `username`, or `username` + `password`).
 #[derive(serde::Deserialize)]
 struct DevServer {
@@ -71,7 +71,7 @@ impl App {
                 Err(e) => eprintln!("saved session: {e}"),
             }
         }
-        if std::env::var_os("JF_FE_DEV_LOGIN").is_some()
+        if std::env::var_os("LUMINANCE_DEV_LOGIN").is_some()
             && let Some(path) = Settings::config_dir().map(|d| d.join("dev-server.toml"))
             && let Ok(text) = std::fs::read_to_string(path)
             && let Ok(dev) = toml::from_str::<DevServer>(&text)

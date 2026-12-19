@@ -5,13 +5,13 @@
 library;
 
 /// Name shown in the app.
-const String kAppName = 'JF Remote';
+const String kAppName = 'Luminance Remote';
 
 /// Name of the desktop app the remote controls (used in help text).
-const String kDesktopAppName = 'JF desktop';
+const String kDesktopAppName = 'Luminance';
 
 /// mDNS service type the desktop advertises (protocol v1).
-const String kServiceType = '_jffe-remote._tcp';
+const String kServiceType = '_luminance._tcp';
 
 /// Default desktop port (protocol v1).
 const int kDefaultPort = 47800;

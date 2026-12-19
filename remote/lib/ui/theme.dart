@@ -1,15 +1,16 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Palette: near-black blue background, a periwinkle → violet accent.
+/// Palette: Luminance brand — near-black background, orange → yellow accent.
 abstract final class Palette {
-  static const bg = Color(0xFF0A0C11);
+  static const bg = Color(0xFF080B12);
   static const surface = Color(0xFF12151D);
   static const surfaceHigh = Color(0xFF1A1E29);
   static const surfaceHighest = Color(0xFF232838);
   static const outline = Color(0xFF2C3244);
-  static const accent = Color(0xFF8FA8FF);
-  static const accent2 = Color(0xFFB48CFF);
+  static const accent = Color(0xFFFF9900);
+  static const accentDeep = Color(0xFFFF5500);
+  static const accent2 = Color(0xFFFFE000);
   static const textDim = Color(0xFF9AA2B8);
   static const good = Color(0xFF5BD69A);
   static const warn = Color(0xFFFFC266);
@@ -18,7 +19,7 @@ abstract final class Palette {
   static const accentGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [accent, accent2],
+    colors: [accentDeep, accent, accent2],
   );
 }
 

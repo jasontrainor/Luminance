@@ -102,7 +102,7 @@ impl App {
         crate::app::sync_list(s.get_items(), items, |m| s.set_items(m));
         s.set_focus_index(self.settings_focus);
         let pad = self.gamepad.clone().map(|n| format!("Controller: {n}")).unwrap_or_else(|| "No controller connected".into());
-        s.set_footer(format!("jf_fe {}  ·  {pad}", env!("CARGO_PKG_VERSION")).into());
+        s.set_footer(format!("Luminance {}  ·  {pad}", env!("CARGO_PKG_VERSION")).into());
         self.sync_tabs();
     }
 

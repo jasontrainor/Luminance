@@ -18,7 +18,7 @@ pub(crate) fn device_profile() -> Value {
     let mut subs: Vec<Value> = EMBEDDED_SUBS.iter().map(|f| json!({ "Format": f, "Method": "Embed" })).collect();
     subs.extend(EXTERNAL_SUBS.iter().map(|f| json!({ "Format": f, "Method": "External" })));
     json!({
-        "Name": "jf_fe (mpv)",
+        "Name": "Luminance (mpv)",
         "MaxStreamingBitrate": 1_000_000_000i64,
         "MaxStaticBitrate": 1_000_000_000i64,
         "MusicStreamingTranscodingBitrate": 320_000,

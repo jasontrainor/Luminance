@@ -21,9 +21,16 @@ export component TabBar inherits Rectangle {
 
     height: 64px * Theme.s;
     HorizontalLayout {
-        padding-left: Theme.pad - 14px * Theme.s;
+        padding-left: Theme.pad - 8px * Theme.s;
         spacing: 6px * Theme.s;
         alignment: start;
+        Image {
+            source: @image-url("images/luminance-mark.svg");
+            width: 34px * Theme.s;
+            height: 34px * Theme.s;
+            y: (parent.height - self.height) / 2;
+        }
+        Rectangle { width: 10px * Theme.s; }
         for tab[i] in root.tabs: Rectangle {
             height: 40px * Theme.s;
             y: (parent.height - self.height) / 2;

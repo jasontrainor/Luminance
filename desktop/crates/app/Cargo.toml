@@ -26,5 +26,5 @@ uuid = { version = "1.29.3", features = ["v4"] }
 slint-build = "1.19"
 
 [[bin]]
-name = "jf_fe"
+name = "luminance"
 path = "src/main.rs"

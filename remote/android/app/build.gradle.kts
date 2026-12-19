@@ -1,6 +1,6 @@
 // ---- Branding: the app's id and launcher name live here (Dart side: lib/branding.dart).
-val appId = "nz.jffe.remote"
-val appLabel = "JF Remote"
+val appId = "app.luminance.remote"
+val appLabel = "Luminance Remote"
 
 plugins {
     id("com.android.application")
@@ -9,7 +9,7 @@ plugins {
 }
 
 android {
-    namespace = "nz.jffe.jffe_remote"
+    namespace = "app.luminance.remote"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 

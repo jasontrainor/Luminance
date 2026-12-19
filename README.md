@@ -1,4 +1,4 @@
-# jf_fe (working name)
+# luminance (working name)
 
 A fast Jellyfin player for a PC plugged into a TV, with a companion Android remote.
 Part of a media suite with Resonance (music) and ROMora (retro games).
@@ -44,8 +44,8 @@ Controls: arrows / D-pad move, Enter / A select, Esc / Backspace / B back, Space
 M / Y / Start opens the Sound panel in the player and Sort & filter in a library, F11 full screen, `/` search,
 LB / RB switch tabs, LT / RT seek.
 
-Settings live in `~/.config/jf_fe/` (`settings.toml`, `session.json`, `remote-pairings.json`);
-caches in `~/.cache/jf_fe/`.
+Settings live in `~/.config/luminance/` (`settings.toml`, `session.json`, `remote-pairings.json`);
+caches in `~/.cache/luminance/`.
 
 ## Build (remote)
 
@@ -73,12 +73,12 @@ Debug switches for the desktop app:
 
 | Variable | Effect |
 |---|---|
-| `JF_FE_DEBUG=1` | Timing log (startup, home loaded) |
-| `JF_FE_SCRIPT="wait:2 down select text:words"` | Plays navigation actions |
-| `JF_FE_SNAPSHOT=<dir>` / `JF_FE_SNAPSHOT_EVERY=<s>` | Saves window frames as PPM |
-| `JF_FE_MPV_LOG=<file>` | Verbose mpv log |
-| `JF_FE_SILENT=1` | Send audio nowhere (tests that play video) |
-| `JF_FE_DEV_LOGIN=1` | Sign in from `~/.config/jf_fe/dev-server.toml` (`url`, `username`, `password` or `api_key`) |
+| `LUMINANCE_DEBUG=1` | Timing log (startup, home loaded) |
+| `LUMINANCE_SCRIPT="wait:2 down select text:words"` | Plays navigation actions |
+| `LUMINANCE_SNAPSHOT=<dir>` / `LUMINANCE_SNAPSHOT_EVERY=<s>` | Saves window frames as PPM |
+| `LUMINANCE_MPV_LOG=<file>` | Verbose mpv log |
+| `LUMINANCE_SILENT=1` | Send audio nowhere (tests that play video) |
+| `LUMINANCE_DEV_LOGIN=1` | Sign in from `~/.config/luminance/dev-server.toml` (`url`, `username`, `password` or `api_key`) |
 
 The remote server's protocol can be exercised without the desktop app:
 `cargo run -p remote-server --example mock_desktop`.

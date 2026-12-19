@@ -125,13 +125,13 @@ impl Player {
             init.set_property("input-default-bindings", false)?;
             init.set_property("input-vo-keyboard", false)?;
             init.set_property("terminal", false)?;
-            // Debug aid: JF_FE_MPV_LOG=/path/to/mpv.log writes mpv's verbose log.
-            if let Ok(path) = std::env::var("JF_FE_MPV_LOG") {
+            // Debug aid: LUMINANCE_MPV_LOG=/path/to/mpv.log writes mpv's verbose log.
+            if let Ok(path) = std::env::var("LUMINANCE_MPV_LOG") {
                 init.set_property("log-file", path.as_str())?;
                 init.set_property("msg-level", "all=v")?;
             }
-            // Debug aid: JF_FE_SILENT=1 sends audio nowhere (tests that play video).
-            if std::env::var_os("JF_FE_SILENT").is_some() {
+            // Debug aid: LUMINANCE_SILENT=1 sends audio nowhere (tests that play video).
+            if std::env::var_os("LUMINANCE_SILENT").is_some() {
                 init.set_property("ao", "null")?;
             }
             Ok(())

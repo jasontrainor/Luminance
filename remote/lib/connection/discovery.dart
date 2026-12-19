@@ -8,7 +8,7 @@ import 'package:nsd/nsd.dart' as nsd;
 import '../branding.dart';
 import 'endpoint.dart';
 
-/// Browses mDNS for desktops (`_jffe-remote._tcp`) and keeps a live list.
+/// Browses mDNS for desktops (`_luminance._tcp`) and keeps a live list.
 ///
 /// The `nsd` plugin uses Android's NsdManager and takes the Wi-Fi multicast
 /// lock itself while discovery runs.

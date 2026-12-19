@@ -3,7 +3,7 @@
 //
 //   cd ../desktop && cargo run -q -p remote-server --example mock_desktop -- \
 //       --port 47811 --no-mdns --pairing-file /tmp/pairings.json > /tmp/mock.log &
-//   JFFE_PORT=47811 JFFE_MOCK_LOG=/tmp/mock.log flutter test integration/interop_test.dart
+//   LUMINANCE_PORT=47811 LUMINANCE_MOCK_LOG=/tmp/mock.log flutter test integration/interop_test.dart
 @Tags(['interop'])
 library;
 
@@ -11,10 +11,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:jffe_remote/connection/endpoint.dart';
-import 'package:jffe_remote/connection/remote_client.dart';
-import 'package:jffe_remote/connection/store.dart';
-import 'package:jffe_remote/protocol/messages.dart';
+import 'package:luminance_remote/connection/endpoint.dart';
+import 'package:luminance_remote/connection/remote_client.dart';
+import 'package:luminance_remote/connection/store.dart';
+import 'package:luminance_remote/protocol/messages.dart';
 
 Future<void> waitFor(bool Function() cond,
     {Duration timeout = const Duration(seconds: 8), required String reason}) async {
@@ -36,9 +36,9 @@ String latestPin(String logPath) {
 
 void main() {
   final env = Platform.environment;
-  final host = env['JFFE_HOST'] ?? '127.0.0.1';
-  final port = int.parse(env['JFFE_PORT'] ?? '47800');
-  final log = env['JFFE_MOCK_LOG'];
+  final host = env['LUMINANCE_HOST'] ?? '127.0.0.1';
+  final port = int.parse(env['LUMINANCE_PORT'] ?? '47800');
+  final log = env['LUMINANCE_MOCK_LOG'];
   final ep = DesktopEndpoint(host: host, port: port, id: 'mock-desktop-0001');
   final store = MemoryStore(deviceId: 'interop-${DateTime.now().millisecondsSinceEpoch}');
 
@@ -55,7 +55,7 @@ void main() {
   });
 
   test('pair, control, browse, images, reconnect with token', () async {
-    if (log == null) fail('set JFFE_MOCK_LOG to the mock desktop output file');
+    if (log == null) fail('set LUMINANCE_MOCK_LOG to the mock desktop output file');
     final client = newClient();
     addTearDown(client.dispose);
 

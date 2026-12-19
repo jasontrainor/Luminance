@@ -518,7 +518,7 @@ fn apply(cmd: &RemoteCommand, state: &mut State, lib: &Library) {
 async fn main() {
     let mut port = remote_server::DEFAULT_PORT;
     let mut mdns = true;
-    let mut pairing_file: PathBuf = std::env::temp_dir().join("jffe-mock-desktop-pairings.json");
+    let mut pairing_file: PathBuf = std::env::temp_dir().join("luminance-mock-desktop-pairings.json");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {

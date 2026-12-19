@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=jf_fe
+Name=Luminance
 GenericName=Media Player
 Comment=Fast Jellyfin player for the TV
-Exec=jf_fe
-Icon=jf_fe
+Exec=luminance
+Icon=luminance
 Terminal=false
 Categories=AudioVideo;Video;Player;TV;
 Keywords=jellyfin;movies;tv;media;
-StartupWMClass=jf_fe
+StartupWMClass=luminance

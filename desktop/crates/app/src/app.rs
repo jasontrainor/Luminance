@@ -20,12 +20,12 @@ pub use crate::screens::item::ItemData;
 pub use crate::screens::login::LoginData;
 pub use crate::screens::playback::PlaybackData;
 
-/// When the process started, for the JF_FE_DEBUG timing log.
+/// When the process started, for the LUMINANCE_DEBUG timing log.
 pub static STARTED: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 
-/// With JF_FE_DEBUG set, prints `what` with the time since start.
+/// With LUMINANCE_DEBUG set, prints `what` with the time since start.
 pub fn timing(what: &str) {
-    if std::env::var_os("JF_FE_DEBUG").is_some() {
+    if std::env::var_os("LUMINANCE_DEBUG").is_some() {
         let t = STARTED.get().map(|s| s.elapsed().as_millis()).unwrap_or(0);
         eprintln!("[{t:>5} ms] {what}");
     }
@@ -121,7 +121,7 @@ impl App {
         settings: Settings,
     ) -> App {
         let device = DeviceInfo {
-            client: "jf_fe".into(),
+            client: "Luminance".into(),
             device: hostname_or("Desktop"),
             device_id: settings.device_id.clone(),
             version: env!("CARGO_PKG_VERSION").into(),

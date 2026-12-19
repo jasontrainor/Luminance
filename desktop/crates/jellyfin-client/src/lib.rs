@@ -1,4 +1,4 @@
-//! Jellyfin API client for the jf_fe desktop player.
+//! Jellyfin API client for the Luminance desktop player.
 //!
 //! Built for speed on a TV UI: browse calls take a [`Source`] so the UI can draw the cached copy
 //! from disk instantly ([`Source::Cache`]) and then refresh it ([`Source::Network`]). Only the

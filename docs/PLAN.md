@@ -1,4 +1,4 @@
-# jf_fe: Jellyfin front-end plan
+# luminance: Jellyfin front-end plan
 
 A Jellyfin client for a PC plugged into a TV, controlled by mouse/keyboard, a gamepad, or a
 companion Android remote. Built to add what the official apps lack, starting with audio

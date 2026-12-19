@@ -1,4 +1,4 @@
-//! jf_fe desktop: a fast Jellyfin player for a TV-connected PC.
+//! Luminance desktop: a fast Jellyfin player for a TV-connected PC.
 
 mod app;
 mod data;
@@ -33,15 +33,16 @@ fn main() -> anyhow::Result<()> {
         .renderer_name("femtovg".into())
         .require_opengl()
         .select()?;
-    // Matches packaging/jf_fe.desktop, so the desktop shows the right name and icon.
-    slint::set_xdg_app_id("jf_fe")?;
+    // Matches packaging/luminance.desktop, so the desktop shows the right name and icon.
+    slint::set_xdg_app_id("luminance")?;
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(3)
         .enable_all()
-        .thread_name("jf_fe-io")
+        .thread_name("luminance-io")
         .build()?;
 
+    Settings::migrate_old_dirs();
     let settings = Settings::load_or_init();
     let player = Rc::new(Player::new()?);
     let ui = MainWindow::new()?;
@@ -98,7 +99,7 @@ fn main() -> anyhow::Result<()> {
 
     // Snapshots need frames: keep redrawing while they're on.
     let redraw = slint::Timer::default();
-    if std::env::var_os("JF_FE_SNAPSHOT").is_some() {
+    if std::env::var_os("LUMINANCE_SNAPSHOT").is_some() {
         let w = ui.as_weak();
         redraw.start(slint::TimerMode::Repeated, Duration::from_millis(500), move || {
             if let Some(ui) = w.upgrade() {
@@ -107,9 +108,9 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Debug aid: JF_FE_SCRIPT="wait:2 down down select wait:5 back" plays navigation actions;
+    // Debug aid: LUMINANCE_SCRIPT="wait:2 down down select wait:5 back" plays navigation actions;
     // `text:some_words` types into the active text field (underscores become spaces).
-    if let Ok(script) = std::env::var("JF_FE_SCRIPT") {
+    if let Ok(script) = std::env::var("LUMINANCE_SCRIPT") {
         run_script(&script);
     }
 
