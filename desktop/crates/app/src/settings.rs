@@ -58,6 +58,10 @@ pub struct Settings {
     pub remember_audio_preset: bool,
     /// Remembered presets, keyed by series id or movie id.
     pub audio_presets: BTreeMap<String, String>,
+    /// Remember the volume per series (and per movie).
+    pub remember_volume: bool,
+    /// Remembered volumes (mpv percent), keyed by series id or movie id.
+    pub volumes: BTreeMap<String, f64>,
     /// Stable id for this install, sent to Jellyfin as DeviceId.
     pub device_id: String,
     /// Let the phone remote connect.
@@ -77,6 +81,8 @@ impl Default for Settings {
             default_audio_preset: "off".into(),
             remember_audio_preset: true,
             audio_presets: BTreeMap::new(),
+            remember_volume: true,
+            volumes: BTreeMap::new(),
             device_id: String::new(),
             remote_enabled: true,
             custom_sound: CustomSound::default(),

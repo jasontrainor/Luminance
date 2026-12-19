@@ -11,6 +11,11 @@ use player::{AudioPreset, TrackKind};
 use slint::{ComponentHandle, SharedString};
 use std::time::{Duration, Instant};
 
+/// Highest app volume (mpv allows boosting above 100%).
+const MAX_VOLUME: f64 = 130.0;
+/// Volume change per wheel notch, in percent.
+const VOLUME_STEP: f64 = 5.0;
+
 const REPORT_EVERY: Duration = Duration::from_secs(10);
 const OVERLAY_HIDE_AFTER: Duration = Duration::from_secs(4);
 
@@ -119,6 +124,9 @@ impl App {
         if let Err(e) = self.player.set_audio_preset(preset) {
             eprintln!("audio preset: {e}");
         }
+        // Volume: remembered for the series/movie, else full.
+        let volume = self.settings.volumes.get(&preset_key).copied().filter(|_| self.settings.remember_volume).unwrap_or(100.0);
+        let _ = self.player.set_volume(volume);
         self.playback = Some(PlaybackData {
             media: m.clone(),
             info: None,
@@ -213,6 +221,10 @@ impl App {
         if pb.reported_start {
             self.report(pb, 2);
         }
+        // Keeps a volume set during playback.
+        if self.settings.volumes.contains_key(&pb.preset_key) {
+            self.save_settings();
+        }
     }
 
     fn mpris_send(&self, u: MprisUpdate) {
@@ -277,6 +289,36 @@ impl App {
             let _ = self.player.seek_absolute(s.max(0.0));
             self.mpris_send(MprisUpdate::Seeked(s.max(0.0)));
         }
+    }
+
+    /// Sets the app's volume (mpv's, not the system's), shows it, and remembers it for
+    /// this show/movie. Used by the wheel, the phone, Jellyfin casting and MPRIS.
+    pub fn set_volume(&mut self, percent: f64) {
+        let v = percent.clamp(0.0, MAX_VOLUME);
+        let st = self.player.state();
+        if st.muted && v > st.volume {
+            let _ = self.player.set_mute(false);
+        }
+        if let Err(e) = self.player.set_volume(v) {
+            return self.notify(format!("Volume: {e}"));
+        }
+        if let Some(pb) = self.playback.as_ref()
+            && self.settings.remember_volume
+        {
+            // Saved when playback stops (the wheel sends many small steps).
+            self.settings.volumes.insert(pb.preset_key.clone(), v.round());
+        }
+        self.osd(format!("Volume {}%", v.round() as i64));
+        self.push_remote_state();
+    }
+
+    /// Mouse wheel / touchpad over the video: one notch (60 px) is 5%.
+    pub fn player_wheel(&mut self, delta_px: f32) {
+        if self.playback.is_none() {
+            return;
+        }
+        let v = self.player.state().volume + f64::from(delta_px) / 60.0 * VOLUME_STEP;
+        self.set_volume(v);
     }
 
     /// Stops playback and leaves the player.

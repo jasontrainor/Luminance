@@ -12,6 +12,7 @@ enum Row {
     StartMode,
     DefaultSound,
     RememberSound,
+    RememberVolume,
     Remote,
     Device(String),
     Account,
@@ -20,7 +21,7 @@ enum Row {
 
 impl App {
     fn settings_rows(&self) -> Vec<Row> {
-        let mut rows = vec![Row::StartMode, Row::DefaultSound, Row::RememberSound, Row::Remote];
+        let mut rows = vec![Row::StartMode, Row::DefaultSound, Row::RememberSound, Row::RememberVolume, Row::Remote];
         if let Some(r) = &self.remote {
             rows.extend(r.paired_devices().into_iter().map(|d| Row::Device(d.device_id)));
         }
@@ -60,6 +61,15 @@ impl App {
                         "Remember sound per show".into(),
                         if self.settings.remember_audio_preset { "On".into() } else { "Off".into() },
                         format!("{} shows and movies remembered", self.settings.audio_presets.len()),
+                        "",
+                    ),
+                    Row::RememberVolume => (
+                        "Remember volume per show".into(),
+                        if self.settings.remember_volume { "On".into() } else { "Off".into() },
+                        format!(
+                            "{} shows and movies remembered · mouse wheel over the video changes it",
+                            self.settings.volumes.len()
+                        ),
                         "",
                     ),
                     Row::Remote => (
@@ -159,6 +169,10 @@ impl App {
             }
             Row::RememberSound => {
                 self.settings.remember_audio_preset = !self.settings.remember_audio_preset;
+                self.save_settings();
+            }
+            Row::RememberVolume => {
+                self.settings.remember_volume = !self.settings.remember_volume;
                 self.save_settings();
             }
             Row::Remote => {

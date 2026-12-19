@@ -211,13 +211,8 @@ impl crate::app::App {
             SessionCommand::Next => self.mpris_next(),
             SessionCommand::Previous => self.mpris_seek_to(0.0),
             SessionCommand::Nav(n) => self.nav(n),
-            SessionCommand::Volume(v) => {
-                let _ = self.player.set_volume(v);
-            }
-            SessionCommand::VolumeStep(d) => {
-                let v = self.player.state().volume;
-                let _ = self.player.set_volume(v + d);
-            }
+            SessionCommand::Volume(v) => self.set_volume(v),
+            SessionCommand::VolumeStep(d) => self.set_volume(self.player.state().volume + d),
             SessionCommand::Mute(m) => {
                 let muted = m.unwrap_or(!self.player.state().muted);
                 let _ = self.player.set_mute(muted);

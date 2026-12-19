@@ -309,8 +309,10 @@ export component ChoicePanel inherits Rectangle {
     width: 440px * Theme.s;
     background: #10131bf4;
 
-    // Clicks on the panel's empty space stay in the panel.
-    TouchArea { }
+    // Clicks and wheel on the panel's empty space stay in the panel.
+    TouchArea {
+        scroll-event(e) => { accept }
+    }
 
     title-text := Text {
         x: 32px * Theme.s;

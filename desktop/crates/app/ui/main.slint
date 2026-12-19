@@ -179,6 +179,11 @@ export component MainWindow inherits Window {
     callback nav(string);
     // Any mouse or key input (keeps the player overlay up).
     callback activity();
+    // A key press: keeps the player controls from hiding, but doesn't bring them back (the key
+    // itself decides that, so Back can leave the player).
+    callback key-activity();
+    // Mouse wheel / touchpad over the video, in px (positive = up = louder).
+    callback player-wheel(length);
 
     public function focus-root() { keys.focus(); }
 
@@ -187,7 +192,7 @@ export component MainWindow inherits Window {
 
     keys := FocusScope {
         key-pressed(event) => {
-            root.activity();
+            root.key-activity();
             if (event.text == Key.UpArrow) { root.nav("up"); return accept; }
             if (event.text == Key.DownArrow) { root.nav("down"); return accept; }
             if (event.text == Key.LeftArrow) { root.nav("left"); return accept; }
@@ -212,6 +217,11 @@ export component MainWindow inherits Window {
                 if (e.kind == PointerEventKind.down && e.button == PointerEventButton.back) { root.nav("back"); }
             }
             double-clicked => { if (root.screen == Screen.player) { root.nav("fullscreen"); } }
+            scroll-event(e) => {
+                if (root.screen != Screen.player || e.delta-y == 0) { return reject; }
+                root.player-wheel(e.delta-y);
+                accept
+            }
             clicked => { if (root.screen == Screen.player) { root.nav("play_pause"); } }
         }
     }

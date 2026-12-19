@@ -130,6 +130,10 @@ impl Player {
                 init.set_property("log-file", path.as_str())?;
                 init.set_property("msg-level", "all=v")?;
             }
+            // Debug aid: JF_FE_SILENT=1 sends audio nowhere (tests that play video).
+            if std::env::var_os("JF_FE_SILENT").is_some() {
+                init.set_property("ao", "null")?;
+            }
             Ok(())
         })?;
         Ok(Self {

@@ -262,9 +262,7 @@ impl App {
                 }
                 self.sync_player_controls();
             }
-            RemoteCommand::SetVolume(v) => {
-                let _ = self.player.set_volume(v as f64);
-            }
+            RemoteCommand::SetVolume(v) => self.set_volume(v as f64),
             RemoteCommand::SetMute(m) => {
                 let _ = self.player.set_mute(m);
             }

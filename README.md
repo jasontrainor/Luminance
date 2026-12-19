@@ -15,6 +15,8 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
 - **Sound presets** that switch instantly while playing: Normalize, Night (loud scenes quieter,
   quiet voices louder) and Dialog boost (clearer voices; folds surround to stereo with the centre
   raised). Remembered per show. Every preset ends in a limiter so nothing clips.
+- **Volume** of the app itself (not the system): mouse wheel or touchpad over the video, 5% a
+  notch, up to 130%. Remembered per show (Settings → Remember volume per show).
 - Home with Continue Watching, Next Up and Latest per library; library grids; search; series
   pages with seasons and episodes. Lists scroll with the wheel, touchpad or drag; rows and
   episode strips also have ‹ › buttons.
@@ -75,6 +77,7 @@ Debug switches for the desktop app:
 | `JF_FE_SCRIPT="wait:2 down select text:words"` | Plays navigation actions |
 | `JF_FE_SNAPSHOT=<dir>` / `JF_FE_SNAPSHOT_EVERY=<s>` | Saves window frames as PPM |
 | `JF_FE_MPV_LOG=<file>` | Verbose mpv log |
+| `JF_FE_SILENT=1` | Send audio nowhere (tests that play video) |
 | `JF_FE_DEV_LOGIN=1` | Sign in from `~/.config/jf_fe/dev-server.toml` (`url`, `username`, `password` or `api_key`) |
 
 The remote server's protocol can be exercised without the desktop app:
