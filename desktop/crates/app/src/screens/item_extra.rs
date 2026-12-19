@@ -13,7 +13,7 @@ use std::rc::Rc;
 #[derive(Clone, Debug)]
 pub enum Entry {
     Person { id: String, name: String },
-    Media(Media),
+    Media(Box<Media>),
     /// A trailer on the web (played by mpv through yt-dlp).
     Web { url: String, name: String },
 }
@@ -90,14 +90,14 @@ impl App {
             },
             |app, (trailers, extras, similar)| {
                 app.item.local_trailers = trailers.iter().map(Media::from).collect();
-                let mut entries: Vec<Entry> = app.item.local_trailers.iter().cloned().map(Entry::Media).collect();
+                let mut entries: Vec<Entry> = app.item.local_trailers.iter().cloned().map(|m| Entry::Media(Box::new(m))).collect();
                 entries.extend(app.item.remote_trailers.iter().cloned());
-                entries.extend(extras.iter().map(Media::from).map(Entry::Media));
+                entries.extend(extras.iter().map(|i| Entry::Media(Box::new(Media::from(i)))));
                 if !entries.is_empty() {
                     app.add_section("Extras & trailers", entries, true);
                 }
                 if !similar.is_empty() {
-                    app.add_section("More like this", similar.iter().map(Media::from).map(Entry::Media).collect(), false);
+                    app.add_section("More like this", similar.iter().map(|i| Entry::Media(Box::new(Media::from(i)))).collect(), false);
                 }
                 app.refresh_item_buttons();
             },
