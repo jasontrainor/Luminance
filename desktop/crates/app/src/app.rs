@@ -80,6 +80,8 @@ pub struct App {
     pub player: Rc<Player>,
     /// Audio outputs, read when the Audio settings page opens.
     pub audio_devices: Vec<player::AudioDevice>,
+    /// The output the sound goes to now (for lip sync per output).
+    pub audio_output: Option<crate::screens::lipsync::AudioOutput>,
     /// The speaker test's own audio player, while its page is open.
     pub speaker_test: Option<player::SpeakerTest>,
     pub speaker_last_playing: Option<&'static str>,
@@ -172,6 +174,7 @@ impl App {
             rt,
             player,
             audio_devices: Vec::new(),
+            audio_output: None,
             speaker_test: None,
             speaker_last_playing: None,
             refresh_switched: None,

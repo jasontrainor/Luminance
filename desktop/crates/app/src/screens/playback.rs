@@ -159,6 +159,8 @@ impl App {
         if !same_item {
             self.reset_per_file_options();
         }
+        // The output may have changed since (a soundbar switched on): its own lip sync.
+        self.refresh_audio_output();
         // Sound preset: remembered for the series/movie, else the default.
         let preset_key = m.series_id.clone().unwrap_or_else(|| m.id.clone());
         let preset = self

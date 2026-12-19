@@ -146,6 +146,7 @@ impl App {
                 "Automatic uses what the output reports; pick yours if surround comes out as stereo",
             ),
             Row::link(Page::SpeakerTest, "Play a sound from each speaker in turn"),
+            self.lip_sync_row(),
         ];
         for (i, (codec, label)) in PASSTHROUGH.iter().enumerate() {
             let row = Row::toggle(
@@ -471,7 +472,9 @@ impl App {
             "audio-device" => {
                 self.settings.audio.device = value.into();
                 self.stop_speaker_test();
+                self.refresh_audio_output();
             }
+            "lip-sync" => self.set_lip_sync_ms(value),
             "audio-channels" => {
                 self.settings.audio.channels = value.into();
                 self.stop_speaker_test();
@@ -512,6 +515,7 @@ impl App {
     pub(crate) fn settings_page_opened(&mut self, page: Page) {
         if page == Page::Audio {
             self.audio_devices = self.player.audio_devices();
+            self.refresh_audio_output();
         }
     }
 

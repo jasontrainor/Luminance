@@ -76,11 +76,13 @@ pub struct AudioSettings {
     pub passthrough: Vec<String>,
     /// Learn how loud each show is and start the next episode at an even level.
     pub level_shows: bool,
+    /// Lip sync: audio delay in seconds for each output (keyed by device name).
+    pub delays: BTreeMap<String, f64>,
 }
 
 impl Default for AudioSettings {
     fn default() -> Self {
-        Self { device: "auto".into(), channels: "auto".into(), passthrough: Vec::new(), level_shows: true }
+        Self { device: "auto".into(), channels: "auto".into(), passthrough: Vec::new(), level_shows: true, delays: BTreeMap::new() }
     }
 }
 

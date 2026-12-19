@@ -54,6 +54,7 @@ impl App {
             more,
             ..Default::default()
         };
+        let lip_sync_owner = self.lip_sync_owner();
         match panel {
             Panel::More => self
                 .more_rows()
@@ -63,7 +64,7 @@ impl App {
                     MoreRow::AudioSync => row(
                         "Audio timing",
                         format!("‹ {} ›", ms(self.player.get_f64("audio-delay").unwrap_or(0.0))),
-                        "Move the sound earlier or later",
+                        &lip_sync_owner,
                         false,
                     ),
                     MoreRow::SubSync => row(
@@ -175,8 +176,10 @@ impl App {
                 self.osd(format!("Speed {}×", trim(next)));
             }
             MoreRow::AudioSync => {
-                let v = self.player.get_f64("audio-delay").unwrap_or(0.0) + f64::from(dir) * 0.05;
+                let step = f64::from(crate::screens::lipsync::STEP_MS) / 1000.0;
+                let v = self.player.get_f64("audio-delay").unwrap_or(0.0) + f64::from(dir) * step;
                 let _ = self.player.set("audio-delay", &format!("{v:.3}"));
+                self.save_lip_sync(v);
             }
             MoreRow::SubSync => {
                 let v = self.player.get_f64("sub-delay").unwrap_or(0.0) + f64::from(dir) * 0.1;
@@ -277,9 +280,11 @@ impl App {
 
     /// Per-file settings go back to normal for a new file (speed stays).
     pub(crate) fn reset_per_file_options(&self) {
-        for (k, v) in [("audio-delay", "0"), ("sub-delay", "0"), ("video-aspect-override", "-1"), ("panscan", "0")] {
+        for (k, v) in [("sub-delay", "0"), ("video-aspect-override", "-1"), ("panscan", "0")] {
             let _ = self.player.set(k, v);
         }
+        // Audio timing belongs to the output, not the file.
+        self.apply_lip_sync();
     }
 }
 
