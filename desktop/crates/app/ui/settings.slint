@@ -48,7 +48,9 @@ export component SettingsScreen inherits Rectangle {
         clip: true;
         VerticalLayout {
             x: Theme.pad;
-            y: 0;
+            // Keep the focused row on screen.
+            y: -max(0, root.focus-index - 3) * 70px * Theme.s;
+            animate y { duration: Theme.smooth; easing: ease-out; }
             width: min(parent.width - 2 * Theme.pad, 900px * Theme.s);
             spacing: 6px * Theme.s;
             alignment: start;

@@ -20,6 +20,17 @@ pub use crate::screens::item::ItemData;
 pub use crate::screens::login::LoginData;
 pub use crate::screens::playback::PlaybackData;
 
+/// When the process started, for the JF_FE_DEBUG timing log.
+pub static STARTED: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+/// With JF_FE_DEBUG set, prints `what` with the time since start.
+pub fn timing(what: &str) {
+    if std::env::var_os("JF_FE_DEBUG").is_some() {
+        let t = STARTED.get().map(|s| s.elapsed().as_millis()).unwrap_or(0);
+        eprintln!("[{t:>5} ms] {what}");
+    }
+}
+
 thread_local! {
     static APP: RefCell<Option<Rc<RefCell<App>>>> = const { RefCell::new(None) };
 }

@@ -288,6 +288,8 @@ export component GridScreen inherits Rectangle {
                 Text { text: "⌕"; font-size: Theme.fs-title; color: Theme.text-dim; vertical-alignment: center; }
                 search-input := TextInput {
                     text <=> root.search-text;
+                    horizontal-stretch: 1;
+                    horizontal-alignment: left;
                     font-size: Theme.fs-title * 0.85;
                     color: Theme.text;
                     vertical-alignment: center;

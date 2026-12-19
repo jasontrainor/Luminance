@@ -23,6 +23,7 @@ use std::time::Duration;
 slint::include_modules!();
 
 fn main() -> anyhow::Result<()> {
+    let _ = app::STARTED.set(std::time::Instant::now());
     // mpv draws through the rendering notifier, which needs Slint on OpenGL.
     slint::BackendSelector::new()
         .backend_name("winit".into())
@@ -100,7 +101,8 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Debug aid: JF_FE_SCRIPT="wait:2 down down select wait:5 back" plays navigation actions.
+    // Debug aid: JF_FE_SCRIPT="wait:2 down down select wait:5 back" plays navigation actions;
+    // `text:some_words` types into the active text field (underscores become spaces).
     if let Ok(script) = std::env::var("JF_FE_SCRIPT") {
         run_script(&script);
     }
@@ -125,6 +127,12 @@ fn run_script(script: &str) {
     for word in script.split_whitespace() {
         if let Some(secs) = word.strip_prefix("wait:").and_then(|s| s.parse::<f64>().ok()) {
             at += Duration::from_secs_f64(secs);
+            continue;
+        }
+        if let Some(text) = word.strip_prefix("text:") {
+            at += Duration::from_millis(400);
+            let text = text.replace('_', " ");
+            slint::Timer::single_shot(at, move || with_app(move |a| a.remote_text(&text)));
             continue;
         }
         let Some(n) = Nav::parse(word) else {

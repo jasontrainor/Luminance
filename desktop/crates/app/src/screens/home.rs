@@ -91,6 +91,7 @@ impl App {
                 if let Ok(f) = r
                     && !app.home.loaded_once
                 {
+                    crate::app::timing("home from cache");
                     app.apply_home(f);
                 }
             });
@@ -99,6 +100,7 @@ impl App {
             app.home.loading = false;
             match r {
                 Ok(f) => {
+                    crate::app::timing("home from server");
                     app.home.loaded_once = true;
                     app.apply_home(f);
                 }
@@ -119,6 +121,7 @@ impl App {
     }
 
     fn apply_home(&mut self, f: HomeFetch) {
+        crate::app::timing(&format!("home: {} rows", f.rows.len()));
         self.set_tabs(f.views);
         // Keep focus on the same item if it's still there.
         let focused_id = self.focused_home_item().map(|m| m.id.clone());
