@@ -59,11 +59,12 @@ async fn answer_browse(client: Option<JellyfinClient>, req: BrowseRequest) -> Re
     let err = |e: jellyfin_client::Error| (ErrorCode::Unavailable, e.to_string());
     match req.path {
         BrowsePath::Home => {
-            let f = crate::screens::home::fetch_home(client, Source::Network).await.map_err(|e| (ErrorCode::Unavailable, e))?;
+            let prefs = crate::screens::home::HOME_PREFS.lock().ok().and_then(|p| p.clone()).unwrap_or_default();
+            let f = crate::screens::home::fetch_home(client, Source::Network, prefs).await.map_err(|e| (ErrorCode::Unavailable, e))?;
             let rows = f
                 .rows
                 .into_iter()
-                .map(|(title, _, items)| BrowseRow { title, items: items.iter().map(browse_item).collect() })
+                .map(|(_, title, _, items)| BrowseRow { title, items: items.iter().map(browse_item).collect() })
                 .collect();
             Ok(BrowseResult { rows: Some(rows), items: None, total: None })
         }

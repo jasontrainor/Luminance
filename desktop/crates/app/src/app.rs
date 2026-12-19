@@ -80,6 +80,10 @@ pub struct App {
     /// Episodes played one after another with no button pressed (for "still watching?").
     pub autoplay_streak: u32,
     pub sub_search: crate::screens::player_more::SubSearch,
+    /// The user's libraries, as last fetched.
+    pub libraries: Vec<Media>,
+    /// Quick Connect code being typed for approval.
+    pub quick_code: String,
     /// Subtitles are lifted above the player controls.
     pub subs_raised: bool,
     /// Seek preview thumbnails for the item playing.
@@ -150,6 +154,8 @@ impl App {
             refresh_switched: None,
             autoplay_streak: 0,
             sub_search: Default::default(),
+            libraries: Vec::new(),
+            quick_code: String::new(),
             subs_raised: false,
             trick: Default::default(),
             video_ready,
@@ -330,10 +336,11 @@ impl App {
     }
 
     pub fn set_tabs(&mut self, libraries: Vec<Media>) {
+        self.libraries = libraries.clone();
         let mut tabs = vec![Tab::Home];
         for l in libraries {
             // Video libraries only; music belongs to the sister music app.
-            if matches!(l.collection_type.as_str(), "movies" | "tvshows" | "homevideos" | "boxsets" | "musicvideos" | "") {
+            if crate::screens::home::is_video_library(&l.collection_type) && !self.settings.home.hidden_libraries.contains(&l.id) {
                 tabs.push(Tab::Library { id: l.id.clone(), name: l.name.clone(), collection_type: l.collection_type.clone() });
             }
         }
@@ -474,6 +481,9 @@ impl App {
     }
 
     pub fn save_settings(&self) {
+        if let Ok(mut p) = crate::screens::home::HOME_PREFS.lock() {
+            *p = Some(self.settings.home.clone());
+        }
         if let Err(e) = self.settings.save() {
             eprintln!("settings: {e:#}");
         }

@@ -92,6 +92,9 @@ fn main() -> anyhow::Result<()> {
     slint::Timer::single_shot(Duration::ZERO, move || {
         with_app(move |a| {
             a.apply_player_settings();
+            if let Ok(mut p) = crate::screens::home::HOME_PREFS.lock() {
+                *p = Some(a.settings.home.clone());
+            }
             a.start();
             if remote_on {
                 a.start_remote();

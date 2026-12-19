@@ -5,11 +5,14 @@ use crate::data::Media;
 use crate::images::ImageKey;
 use crate::nav::Nav;
 use crate::{CardVm, HeroVm, HomeState, RowVm};
+use crate::settings::HomeSettings;
 use jellyfin_client::{JellyfinClient, Source};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 use std::rc::Rc;
 
 pub struct HomeRow {
+    /// Layout key ("resume", "latest:<id>", …).
+    pub key: String,
     pub title: String,
     pub wide: bool,
     pub items: Vec<Media>,
@@ -32,48 +35,109 @@ pub struct HomeData {
 /// Everything the home screen shows, fetched in one go.
 pub struct HomeFetch {
     pub views: Vec<Media>,
-    pub rows: Vec<(String, bool, Vec<Media>)>,
+    /// (key, title, wide, items)
+    pub rows: Vec<(String, String, bool, Vec<Media>)>,
 }
 
-pub async fn fetch_home(client: JellyfinClient, source: Source) -> Result<HomeFetch, String> {
+/// The Home layout the phone remote's browse uses too (it runs off the UI thread).
+pub static HOME_PREFS: std::sync::Mutex<Option<HomeSettings>> = std::sync::Mutex::new(None);
+
+/// Libraries that get a tab and a Latest row (video ones; music belongs to the music app).
+pub fn is_video_library(collection_type: &str) -> bool {
+    matches!(collection_type, "movies" | "tvshows" | "homevideos" | "boxsets" | "musicvideos" | "")
+}
+
+/// A Home row: key, title, shown.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RowDef {
+    pub key: String,
+    pub title: String,
+    pub shown: bool,
+}
+
+/// Rows in the user's order: the ones they arranged first, then the rest in the usual order.
+/// Upcoming and Favourites start hidden; rows of hidden libraries are left out.
+pub fn home_layout(prefs: &HomeSettings, views: &[Media]) -> Vec<RowDef> {
+    let mut defaults: Vec<RowDef> = vec![
+        RowDef { key: "resume".into(), title: "Continue Watching".into(), shown: true },
+        RowDef { key: "nextup".into(), title: "Next Up".into(), shown: true },
+        RowDef { key: "upcoming".into(), title: "Upcoming episodes".into(), shown: false },
+        RowDef { key: "favourites".into(), title: "Favourites".into(), shown: false },
+    ];
+    for v in views {
+        if is_video_library(&v.collection_type) && v.collection_type != "musicvideos" && !prefs.hidden_libraries.contains(&v.id) {
+            defaults.push(RowDef { key: format!("latest:{}", v.id), title: format!("Latest in {}", v.name), shown: true });
+        }
+    }
+    let mut out: Vec<RowDef> = Vec::new();
+    for p in &prefs.rows {
+        if let Some(d) = defaults.iter().find(|d| d.key == p.key) {
+            out.push(RowDef { shown: p.shown, ..d.clone() });
+        }
+    }
+    for d in defaults {
+        if !out.iter().any(|o| o.key == d.key) {
+            out.push(d);
+        }
+    }
+    out
+}
+
+pub async fn fetch_home(client: JellyfinClient, source: Source, prefs: HomeSettings) -> Result<HomeFetch, String> {
     let views = client.user_views(source).await.map_err(|e| e.to_string())?;
     let views: Vec<Media> = views.iter().map(Media::from).collect();
-    let (resume, next_up) = tokio::join!(client.resume(24, source), client.next_up(24, source));
+    let layout: Vec<RowDef> = home_layout(&prefs, &views).into_iter().filter(|r| r.shown).collect();
+    let mut jobs = tokio::task::JoinSet::new();
+    for (i, row) in layout.iter().enumerate() {
+        let (c, key) = (client.clone(), row.key.clone());
+        jobs.spawn(async move {
+            let items = match key.as_str() {
+                "resume" => c.resume(24, source).await,
+                "nextup" => c.next_up(24, source).await,
+                "upcoming" => c.upcoming(24, source).await,
+                "favourites" => {
+                    let q = jellyfin_client::ItemsQuery {
+                        recursive: true,
+                        include_item_types: vec!["Movie".into(), "Series".into(), "Episode".into()],
+                        filters: vec!["IsFavorite".into()],
+                        sort_by: vec!["DateCreated".into()],
+                        sort_order: Some(jellyfin_client::SortOrder::Descending),
+                        limit: Some(24),
+                        ..Default::default()
+                    };
+                    c.items(&q, source).await.map(|p| p.items)
+                }
+                k => match k.strip_prefix("latest:") {
+                    Some(id) => c.latest(id, 24, source).await,
+                    None => Ok(Vec::new()),
+                },
+            };
+            (i, items.map(|v| v.iter().map(Media::from).collect::<Vec<_>>()).unwrap_or_default())
+        });
+    }
+    let mut got: Vec<(usize, Vec<Media>)> = Vec::new();
+    while let Some(Ok(r)) = jobs.join_next().await {
+        got.push(r);
+    }
+    got.sort_by_key(|(i, _)| *i);
+    let resume_ids: Vec<String> = layout
+        .iter()
+        .position(|r| r.key == "resume")
+        .and_then(|i| got.iter().find(|(j, _)| *j == i))
+        .map(|(_, items)| items.iter().map(|m| m.id.clone()).collect())
+        .unwrap_or_default();
     let mut rows = Vec::new();
-    let resume: Vec<Media> = resume.map(|v| v.iter().map(Media::from).collect()).unwrap_or_default();
-    let next_up: Vec<Media> = next_up
-        .map(|v| v.iter().map(Media::from).collect::<Vec<_>>())
-        .unwrap_or_default()
-        .into_iter()
-        // Don't repeat what's already in Continue Watching.
-        .filter(|n| !resume.iter().any(|r| r.id == n.id))
-        .collect();
-    if !resume.is_empty() {
-        rows.push(("Continue Watching".to_string(), true, resume));
-    }
-    if !next_up.is_empty() {
-        rows.push(("Next Up".to_string(), true, next_up));
-    }
-    let mut latest = tokio::task::JoinSet::new();
-    for (i, v) in views.iter().enumerate() {
-        if !matches!(v.collection_type.as_str(), "movies" | "tvshows" | "homevideos" | "boxsets" | "") {
+    for (i, mut items) in got {
+        let def = &layout[i];
+        if def.key == "nextup" {
+            // Don't repeat what's already in Continue Watching.
+            items.retain(|n| !resume_ids.contains(&n.id));
+        }
+        if items.is_empty() {
             continue;
         }
-        let (c, id, name) = (client.clone(), v.id.clone(), v.name.clone());
-        latest.spawn(async move { (i, name, c.latest(&id, 24, source).await) });
-    }
-    let mut lat: Vec<(usize, String, Vec<Media>)> = Vec::new();
-    while let Some(Ok((i, name, r))) = latest.join_next().await {
-        if let Ok(items) = r {
-            let items: Vec<Media> = items.iter().map(Media::from).collect();
-            if !items.is_empty() {
-                lat.push((i, name, items));
-            }
-        }
-    }
-    lat.sort_by_key(|(i, ..)| *i);
-    for (_, name, items) in lat {
-        rows.push((format!("Latest in {name}"), false, items));
+        let wide = matches!(def.key.as_str(), "resume" | "nextup" | "upcoming");
+        rows.push((def.key.clone(), def.title.clone(), wide, items));
     }
     Ok(HomeFetch { views, rows })
 }
@@ -86,7 +150,7 @@ impl App {
         self.sync_home_flags();
         if !self.home.loaded_once {
             let c = client.clone();
-            self.spawn_for_screen(fetch_home(c, Source::Cache), |app, r| {
+            self.spawn_for_screen(fetch_home(c, Source::Cache, self.settings.home.clone()), |app, r| {
                 if let Ok(f) = r
                     && !app.home.loaded_once
                 {
@@ -95,7 +159,7 @@ impl App {
                 }
             });
         }
-        self.spawn_for_screen(fetch_home(client, Source::Network), |app, r| {
+        self.spawn_for_screen(fetch_home(client, Source::Network, self.settings.home.clone()), |app, r| {
             app.home.loading = false;
             match r {
                 Ok(f) => {
@@ -124,10 +188,10 @@ impl App {
         self.set_tabs(f.views);
         // Keep focus on the same item if it's still there.
         let focused_id = self.focused_home_item().map(|m| m.id.clone());
-        let old_cols: Vec<(String, usize)> = self.home.rows.iter().map(|r| (r.title.clone(), r.focused_col)).collect();
+        let old_cols: Vec<(String, usize)> = self.home.rows.iter().map(|r| (r.key.clone(), r.focused_col)).collect();
 
         let mut rows = Vec::new();
-        for (title, wide, items) in f.rows {
+        for (key, title, wide, items) in f.rows {
             let mut cards = Vec::new();
             let mut keys = Vec::new();
             for m in &items {
@@ -135,16 +199,15 @@ impl App {
                 cards.push(c);
                 keys.push(k);
             }
-            let mut focused_col = old_cols.iter().find(|(t, _)| *t == title).map(|(_, c)| *c).unwrap_or(0);
+            let mut focused_col = old_cols.iter().find(|(k, _)| *k == key).map(|(_, c)| *c).unwrap_or(0);
             if let Some(id) = &focused_id
                 && let Some(i) = items.iter().position(|m| &m.id == id)
             {
                 focused_col = i;
             }
             focused_col = focused_col.min(items.len().saturating_sub(1));
-            rows.push(HomeRow { title, wide, items, keys, model: Rc::new(VecModel::from(cards)), focused_col });
+            rows.push(HomeRow { key, title, wide, items, keys, model: Rc::new(VecModel::from(cards)), focused_col });
         }
-        // Wide rows first (fetch_home already orders them that way).
         self.home.rows = rows;
         if self.home.focus_row >= self.home.rows.len() as i32 {
             self.home.focus_row = self.home.rows.len() as i32 - 1;
@@ -160,18 +223,23 @@ impl App {
     fn sync_home_rows(&self) {
         let Some(ui) = self.ui() else { return };
         let h = ui.global::<HomeState>();
+        let mut wide_before = 0;
         let rows: Vec<RowVm> = self
             .home
             .rows
             .iter()
-            .map(|r| RowVm {
-                title: r.title.clone().into(),
-                cards: ModelRc::from(r.model.clone()),
-                wide: r.wide,
-                focused_col: r.focused_col as i32,
+            .map(|r| {
+                let vm = RowVm {
+                    title: r.title.clone().into(),
+                    cards: ModelRc::from(r.model.clone()),
+                    wide: r.wide,
+                    focused_col: r.focused_col as i32,
+                    wide_before,
+                };
+                wide_before += r.wide as i32;
+                vm
             })
             .collect();
-        h.set_leading_wide_rows(self.home.rows.iter().take_while(|r| r.wide).count() as i32);
         h.set_rows(ModelRc::new(VecModel::from(rows)));
         h.set_focus_row(self.home.focus_row);
     }

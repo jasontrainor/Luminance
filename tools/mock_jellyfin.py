@@ -264,6 +264,9 @@ class H(BaseHTTPRequestHandler):
                 "Id": iid, "Name": "Default", "Container": "mkv", "Protocol": "File",
                 "SupportsDirectPlay": True, "SupportsDirectStream": True, "SupportsTranscoding": True,
                 "RunTimeTicks": int(RUNTIME * TICKS), "MediaStreams": streams}]})
+        if p == "/QuickConnect/Authorize":
+            print("POST quick connect approve", parse_qs(u.query).get("code"), flush=True)
+            return self.send_json(True)
         m = re.match(r"^/Items/([^/]+)/RemoteSearch/Subtitles/([^/]+)$", p)
         if m:
             iid, sub_id = m.group(1), m.group(2)
@@ -321,6 +324,8 @@ class H(BaseHTTPRequestHandler):
             term = q.get("searchTerm", [None])[0]
             if term:
                 items = [dict(v) for v in ITEMS.values() if v["Type"] in ("Movie", "Series", "Episode") and term.lower() in v["Name"].lower()]
+            elif types and not parent:
+                items = [dict(v) for v in ITEMS.values() if v["Type"] in types]
             elif parent and types:
                 items = [dict(v) for v in ITEMS.values() if v["Type"] in types and (parent in (nid("lib", "movies"), nid("lib", "shows")))]
                 items = [i for i in items if i["Id"] in CHILDREN.get(parent, [])]

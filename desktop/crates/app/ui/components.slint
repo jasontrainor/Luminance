@@ -20,6 +20,8 @@ export struct RowVm {
     wide: bool,
     // Column the row remembers for when focus comes back to it.
     focused-col: int,
+    // Landscape rows above this one (for its position).
+    wide-before: int,
 }
 
 export struct ButtonVm {

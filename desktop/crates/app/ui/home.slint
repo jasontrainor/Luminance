@@ -225,10 +225,11 @@ export component HomeScreen inherits Rectangle {
         }
     }
 
-    // Rows 0..leading-wide-rows are landscape (Continue Watching, Next Up); the rest are posters.
-    in property <int> leading-wide-rows;
+    // Each row knows how many landscape rows are above it, so any order lays out right.
     pure function row-y(r: int) -> length {
-        let w = min(r, root.leading-wide-rows);
+        if (r <= 0 || root.rows.length == 0) { return 0px; }
+        let i = min(r, root.rows.length - 1);
+        let w = root.rows[i].wide-before + (r > i && root.rows[i].wide ? 1 : 0);
         return w * RowMetrics.height(true) + (r - w) * RowMetrics.height(false);
     }
 

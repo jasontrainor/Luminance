@@ -360,20 +360,70 @@ impl App {
     }
 
     pub(crate) fn home_rows(&self) -> Vec<Row> {
-        Vec::new()
+        let layout = crate::screens::home::home_layout(&self.settings.home, &self.libraries);
+        let mut rows = Vec::new();
+        let n = layout.len();
+        for (i, r) in layout.into_iter().enumerate() {
+            let mut opts: Vec<(&str, &str)> = vec![("shown", "Shown"), ("hidden", "Hidden")];
+            if i > 0 {
+                opts.push(("up", "Move up"));
+            }
+            if i + 1 < n {
+                opts.push(("down", "Move down"));
+            }
+            // Always a picker, so Move up/down are there for the mouse too.
+            if opts.len() < 4 {
+                opts.push(("keep", "—"));
+            }
+            let row = Row::choice(
+                Id::KeyArg("home-row", r.key.clone()),
+                &r.title,
+                &opts,
+                if r.shown { "shown" } else { "hidden" },
+                if i == 0 { "Select a row to show, hide or move it" } else { "" },
+            );
+            rows.push(if i == 0 { row.in_section("Rows, top to bottom") } else { row });
+        }
+        let libs: Vec<_> = self.libraries.iter().filter(|l| crate::screens::home::is_video_library(&l.collection_type)).collect();
+        for (i, l) in libs.into_iter().enumerate() {
+            let row = Row::toggle(
+                Id::KeyArg("library", l.id.clone()),
+                &l.name,
+                !self.settings.home.hidden_libraries.contains(&l.id),
+                if i == 0 { "Off hides the library from the top bar and its Latest row" } else { "" },
+            );
+            rows.push(if i == 0 { row.in_section("Libraries") } else { row });
+        }
+        rows
     }
 
-    pub(crate) fn account_rows(&self) -> Vec<Row> {
-        let s = self.client.as_ref().and_then(|c| c.session());
-        vec![
-            Row::action(
-                Id::Key("account"),
-                s.as_ref().map(|s| s.user_name.clone()).unwrap_or_default(),
-                s.as_ref().and_then(|s| s.server_name.clone()).unwrap_or_default(),
-                s.map(|s| s.server_url).unwrap_or_default(),
-            ),
-            Row::action(Id::SignOut, "Sign out", "", ""),
-        ]
+    /// Show, hide or move a Home row; the arrangement is saved in full so it stays put.
+    fn home_row_choice(&mut self, key: &str, value: &str) {
+        let layout = crate::screens::home::home_layout(&self.settings.home, &self.libraries);
+        let mut prefs: Vec<crate::settings::HomeRowPref> =
+            layout.iter().map(|r| crate::settings::HomeRowPref { key: r.key.clone(), shown: r.shown }).collect();
+        let Some(i) = prefs.iter().position(|p| p.key == key) else { return };
+        match value {
+            "shown" => prefs[i].shown = true,
+            "hidden" => prefs[i].shown = false,
+            "up" if i > 0 => {
+                prefs.swap(i, i - 1);
+                self.settings_ui.focus -= 1;
+            }
+            "down" if i + 1 < prefs.len() => {
+                prefs.swap(i, i + 1);
+                self.settings_ui.focus += 1;
+            }
+            _ => return,
+        }
+        // Keep rows of hidden libraries, so they come back where they were.
+        for old in &self.settings.home.rows {
+            if !prefs.iter().any(|p| p.key == old.key) {
+                prefs.push(old.clone());
+            }
+        }
+        self.settings.home.rows = prefs;
+        self.home.loaded_once = false;
     }
 
     pub(crate) fn set_toggle_key(&mut self, key: &str, arg: Option<&str>, on: bool) {
@@ -388,6 +438,16 @@ impl App {
             ("smooth", _) => self.settings.video.smooth_motion = on,
             ("sub-override", _) => self.settings.subtitles.override_styled = on,
             ("autoplay", _) => self.settings.playback.autoplay_next = on,
+            ("library", Some(id)) => {
+                let h = &mut self.settings.home.hidden_libraries;
+                h.retain(|x| x != id);
+                if !on {
+                    h.push(id.to_string());
+                }
+                let libs = self.libraries.clone();
+                self.set_tabs(libs);
+                self.home.loaded_once = false;
+            }
             ("match-refresh", _) => {
                 self.settings.video.match_refresh = on;
                 if !on {
@@ -399,7 +459,12 @@ impl App {
     }
 
     pub(crate) fn set_choice_key(&mut self, key: &str, arg: Option<&str>, value: &str) {
-        let _ = arg;
+        if let ("home-row", Some(row)) = (key, arg) {
+            return self.home_row_choice(row, value);
+        }
+        if let ("saved-account", Some(acc)) = (key, arg) {
+            return self.saved_account_choice(acc, value);
+        }
         match key {
             "audio-device" => {
                 self.settings.audio.device = value.into();
@@ -435,6 +500,8 @@ impl App {
     pub(crate) fn settings_action_key(&mut self, key: &str, arg: Option<String>) {
         match key {
             "test-all" => self.speaker_test_play(None),
+            "add-account" => self.add_account(),
+            "quick-connect" => self.start_quick_connect_approval(),
             "test-one" => self.speaker_test_play(arg.as_deref()),
             _ => {}
         }

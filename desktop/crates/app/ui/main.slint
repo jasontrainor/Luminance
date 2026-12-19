@@ -29,7 +29,6 @@ export enum Screen { login, home, grid, item, player, settings }
 export global HomeState {
     in property <[RowVm]> rows;
     in property <int> focus-row: 0;
-    in property <int> leading-wide-rows;
     in property <HeroVm> hero;
     in property <bool> loading;
     in property <string> empty-text;
@@ -288,7 +287,6 @@ export component MainWindow inherits Window {
     if root.screen == Screen.home: HomeScreen {
         rows: HomeState.rows;
         focus-row: HomeState.focus-row;
-        leading-wide-rows: HomeState.leading-wide-rows;
         hero: HomeState.hero;
         loading: HomeState.loading;
         empty-text: HomeState.empty-text;

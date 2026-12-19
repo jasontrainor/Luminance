@@ -12,6 +12,8 @@ pub enum OskTarget {
     Address,
     Username,
     Password,
+    /// A Quick Connect code to approve (Settings → Account).
+    QuickCode,
 }
 
 #[derive(Default)]
@@ -66,6 +68,7 @@ impl App {
             Some(OskTarget::Address) => ui.global::<LoginState>().get_address().into(),
             Some(OskTarget::Username) => ui.global::<LoginState>().get_username().into(),
             Some(OskTarget::Password) => ui.global::<LoginState>().get_password().into(),
+            Some(OskTarget::QuickCode) => self.quick_code.clone(),
             None => String::new(),
         }
     }
@@ -77,6 +80,7 @@ impl App {
             Some(OskTarget::Address) => ui.global::<LoginState>().set_address(text.into()),
             Some(OskTarget::Username) => ui.global::<LoginState>().set_username(text.into()),
             Some(OskTarget::Password) => ui.global::<LoginState>().set_password(text.into()),
+            Some(OskTarget::QuickCode) => self.quick_code = text,
             None => {}
         }
         self.sync_osk();
@@ -113,6 +117,7 @@ impl App {
             Some(OskTarget::Address) => ("Server address", text),
             Some(OskTarget::Username) => ("Username", text),
             Some(OskTarget::Password) => ("Password", "•".repeat(text.chars().count())),
+            Some(OskTarget::QuickCode) => ("Quick Connect code", text),
             None => ("", String::new()),
         };
         o.set_title(title.into());
@@ -199,6 +204,7 @@ impl App {
             }
             Some(OskTarget::Password) => self.login_field_accepted(2),
             Some(OskTarget::Search) if !self.grid.items.is_empty() => self.grid_nav(Nav::Down),
+            Some(OskTarget::QuickCode) => self.approve_quick_connect(),
             Some(OskTarget::Search) | None => {}
         }
     }

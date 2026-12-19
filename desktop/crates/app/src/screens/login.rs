@@ -166,6 +166,8 @@ impl App {
             Nav::Down | Nav::Right => self.login.focus = (self.login.focus + 1).min(n - 1),
             Nav::Select => return self.login_activate(self.login.focus),
             Nav::Back if self.login.stage == 1 => return self.login_activate(self.login.users.len() as i32 + 3),
+            // Came here to add an account: Back returns to the one signed in.
+            Nav::Back if load_session().is_some() => return self.start(),
             _ => return,
         }
         if let Some(ui) = self.ui() {
@@ -360,6 +362,9 @@ impl App {
         {
             eprintln!("save session: {e}");
         }
+        if let Some(s) = client.session() {
+            self.remember_account(&s);
+        }
         self.client = Some(client.clone());
         self.remote_client_changed();
         self.start_session_socket();
@@ -377,6 +382,7 @@ impl App {
     }
 
     pub fn sign_out(&mut self) {
+        let next = self.forget_current_account();
         if let Some(c) = self.client.take() {
             self.rt.spawn(async move {
                 let _ = c.logout().await;
@@ -389,6 +395,9 @@ impl App {
         let _ = self.player.stop();
         self.playback = None;
         self.remote_client_changed();
-        self.show_login();
+        match next {
+            Some(acc) => self.switch_account(acc),
+            None => self.show_login(),
+        }
     }
 }
