@@ -204,6 +204,12 @@ fn wire_callbacks(ui: &MainWindow) {
     let g = ui.global::<GridState>();
     g.on_card_hovered(|i| with_app(move |a| a.grid_card_hovered(i as usize)));
     g.on_card_clicked(|i| with_app(move |a| a.grid_card_clicked(i as usize)));
+    g.on_tool_hovered(|i| with_app(move |a| a.grid_tool_hovered(i)));
+    g.on_tool_clicked(|i| with_app(move |a| a.grid_tool_clicked(i)));
+    g.on_panel_hovered(|i| with_app(move |a| a.filter_panel_hovered(i)));
+    g.on_panel_clicked(|i| with_app(move |a| a.filter_panel_activate(i)));
+    g.on_panel_dismissed(|| with_app(|a| a.close_filter_panel()));
+    g.on_scrolled(|first, last| with_app(move |a| a.grid_scrolled(first, last)));
     g.on_search_edited(|t| {
         let t = t.to_string();
         with_app(move |a| {

@@ -1,11 +1,6 @@
 import { Theme } from "theme.slint";
-import { ButtonVm, FocusButton } from "components.slint";
+import { ButtonVm, FocusButton, ChoicePanel, ChoiceVm } from "components.slint";
 
-export struct ChoiceVm {
-    label: string,
-    detail: string,
-    selected: bool,
-}
 
 // Drawn over mpv's video. The window background stays opaque black; mpv paints first.
 export component PlayerOverlay inherits Rectangle {
@@ -26,6 +21,7 @@ export component PlayerOverlay inherits Rectangle {
     in property <string> panel-title;
     in property <[ChoiceVm]> panel-items;
     in property <int> panel-focus;
+    in property <int> panel-reveal;
     in property <string> skip-label;     // "Skip intro" etc.; empty = hidden
     in property <bool> skip-focused;
     in property <string> osd;            // short notice, e.g. "Night mode"
@@ -139,57 +135,15 @@ export component PlayerOverlay inherits Rectangle {
     }
 
     // Side panel: audio tracks, subtitles, sound presets.
-    if root.panel-open: Rectangle {
+    if root.panel-open: ChoicePanel {
         x: parent.width - self.width;
-        width: 440px * Theme.s;
-        background: #10131bf2;
-        VerticalLayout {
-            padding: 32px * Theme.s;
-            spacing: 8px * Theme.s;
-            alignment: start;
-            Text { text: root.panel-title; font-size: Theme.fs-title; font-weight: 700; color: Theme.text; }
-            Rectangle { height: 8px * Theme.s; }
-            for item[i] in root.panel-items: Rectangle {
-                height: (item.detail != "" ? 66px : 50px) * Theme.s;
-                border-radius: Theme.radius;
-                background: root.panel-focus == i ? Theme.focus : (choice-touch.has-hover ? #ffffff14 : transparent);
-                animate background { duration: Theme.quick; }
-                HorizontalLayout {
-                    padding-left: 16px * Theme.s;
-                    padding-right: 16px * Theme.s;
-                    spacing: 12px * Theme.s;
-                    Text {
-                        width: 22px * Theme.s;
-                        text: item.selected ? "✓" : "";
-                        color: root.panel-focus == i ? #0b0d12 : Theme.accent;
-                        font-size: Theme.fs-body;
-                        font-weight: 700;
-                        vertical-alignment: center;
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        Text {
-                            text: item.label;
-                            color: root.panel-focus == i ? #0b0d12 : Theme.text;
-                            font-size: Theme.fs-body;
-                            font-weight: item.selected ? 600 : 400;
-                            overflow: elide;
-                        }
-                        if item.detail != "": Text {
-                            text: item.detail;
-                            color: root.panel-focus == i ? #333a48 : Theme.text-faint;
-                            font-size: Theme.fs-tiny;
-                            overflow: elide;
-                        }
-                    }
-                }
-                choice-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.panel-clicked(i); }
-                    changed has-hover => { if (self.has-hover) { root.panel-hovered(i); } }
-                }
-            }
-        }
+        height: parent.height;
+        title: root.panel-title;
+        items: root.panel-items;
+        focus-index: root.panel-focus;
+        reveal: root.panel-reveal;
+        hovered(i) => { root.panel-hovered(i); }
+        clicked(i) => { root.panel-clicked(i); }
     }
 
     if root.buffering: Rectangle {

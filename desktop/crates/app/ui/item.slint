@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { CardVm, ButtonVm, Card, FocusButton, Backdrop } from "components.slint";
+import { CardVm, ButtonVm, Card, FocusButton, Backdrop, ScrollArea, PageButton } from "components.slint";
 import { HeroVm } from "home.slint";
 
 export struct DetailVm {
@@ -28,6 +28,8 @@ export component ItemScreen inherits Rectangle {
     in property <string> episode-title;
     in property <string> episode-overview;
     in property <bool> loading;
+    // Bump to scroll the focused episode into view.
+    in property <int> reveal;
 
     callback button-hovered(int);
     callback button-clicked(int);
@@ -143,22 +145,44 @@ export component ItemScreen inherits Rectangle {
             }
         }
 
-        // Episodes strip.
-        property <int> ep-focus: root.focus-zone == 2 ? root.focus-index : 0;
-        Rectangle {
-            y: 64px * Theme.s;
-            x: Theme.pad - max(0, parent.ep-focus - 1) * (Theme.wide-w + Theme.gap);
-            animate x { duration: Theme.smooth; easing: ease-out; }
-            for ep[i] in root.episodes: Card {
-                x: i * (Theme.wide-w + Theme.gap);
-                y: 0;
-                card: ep;
-                wide: true;
-                focused: root.focus-zone == 2 && root.focus-index == i;
-                hovered => { root.episode-hovered(i); }
-                clicked => { root.episode-clicked(i); }
+        // Episodes strip: wheel, touchpad and drag scroll it; keys move focus and reveal.
+        TouchArea {
+            y: 52px * Theme.s;
+            height: parent.height - self.y;
+            // A plain vertical wheel scrolls the strip sideways.
+            scroll-event(e) => {
+                if (e.delta-y != 0 && e.delta-x == 0) { strip.scroll-x(e.delta-y); return accept; }
+                reject
+            }
+            strip := ScrollArea {
+                content-width: 2 * Theme.pad + root.episodes.length * (Theme.wide-w + Theme.gap) - Theme.gap;
+                reveal-margin: Theme.pad;
+                property <int> rv: root.reveal;
+                changed rv => {
+                    if (root.focus-zone == 2) { self.ensure-x(Theme.pad + root.focus-index * (Theme.wide-w + Theme.gap), Theme.wide-w); }
+                    else { self.content-x = 0; }
+                }
+                for ep[i] in root.episodes: Card {
+                    x: Theme.pad + i * (Theme.wide-w + Theme.gap);
+                    y: 12px * Theme.s;
+                    card: ep;
+                    wide: true;
+                    focused: root.focus-zone == 2 && root.focus-index == i;
+                    hovered => { root.episode-hovered(i); }
+                    clicked => { root.episode-clicked(i); }
+                }
+            }
+            if strip.can-left: PageButton {
+                x: Theme.pad * 0.5 - self.width / 2 + 4px * Theme.s;
+                y: 12px * Theme.s + (Theme.wide-h - self.height) / 2;
+                clicked => { strip.page-x(-1); }
+            }
+            if strip.can-right: PageButton {
+                right: true;
+                x: parent.width - Theme.pad * 0.5 - self.width / 2 - 4px * Theme.s;
+                y: 12px * Theme.s + (Theme.wide-h - self.height) / 2;
+                clicked => { strip.page-x(1); }
             }
         }
-
     }
 }

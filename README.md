@@ -16,7 +16,12 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
   quiet voices louder) and Dialog boost (clearer voices; folds surround to stereo with the centre
   raised). Remembered per show. Every preset ends in a limiter so nothing clips.
 - Home with Continue Watching, Next Up and Latest per library; library grids; search; series
-  pages with seasons and episodes.
+  pages with seasons and episodes. Lists scroll with the wheel, touchpad or drag; rows and
+  episode strips also have ‹ › buttons.
+- **Sort and filter** each library: sort by name, rating, date added, date played, release date,
+  runtime and more; filter by watched state, favourites, genres, years, parental rating, tags,
+  features (subtitles, trailer, extras, theme song/video), video (4K, HD, SD, 3D, Blu-ray, DVD),
+  series status and first letter. Remembered per library.
 - Skip intro / recap / credits buttons from Jellyfin media segments.
 - Next episode plays automatically.
 - Direct play of nearly everything (mpv), hardware decoding, progress reported to the server.
@@ -34,7 +39,7 @@ cargo run -p app --release
 ```
 
 Controls: arrows / D-pad move, Enter / A select, Esc / Backspace / B back, Space / X play-pause,
-M / Y / Start opens the Sound panel in the player, F11 full screen, `/` search,
+M / Y / Start opens the Sound panel in the player and Sort & filter in a library, F11 full screen, `/` search,
 LB / RB switch tabs, LT / RT seek.
 
 Settings live in `~/.config/jf_fe/` (`settings.toml`, `session.json`, `remote-pairings.json`);
@@ -59,7 +64,7 @@ A fake Jellyfin server for working without one (any username signs in; it plays 
 give it for every item):
 
 ```sh
-python3 -I tools/mock_jellyfin.py --video ~/Videos/some.mkv --port 8097
+python3 -I tools/mock_jellyfin.py --video ~/Videos/some.mkv --port 8097 [--many 200]
 ```
 
 Debug switches for the desktop app:

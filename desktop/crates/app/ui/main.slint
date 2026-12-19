@@ -3,10 +3,10 @@
 // Rust handler, so every input behaves the same.
 
 import { Theme } from "theme.slint";
-import { CardVm, RowVm, ButtonVm } from "components.slint";
+import { CardVm, RowVm, ButtonVm, ChoiceVm } from "components.slint";
 import { HomeScreen, GridScreen, HeroVm } from "home.slint";
 import { ItemScreen, DetailVm } from "item.slint";
-import { PlayerOverlay, ChoiceVm } from "player.slint";
+import { PlayerOverlay } from "player.slint";
 import { LoginScreen } from "login.slint";
 import { SettingsScreen, SettingVm } from "settings.slint";
 import { Osk, KeyVm, KeyRowVm } from "osk.slint";
@@ -33,6 +33,7 @@ export global HomeState {
     in property <HeroVm> hero;
     in property <bool> loading;
     in property <string> empty-text;
+    in property <int> reveal;
     callback card-hovered(int, int);
     callback card-clicked(int, int);
     callback wheel(int);
@@ -61,6 +62,22 @@ export global GridState {
     callback card-clicked(int);
     callback search-edited(string);
     callback search-accepted();
+    in property <string> empty-text;
+    in property <[ButtonVm]> tools;
+    in property <int> tool-focus: -1;
+    callback tool-hovered(int);
+    callback tool-clicked(int);
+    in property <bool> panel-open;
+    in property <string> panel-title;
+    in property <string> panel-hint;
+    in property <[ChoiceVm]> panel-items;
+    in property <int> panel-focus;
+    in property <int> panel-reveal;
+    callback panel-hovered(int);
+    callback panel-clicked(int);
+    callback panel-dismissed();
+    in property <int> reveal;
+    callback scrolled(int, int);
 }
 
 export global ItemState {
@@ -80,6 +97,7 @@ export global ItemState {
     callback season-clicked(int);
     callback episode-hovered(int);
     callback episode-clicked(int);
+    in property <int> reveal;
 }
 
 export global PlayerState {
@@ -100,6 +118,7 @@ export global PlayerState {
     in property <string> panel-title;
     in property <[ChoiceVm]> panel-items;
     in property <int> panel-focus;
+    in property <int> panel-reveal;
     in property <string> skip-label;
     in property <bool> skip-focused;
     in property <string> osd;
@@ -135,6 +154,7 @@ export global SettingsState {
     in property <[SettingVm]> items;
     in property <int> focus-index;
     in property <string> footer;
+    in property <int> reveal;
     callback hovered(int);
     callback activated(int);
 }
@@ -223,6 +243,7 @@ export component MainWindow inherits Window {
         hero: HomeState.hero;
         loading: HomeState.loading;
         empty-text: HomeState.empty-text;
+        reveal: HomeState.reveal;
         tabs: Tabs.tabs;
         active-tab: Tabs.active;
         focus-tab: Tabs.focus;
@@ -243,6 +264,22 @@ export component MainWindow inherits Window {
         show-search: GridState.show-search;
         search-text <=> GridState.search-text;
         search-focus-request: GridState.search-focus-request;
+        empty-text: GridState.empty-text;
+        tools: GridState.tools;
+        tool-focus: GridState.tool-focus;
+        tool-hovered(i) => { GridState.tool-hovered(i); }
+        tool-clicked(i) => { GridState.tool-clicked(i); }
+        panel-open: GridState.panel-open;
+        panel-title: GridState.panel-title;
+        panel-hint: GridState.panel-hint;
+        panel-items: GridState.panel-items;
+        panel-focus: GridState.panel-focus;
+        panel-reveal: GridState.panel-reveal;
+        panel-hovered(i) => { GridState.panel-hovered(i); }
+        panel-clicked(i) => { GridState.panel-clicked(i); }
+        panel-dismissed => { GridState.panel-dismissed(); }
+        reveal: GridState.reveal;
+        scrolled(a, b) => { GridState.scrolled(a, b); }
         tabs: Tabs.tabs;
         active-tab: Tabs.active;
         focus-tab: Tabs.focus;
@@ -267,6 +304,7 @@ export component MainWindow inherits Window {
         episode-title: ItemState.episode-title;
         episode-overview: ItemState.episode-overview;
         loading: ItemState.loading;
+        reveal: ItemState.reveal;
         button-hovered(i) => { ItemState.button-hovered(i); }
         button-clicked(i) => { ItemState.button-clicked(i); }
         season-hovered(i) => { ItemState.season-hovered(i); }
@@ -293,6 +331,7 @@ export component MainWindow inherits Window {
         panel-title: PlayerState.panel-title;
         panel-items: PlayerState.panel-items;
         panel-focus: PlayerState.panel-focus;
+        panel-reveal: PlayerState.panel-reveal;
         skip-label: PlayerState.skip-label;
         skip-focused: PlayerState.skip-focused;
         osd: PlayerState.osd;
@@ -308,6 +347,7 @@ export component MainWindow inherits Window {
         items: SettingsState.items;
         focus-index: SettingsState.focus-index;
         footer: SettingsState.footer;
+        reveal: SettingsState.reveal;
         tabs: Tabs.tabs;
         active-tab: Tabs.active;
         focus-tab: Tabs.focus;

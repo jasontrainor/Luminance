@@ -64,6 +64,8 @@ pub struct Settings {
     pub remote_enabled: bool,
     /// Values for the Custom sound preset.
     pub custom_sound: CustomSound,
+    /// Sort and filters per library, keyed by library id.
+    pub library_views: BTreeMap<String, crate::screens::filters::LibraryView>,
 }
 
 impl Default for Settings {
@@ -78,6 +80,7 @@ impl Default for Settings {
             device_id: String::new(),
             remote_enabled: true,
             custom_sound: CustomSound::default(),
+            library_views: BTreeMap::new(),
         }
     }
 }

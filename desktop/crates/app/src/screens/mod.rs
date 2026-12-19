@@ -1,5 +1,6 @@
 //! One module per screen; each adds its own `impl App` block.
 
+pub mod filters;
 pub mod grid;
 pub mod home;
 pub mod item;

@@ -16,7 +16,6 @@ pub struct HomeRow {
     pub keys: Vec<Option<ImageKey>>,
     pub model: Rc<VecModel<CardVm>>,
     pub focused_col: usize,
-    pub scroll_col: usize,
 }
 
 #[derive(Default)]
@@ -143,9 +142,7 @@ impl App {
                 focused_col = i;
             }
             focused_col = focused_col.min(items.len().saturating_sub(1));
-            let mut row = HomeRow { title, wide, items, keys, model: Rc::new(VecModel::from(cards)), focused_col, scroll_col: 0 };
-            row.scroll_col = keep_visible(0, focused_col, self.visible_cards(wide));
-            rows.push(row);
+            rows.push(HomeRow { title, wide, items, keys, model: Rc::new(VecModel::from(cards)), focused_col });
         }
         // Wide rows first (fetch_home already orders them that way).
         self.home.rows = rows;
@@ -172,7 +169,6 @@ impl App {
                 cards: ModelRc::from(r.model.clone()),
                 wide: r.wide,
                 focused_col: r.focused_col as i32,
-                scroll_col: r.scroll_col as i32,
             })
             .collect();
         h.set_leading_wide_rows(self.home.rows.iter().take_while(|r| r.wide).count() as i32);
@@ -188,10 +184,9 @@ impl App {
         let rows = h.get_rows();
         for (i, r) in self.home.rows.iter().enumerate() {
             if let Some(mut vm) = rows.row_data(i)
-                && (vm.focused_col != r.focused_col as i32 || vm.scroll_col != r.scroll_col as i32)
+                && vm.focused_col != r.focused_col as i32
             {
                 vm.focused_col = r.focused_col as i32;
-                vm.scroll_col = r.scroll_col as i32;
                 rows.set_row_data(i, vm);
             }
         }
@@ -268,14 +263,12 @@ impl App {
             }
             Nav::Down => self.home.focus_row = (self.home.focus_row + 1).min(n_rows - 1),
             Nav::Left | Nav::Right => {
-                let visible = self.visible_cards(self.home.rows[r].wide);
                 let row = &mut self.home.rows[r];
                 row.focused_col = if nav == Nav::Left {
                     row.focused_col.saturating_sub(1)
                 } else {
                     (row.focused_col + 1).min(row.items.len().saturating_sub(1))
                 };
-                row.scroll_col = keep_visible(row.scroll_col, row.focused_col, visible);
             }
             Nav::Select => {
                 if let Some(m) = self.focused_home_item().cloned() {
@@ -303,15 +296,21 @@ impl App {
         }
         self.sync_home_focus();
         self.update_hero();
+        self.reveal_home();
+    }
+
+    /// Scrolls the focused row to its focused card (keys, gamepad, remote; never hover).
+    fn reveal_home(&self) {
+        if let Some(ui) = self.ui() {
+            let h = ui.global::<HomeState>();
+            h.set_reveal(h.get_reveal() + 1);
+        }
     }
 
     /// Mouse hover focuses cards in the focused row only, so rows never scroll under a still pointer.
     pub fn home_card_hovered(&mut self, r: usize, c: usize) {
         if r as i32 == self.home.focus_row && c < self.home.rows[r].items.len() && self.home.rows[r].focused_col != c {
-            let visible = self.visible_cards(self.home.rows[r].wide);
-            let row = &mut self.home.rows[r];
-            row.focused_col = c;
-            row.scroll_col = keep_visible(row.scroll_col, c, visible);
+            self.home.rows[r].focused_col = c;
             self.sync_home_focus();
             self.update_hero();
         }
@@ -329,44 +328,5 @@ impl App {
         } else if self.home.focus_row > 0 {
             self.home_nav(Nav::Up);
         }
-    }
-
-    /// How many cards of a row fit across the window.
-    pub fn visible_cards(&self, wide: bool) -> usize {
-        let (w, _, s) = self.logical_metrics();
-        let card = (if wide { 290.0 } else { 150.0 } + 16.0) * s;
-        (((w - 48.0 * s) / card).floor() as usize).max(1)
-    }
-
-    /// Window size in logical px and the UI scale (`Theme.s`).
-    pub fn logical_metrics(&self) -> (f32, f32, f32) {
-        let Some(ui) = self.ui() else { return (1280.0, 720.0, 1.0) };
-        let size = ui.window().size().to_logical(ui.window().scale_factor());
-        let s = (size.width / 1280.0).clamp(0.7, 3.0);
-        (size.width, size.height, s)
-    }
-}
-
-/// New first-visible index so `focus` stays within `visible` slots, moving as little as possible.
-pub fn keep_visible(first: usize, focus: usize, visible: usize) -> usize {
-    if focus < first {
-        focus
-    } else if focus >= first + visible {
-        focus + 1 - visible
-    } else {
-        first
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::keep_visible;
-
-    #[test]
-    fn scrolls_only_when_needed() {
-        assert_eq!(keep_visible(0, 3, 5), 0);
-        assert_eq!(keep_visible(0, 5, 5), 1);
-        assert_eq!(keep_visible(4, 2, 5), 2);
-        assert_eq!(keep_visible(2, 6, 5), 2);
     }
 }

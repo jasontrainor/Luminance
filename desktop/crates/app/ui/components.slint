@@ -20,8 +20,6 @@ export struct RowVm {
     wide: bool,
     // Column the row remembers for when focus comes back to it.
     focused-col: int,
-    // First visible column (scrolling keeps the focused card on screen).
-    scroll-col: int,
 }
 
 export struct ButtonVm {
@@ -218,5 +216,191 @@ export component Spinner inherits Rectangle {
         color: Theme.accent;
         font-size: parent.width;
         transform-rotation: animation-tick() / 2ms * 1deg;
+    }
+}
+
+// A scrollable area: mouse wheel, touchpad and drag scroll it natively. Focus moved by keys,
+// gamepad or the phone scrolls it through `ensure-y` / `ensure-x`; hover never does, so
+// nothing moves under the pointer.
+export component ScrollArea inherits Flickable {
+    // Space kept around an item scrolled into view.
+    in property <length> reveal-margin: 12px * Theme.s;
+
+    // Scrolls just enough to show content from `top` to `top + h`.
+    public function ensure-y(top: length, h: length) {
+        if (top - self.reveal-margin < -self.content-y) {
+            self.content-y = min(0px, self.reveal-margin - top);
+        } else if (top + h + self.reveal-margin > -self.content-y + self.height) {
+            self.content-y = max(min(0px, self.height - self.content-height), self.height - top - h - self.reveal-margin);
+        }
+    }
+
+    public function ensure-x(left: length, w: length) {
+        if (left - self.reveal-margin < -self.content-x) {
+            self.content-x = min(0px, self.reveal-margin - left);
+        } else if (left + w + self.reveal-margin > -self.content-x + self.width) {
+            self.content-x = max(min(0px, self.width - self.content-width), self.width - left - w - self.reveal-margin);
+        }
+    }
+
+    // One page left (-1) or right (+1).
+    public function page-x(dir: int) {
+        self.content-x = clamp(self.content-x - dir * self.width * 0.8, min(0px, self.width - self.content-width), 0px);
+    }
+
+    public function scroll-x(dx: length) {
+        self.content-x = clamp(self.content-x + dx, min(0px, self.width - self.content-width), 0px);
+    }
+
+    public function scroll-y(dy: length) {
+        self.content-y = clamp(self.content-y - dy, min(0px, self.height - self.content-height), 0px);
+    }
+
+    out property <bool> can-left: self.content-x < -1px;
+    out property <bool> can-right: self.content-x > self.width - self.content-width + 1px;
+}
+
+// Round ‹ › button for paging a row with the mouse.
+export component PageButton inherits Rectangle {
+    in property <bool> right;
+    callback clicked();
+    width: 44px * Theme.s;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: touch.has-hover ? #ffffffe0 : #0b0d12c0;
+    border-width: 1px;
+    border-color: #ffffff30;
+    animate background { duration: Theme.quick; }
+    Text {
+        text: root.right ? "›" : "‹";
+        font-size: 30px * Theme.s;
+        color: touch.has-hover ? #0b0d12 : Theme.text;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+        y: -2px * Theme.s;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export struct ChoiceVm {
+    label: string,
+    detail: string,
+    // Shown at the right of the row (a setting's current value).
+    value: string,
+    selected: bool,
+    // Opens another page (shows ›).
+    more: bool,
+}
+
+// Side panel with a scrollable list of choices (player sound/audio/subtitles, library filters).
+export component ChoicePanel inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <[ChoiceVm]> items;
+    in property <int> focus-index: -1;
+    // Bump to scroll the focused row into view.
+    in property <int> reveal;
+    callback hovered(int);
+    callback clicked(int);
+
+    width: 440px * Theme.s;
+    background: #10131bf4;
+
+    // Clicks on the panel's empty space stay in the panel.
+    TouchArea { }
+
+    title-text := Text {
+        x: 32px * Theme.s;
+        y: 28px * Theme.s;
+        width: parent.width - 64px * Theme.s;
+        text: root.title;
+        font-size: Theme.fs-title;
+        font-weight: 700;
+        color: Theme.text;
+        overflow: elide;
+    }
+    hint-text := Text {
+        x: 32px * Theme.s;
+        y: title-text.y + title-text.height + 2px * Theme.s;
+        width: parent.width - 64px * Theme.s;
+        text: root.hint;
+        font-size: Theme.fs-tiny;
+        color: Theme.text-faint;
+        overflow: elide;
+    }
+
+    list := ScrollArea {
+        y: hint-text.y + (root.hint != "" ? hint-text.height : 0px) + 14px * Theme.s;
+        height: parent.height - self.y - 12px * Theme.s;
+        content-height: col.preferred-height;
+        col := VerticalLayout {
+            width: list.width;
+            padding-left: 20px * Theme.s;
+            padding-right: 20px * Theme.s;
+            padding-bottom: 12px * Theme.s;
+            spacing: 4px * Theme.s;
+            alignment: start;
+            for item[i] in root.items: Rectangle {
+                property <int> rv: root.reveal;
+                changed rv => { if (i == root.focus-index) { list.ensure-y(self.y, self.height); } }
+                height: (item.detail != "" ? 62px : 48px) * Theme.s;
+                border-radius: Theme.radius;
+                background: root.focus-index == i ? Theme.focus : (choice-touch.has-hover ? #ffffff14 : transparent);
+                animate background { duration: Theme.quick; }
+                HorizontalLayout {
+                    padding-left: 12px * Theme.s;
+                    padding-right: 14px * Theme.s;
+                    spacing: 10px * Theme.s;
+                    Text {
+                        width: 22px * Theme.s;
+                        text: item.selected ? "✓" : "";
+                        color: root.focus-index == i ? #0b0d12 : Theme.accent;
+                        font-size: Theme.fs-body;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: item.label;
+                            color: root.focus-index == i ? #0b0d12 : Theme.text;
+                            font-size: Theme.fs-body;
+                            font-weight: item.selected ? 600 : 400;
+                            overflow: elide;
+                        }
+                        if item.detail != "": Text {
+                            text: item.detail;
+                            color: root.focus-index == i ? #333a48 : Theme.text-faint;
+                            font-size: Theme.fs-tiny;
+                            overflow: elide;
+                        }
+                    }
+                    if item.value != "": Text {
+                        text: item.value;
+                        max-width: 170px * Theme.s;
+                        color: root.focus-index == i ? #333a48 : Theme.text-dim;
+                        font-size: Theme.fs-small;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if item.more: Text {
+                        text: "›";
+                        color: root.focus-index == i ? #0b0d12 : Theme.text-faint;
+                        font-size: Theme.fs-title;
+                        vertical-alignment: center;
+                    }
+                }
+                choice-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.clicked(i); }
+                    changed has-hover => { if (self.has-hover) { root.hovered(i); } }
+                }
+            }
+        }
     }
 }

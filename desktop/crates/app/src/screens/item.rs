@@ -164,6 +164,7 @@ impl App {
                     app.item.index = 0;
                 }
                 app.sync_item();
+                app.reveal_episode();
             },
         );
     }
@@ -248,6 +249,18 @@ impl App {
             _ => return,
         }
         self.sync_item();
+        if self.item.zone == 2 {
+            self.reveal_episode();
+        }
+    }
+
+    /// Scrolls the episode strip to the focused episode, or back to the start when focus
+    /// isn't on it (keys, gamepad, remote, new season; never hover).
+    fn reveal_episode(&self) {
+        if let Some(ui) = self.ui() {
+            let s = ui.global::<ItemState>();
+            s.set_reveal(s.get_reveal() + 1);
+        }
     }
 
     fn item_activate(&mut self) {

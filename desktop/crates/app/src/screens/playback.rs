@@ -473,12 +473,14 @@ impl App {
                         label: p.label().into(),
                         detail: preset_description(*p).into(),
                         selected: *p == current,
+                        ..Default::default()
                     })
                     .collect();
                 list.push(ChoiceVm {
                     label: "Custom…".into(),
                     detail: "Set the compressor yourself".into(),
                     selected: matches!(current, AudioPreset::Custom(_)),
+                    ..Default::default()
                 });
                 list
             }
@@ -490,10 +492,10 @@ impl App {
                     .map(|(i, (label, _, _, _, unit, what))| {
                         let v = custom_value(c, i);
                         let value = if *unit == ":1" { format!("{v:.1}:1") } else { format!("{v:.0} {unit}") };
-                        ChoiceVm { label: format!("{label}   ‹ {value} ›").into(), detail: (*what).into(), selected: false }
+                        ChoiceVm { label: (*label).into(), value: format!("‹ {value} ›").into(), detail: (*what).into(), ..Default::default() }
                     })
                     .collect();
-                list.push(ChoiceVm { label: "Done".into(), detail: "← → change the focused value".into(), selected: false });
+                list.push(ChoiceVm { label: "Done".into(), detail: "← → change the focused value".into(), selected: false, ..Default::default() });
                 list
             }
             Panel::Audio | Panel::Subtitles => {
@@ -501,13 +503,21 @@ impl App {
                 let tracks: Vec<_> = self.player.tracks().into_iter().filter(|t| t.kind == kind).collect();
                 let mut out = Vec::new();
                 if panel == Panel::Subtitles {
-                    out.push(ChoiceVm { label: "Off".into(), detail: SharedString::new(), selected: !tracks.iter().any(|t| t.selected) });
+                    out.push(ChoiceVm { label: "Off".into(), detail: SharedString::new(), selected: !tracks.iter().any(|t| t.selected), ..Default::default() });
                 }
                 for t in tracks {
-                    out.push(ChoiceVm { label: t.label().into(), detail: SharedString::new(), selected: t.selected });
+                    out.push(ChoiceVm { label: t.label().into(), detail: SharedString::new(), selected: t.selected, ..Default::default() });
                 }
                 out
             }
+        }
+    }
+
+    /// Scrolls the panel to its focused row (keys, gamepad, remote; never hover).
+    fn reveal_panel(&self) {
+        if let Some(ui) = self.ui() {
+            let p = ui.global::<PlayerState>();
+            p.set_panel_reveal(p.get_panel_reveal() + 1);
         }
     }
 
@@ -520,6 +530,7 @@ impl App {
             pb.overlay = true;
         }
         self.sync_panel();
+        self.reveal_panel();
     }
 
     fn sync_panel(&self) {
@@ -692,7 +703,8 @@ impl App {
                 }
                 _ => {}
             }
-            return self.sync_panel();
+            self.sync_panel();
+            return self.reveal_panel();
         }
         match nav {
             Nav::PlayPause => {

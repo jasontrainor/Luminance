@@ -109,6 +109,75 @@ def build_library():
                                   "PlayedPercentage": 45.0 if pos else None}}, se_id)
 
 
+def add_many(count):
+    """Filler movies so the grid has enough to scroll and filter."""
+    import random
+    rnd = random.Random(7)
+    movies = nid("lib", "movies")
+    words = ["Beaver", "River", "Dam", "Lodge", "Timber", "Moon", "Pond", "Forest", "Storm", "Otter", "Maple", "Creek"]
+    genres = ["Action", "Adventure", "Animation", "Comedy", "Drama", "Family", "Mystery", "Sci-Fi"]
+    certs = ["G", "PG", "PG-13", "M", "R"]
+    for n in range(count):
+        name = f"{rnd.choice(words)} {rnd.choice(words)} {n + 1}"
+        if n % 9 == 0:
+            name = f"{n + 2} {rnd.choice(words)}s"
+        add({
+            "Id": nid("many", str(n)), "Name": name, "Type": "Movie", "ProductionYear": rnd.randint(1985, 2025),
+            "CommunityRating": round(rnd.uniform(4, 9), 1), "OfficialRating": rnd.choice(certs),
+            "Overview": "A filler movie for testing.", "RunTimeTicks": int(rnd.randint(70, 160) * 60 * TICKS),
+            "Genres": rnd.sample(genres, 2), "Tags": ["Kids"] if n % 5 == 0 else [],
+            "ImageTags": image_tags(n % 12), "BackdropImageTags": [f"b{n % 12}"], "IsFolder": False,
+            "MediaType": "Video", "DateCreated": f"2026-{rnd.randint(1, 12):02d}-{rnd.randint(1, 28):02d}T00:00:00Z",
+            "UserData": {"Played": n % 4 == 0, "PlaybackPositionTicks": 0, "IsFavorite": n % 7 == 0, "PlayCount": n % 4},
+        }, movies)
+
+
+def apply_filters(items, q):
+    """The /Items filter and sort parameters the app uses."""
+    def arg(name):
+        return q.get(name, [None])[0]
+    flt = set((arg("filters") or "").split(",")) - {""}
+    ud = lambda i: i.get("UserData") or {}
+    if "IsPlayed" in flt:
+        items = [i for i in items if ud(i).get("Played")]
+    if "IsUnplayed" in flt:
+        items = [i for i in items if not ud(i).get("Played")]
+    if "IsFavorite" in flt:
+        items = [i for i in items if ud(i).get("IsFavorite")]
+    if "IsResumable" in flt:
+        items = [i for i in items if ud(i).get("PlaybackPositionTicks")]
+    if arg("genres"):
+        want = set(arg("genres").split("|"))
+        items = [i for i in items if want & set(i.get("Genres", []))]
+    if arg("tags"):
+        want = set(arg("tags").split("|"))
+        items = [i for i in items if want & set(i.get("Tags", []))]
+    if arg("years"):
+        want = {int(y) for y in arg("years").split(",")}
+        items = [i for i in items if i.get("ProductionYear") in want]
+    if arg("officialRatings"):
+        want = set(arg("officialRatings").split("|"))
+        items = [i for i in items if i.get("OfficialRating") in want]
+    if arg("seriesStatus"):
+        want = set(arg("seriesStatus").split(","))
+        items = [i for i in items if i.get("Status") in want]
+    if arg("nameStartsWith"):
+        items = [i for i in items if i["Name"].upper().startswith(arg("nameStartsWith").upper())]
+    if arg("nameLessThan"):
+        items = [i for i in items if i["Name"].upper() < arg("nameLessThan").upper()]
+    sort = (arg("sortBy") or "SortName").split(",")[0]
+    keys = {"SortName": lambda i: i["Name"].lower(), "CommunityRating": lambda i: i.get("CommunityRating") or 0,
+            "DateCreated": lambda i: i.get("DateCreated", ""), "ProductionYear": lambda i: i.get("ProductionYear") or 0,
+            "PremiereDate": lambda i: i.get("ProductionYear") or 0, "Runtime": lambda i: i.get("RunTimeTicks") or 0,
+            "OfficialRating": lambda i: i.get("OfficialRating") or "", "PlayCount": lambda i: ud(i).get("PlayCount") or 0}
+    if sort == "Random":
+        import random
+        random.shuffle(items)
+    else:
+        items.sort(key=keys.get(sort, keys["SortName"]), reverse=arg("sortOrder") == "Descending")
+    return items
+
+
 def make_frames(video, outdir, count=12):
     for i in range(count):
         t = 20 + i * (RUNTIME - 40) / count
@@ -227,8 +296,17 @@ class H(BaseHTTPRequestHandler):
                 items = [i for i in items if i["Id"] in CHILDREN.get(parent, [])]
             else:
                 items = [item_by_id(i) for i in CHILDREN.get(parent, [])]
-            items.sort(key=lambda x: x["Name"])
+            items = apply_filters(items, q)
             return self.send_json(self.page(items, q))
+        if p == "/Items/Filters":
+            parent = q.get("parentId", [None])[0]
+            kids = [item_by_id(i) for i in CHILDREN.get(parent, [])]
+            return self.send_json({
+                "Genres": sorted({g for k in kids for g in k.get("Genres", [])}),
+                "Tags": sorted({t for k in kids for t in k.get("Tags", [])}),
+                "OfficialRatings": sorted({k["OfficialRating"] for k in kids if k.get("OfficialRating")}),
+                "Years": sorted({k["ProductionYear"] for k in kids if k.get("ProductionYear")}),
+            })
         m = re.match(r"^/Shows/([^/]+)/Seasons$", p)
         if m:
             return self.send_json(self.page([item_by_id(i) for i in CHILDREN.get(m.group(1), [])], q))
@@ -339,6 +417,7 @@ def main():
     ap.add_argument("--video", required=True)
     ap.add_argument("--port", type=int, default=8097)
     ap.add_argument("--cast-after", type=float, help="send a Play command this many seconds after /socket connects")
+    ap.add_argument("--many", type=int, default=0, help="add this many filler movies (scrolling, filters)")
     ap.add_argument("--frames-dir", default=os.path.join(tempfile.gettempdir(), "mock_jellyfin_frames"))
     a = ap.parse_args()
     global CAST_AFTER
@@ -347,6 +426,7 @@ def main():
     os.makedirs(a.frames_dir, exist_ok=True)
     make_frames(VIDEO, a.frames_dir)
     build_library()
+    add_many(a.many)
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
     print(f"mock jellyfin on http://127.0.0.1:{a.port} ({len(ITEMS)} items)", flush=True)
     srv.serve_forever()

@@ -698,4 +698,52 @@ pub struct ItemsQuery {
     pub filters: Vec<String>,
     /// Genre names.
     pub genres: Vec<String>,
+    /// Tag names.
+    pub tags: Vec<String>,
+    /// Production years.
+    pub years: Vec<i32>,
+    /// Parental ratings (`OfficialRating` values such as "PG-13").
+    pub official_ratings: Vec<String>,
+    /// `VideoType` names: VideoFile, Iso, Dvd, BluRay.
+    pub video_types: Vec<String>,
+    /// `SeriesStatus` names: Continuing, Ended, Unreleased.
+    pub series_status: Vec<String>,
+    /// HD (true) or SD (false); None for either.
+    pub is_hd: Option<bool>,
+    /// 4K or not.
+    pub is_4k: Option<bool>,
+    /// 3D or not.
+    pub is_3d: Option<bool>,
+    /// Has subtitles or not.
+    pub has_subtitles: Option<bool>,
+    /// Has a trailer or not.
+    pub has_trailer: Option<bool>,
+    /// Has special features (extras) or not.
+    pub has_special_feature: Option<bool>,
+    /// Has a theme song or not.
+    pub has_theme_song: Option<bool>,
+    /// Has a theme video or not.
+    pub has_theme_video: Option<bool>,
+    /// Names starting with this (sort name).
+    pub name_starts_with: Option<String>,
+    /// Names sorting before this (sort name); `Some("A")` lists names starting with digits/symbols.
+    pub name_less_than: Option<String>,
+}
+
+/// The values a library's items use, for building filter choices.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ItemFilterValues {
+    /// Genre names.
+    #[serde(default)]
+    pub genres: Vec<String>,
+    /// Tag names.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// Parental ratings.
+    #[serde(default)]
+    pub official_ratings: Vec<String>,
+    /// Production years.
+    #[serde(default)]
+    pub years: Vec<i32>,
 }

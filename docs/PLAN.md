@@ -158,6 +158,10 @@ Direction (to confirm with mockups before building screens):
   the mock desktop). mDNS announces IPv4 only.
 - Phase 5: Jellyfin session socket, so Jellyfin apps can cast to the desktop and control it.
 - Extras: skip intro/credits buttons, next-episode autoplay, start-mode setting.
+- 2026-12-20 (after first use): mouse clicks fixed (lists update in place instead of rebuilding
+  under the pointer); real scrolling (wheel/touchpad/drag) for grid, settings, panels, home rows
+  and episode strips, with ‹ › buttons; keys reveal focus, hover never scrolls; library Sort &
+  filter panel, saved per library.
 
 **Verified**
 - Against the real server (12.4.0): discovery and Quick Connect code shown.
@@ -167,6 +171,10 @@ Direction (to confirm with mockups before building screens):
 - Remote: pairing PIN overlay on the TV with a scripted client; Flutter app against the mock
   desktop over the real protocol.
 - MPRIS over D-Bus (metadata, PlayPause); casting via the mock's session socket.
+- Real mouse and keyboard input on a virtual X display (Xvfb + XTest) against the mock with 200
+  extra movies: tab/card/button clicks, wheel scrolling and paging to the end, filter panel by
+  mouse and keys, saved filters after restart, home row ‹ › paging, episode strip wheel.
+  (Under XTest each wheel notch arrives as two events; check one notch = one row on real hardware.)
 
 **Not yet verified (needs the owner)**
 - Signing in to the real server and browsing the real library (no credentials were available).

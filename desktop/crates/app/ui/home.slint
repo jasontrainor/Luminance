@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { CardVm, RowVm, Card, Backdrop } from "components.slint";
+import { CardVm, RowVm, ButtonVm, ChoiceVm, Card, Backdrop, ScrollArea, PageButton, FocusButton, ChoicePanel } from "components.slint";
 
 export struct HeroVm {
     title: string,
@@ -108,6 +108,8 @@ export component HomeScreen inherits Rectangle {
     callback tab-hovered(int);
     callback tab-clicked(int);
     callback wheel(int);   // +1 down, -1 up
+    // Bump to scroll the focused card into view.
+    in property <int> reveal;
 
     background: Theme.bg;
 
@@ -141,49 +143,75 @@ export component HomeScreen inherits Rectangle {
         // The focused row sits at the top of this area; rows above it scroll out.
         property <length> scroll: root.row-y(max(0, root.focus-row));
 
+        // Vertical wheel moves between rows (one notch = 60px; touchpads send many small
+        // steps, so they add up first). The rows' own scroll areas take sideways scrolling.
+        property <length> wheel-acc;
         TouchArea {
             scroll-event(e) => {
-                if (e.delta-y < 0) { root.wheel(1); return accept; }
-                if (e.delta-y > 0) { root.wheel(-1); return accept; }
-                reject
+                if (e.delta-y == 0) { return reject; }
+                parent.wheel-acc += e.delta-y;
+                if (parent.wheel-acc <= -50px) { parent.wheel-acc = 0; root.wheel(1); }
+                else if (parent.wheel-acc >= 50px) { parent.wheel-acc = 0; root.wheel(-1); }
+                accept
             }
-        }
 
-        inner := Rectangle {
-            y: -parent.scroll;
-            animate y { duration: Theme.smooth; easing: ease-out; }
+            inner := Rectangle {
+                y: -rows-area.scroll;
+                animate y { duration: Theme.smooth; easing: ease-out; }
 
-            for row[r] in root.rows: Rectangle {
-                property <length> card-w: row.wide ? Theme.wide-w : Theme.poster-w;
-                y: root.row-y(r);
-                height: RowMetrics.height(row.wide);
-                width: rows-area.width;
-                opacity: r < root.focus-row ? 0 : 1;
-                animate opacity { duration: Theme.smooth; }
+                for row[r] in root.rows: Rectangle {
+                    property <length> card-w: row.wide ? Theme.wide-w : Theme.poster-w;
+                    y: root.row-y(r);
+                    height: RowMetrics.height(row.wide);
+                    width: rows-area.width;
+                    opacity: r < root.focus-row ? 0 : 1;
+                    animate opacity { duration: Theme.smooth; }
 
-                Text {
-                    x: Theme.pad;
-                    y: 0;
-                    height: RowMetrics.title-h;
-                    text: row.title;
-                    font-size: Theme.fs-title * 0.8;
-                    font-weight: 700;
-                    color: r == root.focus-row ? Theme.text : Theme.text-dim;
-                    vertical-alignment: center;
-                }
-
-                strip := Rectangle {
-                    y: RowMetrics.title-h + 6px * Theme.s;
-                    x: Theme.pad - max(0, row.scroll-col) * (parent.card-w + Theme.gap);
-                    animate x { duration: Theme.smooth; easing: ease-out; }
-                    for card[c] in row.cards: Card {
-                        x: c * ((row.wide ? Theme.wide-w : Theme.poster-w) + Theme.gap);
+                    Text {
+                        x: Theme.pad;
                         y: 0;
-                        card: card;
-                        wide: row.wide;
-                        focused: r == root.focus-row && c == row.focused-col;
-                        hovered => { root.card-hovered(r, c); }
-                        clicked => { root.card-clicked(r, c); }
+                        height: RowMetrics.title-h;
+                        text: row.title;
+                        font-size: Theme.fs-title * 0.8;
+                        font-weight: 700;
+                        color: r == root.focus-row ? Theme.text : Theme.text-dim;
+                        vertical-alignment: center;
+                    }
+
+                    strip := ScrollArea {
+                        y: RowMetrics.title-h - 6px * Theme.s;
+                        height: (row.wide ? Theme.wide-h : Theme.poster-h) + RowMetrics.text-h + 12px * Theme.s;
+                        width: parent.width;
+                        content-width: 2 * Theme.pad + row.cards.length * (parent.card-w + Theme.gap) - Theme.gap;
+                        content-height: self.height;
+                        reveal-margin: Theme.pad;
+                        property <int> rv: root.reveal;
+                        changed rv => {
+                            if (r == root.focus-row) {
+                                self.ensure-x(Theme.pad + row.focused-col * (parent.card-w + Theme.gap), parent.card-w);
+                            }
+                        }
+                        for card[c] in row.cards: Card {
+                            x: Theme.pad + c * ((row.wide ? Theme.wide-w : Theme.poster-w) + Theme.gap);
+                            y: 12px * Theme.s;
+                            card: card;
+                            wide: row.wide;
+                            focused: r == root.focus-row && c == row.focused-col;
+                            hovered => { root.card-hovered(r, c); }
+                            clicked => { root.card-clicked(r, c); }
+                        }
+                    }
+
+                    if r == root.focus-row && strip.can-left: PageButton {
+                        x: Theme.pad * 0.5 - self.width / 2 + 4px * Theme.s;
+                        y: strip.y + 12px * Theme.s + ((row.wide ? Theme.wide-h : Theme.poster-h) - self.height) / 2;
+                        clicked => { strip.page-x(-1); }
+                    }
+                    if r == root.focus-row && strip.can-right: PageButton {
+                        right: true;
+                        x: parent.width - Theme.pad * 0.5 - self.width / 2 - 4px * Theme.s;
+                        y: strip.y + 12px * Theme.s + ((row.wide ? Theme.wide-h : Theme.poster-h) - self.height) / 2;
+                        clicked => { strip.page-x(1); }
                     }
                 }
             }
@@ -220,7 +248,8 @@ export component GridScreen inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
     in property <[CardVm]> cards;
-    in property <int> focus-index;      // -1: header (tab bar / search box)
+    // -1: tab bar or search box, -2: toolbar, else a card.
+    in property <int> focus-index;
     in property <[string]> tabs;
     in property <int> active-tab;
     in property <int> focus-tab;
@@ -228,7 +257,30 @@ export component GridScreen inherits Rectangle {
     in property <bool> wide;
     in property <bool> show-search;
     in-out property <string> search-text;
+    in property <string> empty-text;
     out property <int> columns: max(1, floor((self.width - 2 * Theme.pad + Theme.gap) / (card-w + Theme.gap)));
+
+    // Sort / Filters / Clear.
+    in property <[ButtonVm]> tools;
+    in property <int> tool-focus: -1;
+    callback tool-hovered(int);
+    callback tool-clicked(int);
+
+    // Filter panel.
+    in property <bool> panel-open;
+    in property <string> panel-title;
+    in property <string> panel-hint;
+    in property <[ChoiceVm]> panel-items;
+    in property <int> panel-focus;
+    in property <int> panel-reveal;
+    callback panel-hovered(int);
+    callback panel-clicked(int);
+    callback panel-dismissed();
+
+    // Bump to scroll the focused card into view.
+    in property <int> reveal;
+    // First and last card index on screen, for loading more and for keys after scrolling.
+    callback scrolled(int, int);
 
     callback card-hovered(int);
     callback card-clicked(int);
@@ -250,7 +302,7 @@ export component GridScreen inherits Rectangle {
         y: 12px * Theme.s;
         tabs: root.tabs;
         active: root.active-tab;
-        focused: root.focus-index < 0 && !root.show-search ? root.focus-tab : -1;
+        focused: root.focus-index == -1 && !root.show-search ? root.focus-tab : -1;
         hovered(i) => { root.tab-hovered(i); }
         clicked(i) => { root.tab-clicked(i); }
     }
@@ -267,12 +319,28 @@ export component GridScreen inherits Rectangle {
             font-weight: 800;
             color: Theme.text;
             vertical-alignment: center;
+            overflow: elide;
         }
         if !root.show-search: Text {
             text: root.subtitle;
             font-size: Theme.fs-body;
             color: Theme.text-faint;
             vertical-alignment: center;
+            overflow: elide;
+        }
+        if !root.show-search: Rectangle { horizontal-stretch: 1; }
+        if !root.show-search: HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 10px * Theme.s;
+            padding-top: 4px * Theme.s;
+            padding-bottom: 4px * Theme.s;
+            for t[i] in root.tools: FocusButton {
+                text: t.label;
+                icon: t.icon;
+                focused: root.focus-index == -2 && root.tool-focus == i;
+                hovered => { root.tool-hovered(i); }
+                clicked => { root.tool-clicked(i); }
+            }
         }
         Rectangle {
             visible: root.show-search;
@@ -280,7 +348,7 @@ export component GridScreen inherits Rectangle {
             border-radius: self.height / 2;
             background: Theme.surface-hi;
             border-width: 2px * Theme.s;
-            border-color: root.focus-index < 0 || search-input.has-focus ? Theme.focus : transparent;
+            border-color: root.focus-index == -1 || search-input.has-focus ? Theme.focus : transparent;
             HorizontalLayout {
                 padding-left: 24px * Theme.s;
                 padding-right: 24px * Theme.s;
@@ -308,24 +376,40 @@ export component GridScreen inherits Rectangle {
         }
     }
 
-    grid-area := Rectangle {
-        y: header.y + header.height + 20px * Theme.s;
+    grid-area := ScrollArea {
+        y: header.y + header.height + 12px * Theme.s;
         height: parent.height - self.y;
-        clip: true;
+        property <int> lines: ceil(root.cards.length / root.columns);
+        content-height: self.lines * root.card-h + 16px * Theme.s;
+        reveal-margin: 8px * Theme.s;
 
-        property <int> focus-line: max(0, floor(root.focus-index / root.columns));
-        Rectangle {
-            y: 8px * Theme.s - max(0, parent.focus-line - 1) * root.card-h;
-            animate y { duration: Theme.smooth; easing: ease-out; }
-            for card[i] in root.cards: Card {
-                x: Theme.pad + mod(i, root.columns) * (root.card-w + Theme.gap);
-                y: floor(i / root.columns) * root.card-h;
-                card: card;
-                wide: root.wide;
-                focused: i == root.focus-index;
-                hovered => { root.card-hovered(i); }
-                clicked => { root.card-clicked(i); }
+        property <int> rv: root.reveal;
+        changed rv => {
+            if (root.focus-index >= 0) {
+                self.ensure-y(floor(root.focus-index / root.columns) * root.card-h + 8px * Theme.s, root.card-h - Theme.gap);
+            } else {
+                self.content-y = 0;
             }
+        }
+        // Report what's on screen (paging, and keys after the wheel moved things).
+        function report() {
+            // Lines with any part on screen.
+            let first = max(0, floor((-self.content-y - 8px * Theme.s) / root.card-h));
+            let last = max(first, ceil((-self.content-y + self.height - 8px * Theme.s) / root.card-h) - 1);
+            root.scrolled(first * root.columns, (last + 1) * root.columns - 1);
+        }
+        changed content-y => { self.report(); }
+        changed height => { self.report(); }
+        changed lines => { self.report(); }
+
+        for card[i] in root.cards: Card {
+            x: Theme.pad + mod(i, root.columns) * (root.card-w + Theme.gap);
+            y: 8px * Theme.s + floor(i / root.columns) * root.card-h;
+            card: card;
+            wide: root.wide;
+            focused: i == root.focus-index;
+            hovered => { root.card-hovered(i); }
+            clicked => { root.card-clicked(i); }
         }
     }
 
@@ -336,5 +420,31 @@ export component GridScreen inherits Rectangle {
         text: "Loading…";
         color: Theme.text-faint;
         font-size: Theme.fs-body;
+    }
+    if !root.loading && root.cards.length == 0 && root.empty-text != "": Text {
+        y: parent.height * 0.45;
+        width: parent.width;
+        horizontal-alignment: center;
+        text: root.empty-text;
+        color: Theme.text-faint;
+        font-size: Theme.fs-body;
+    }
+
+    // Filter panel over the grid; a click beside it closes it.
+    if root.panel-open: TouchArea {
+        clicked => { root.panel-dismissed(); }
+        Rectangle { background: #00000060; }
+    }
+    if root.panel-open: ChoicePanel {
+        x: parent.width - self.width;
+        height: parent.height;
+        width: 460px * Theme.s;
+        title: root.panel-title;
+        hint: root.panel-hint;
+        items: root.panel-items;
+        focus-index: root.panel-focus;
+        reveal: root.panel-reveal;
+        hovered(i) => { root.panel-hovered(i); }
+        clicked(i) => { root.panel-clicked(i); }
     }
 }

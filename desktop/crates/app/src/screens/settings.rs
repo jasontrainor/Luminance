@@ -104,7 +104,12 @@ impl App {
             } else if !self.tab_nav(nav) && nav == Nav::Back {
                 return self.open_tab(0);
             }
-            return self.refresh_settings();
+            self.refresh_settings();
+            if let Some(ui) = self.ui() {
+                let s = ui.global::<SettingsState>();
+                s.set_reveal(s.get_reveal() + 1);
+            }
+            return;
         }
         match nav {
             Nav::Up => {
@@ -120,6 +125,10 @@ impl App {
             _ => return,
         }
         self.refresh_settings();
+        if let Some(ui) = self.ui() {
+            let s = ui.global::<SettingsState>();
+            s.set_reveal(s.get_reveal() + 1);
+        }
     }
 
     pub fn settings_hovered(&mut self, i: i32) {

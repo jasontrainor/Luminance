@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { TabBar } from "home.slint";
+import { ScrollArea } from "components.slint";
 
 export struct SettingVm {
     label: string,
@@ -16,6 +17,8 @@ export component SettingsScreen inherits Rectangle {
     in property <int> active-tab;
     in property <int> focus-tab;
     in property <string> footer;
+    // Bump to scroll the focused row into view.
+    in property <int> reveal;
 
     callback hovered(int);
     callback activated(int);
@@ -42,19 +45,19 @@ export component SettingsScreen inherits Rectangle {
         color: Theme.text;
     }
 
-    Rectangle {
-        y: 160px * Theme.s;
+    list := ScrollArea {
+        y: 150px * Theme.s;
         height: parent.height - self.y;
-        clip: true;
-        VerticalLayout {
+        content-height: col.preferred-height;
+        col := VerticalLayout {
             x: Theme.pad;
-            // Keep the focused row on screen.
-            y: -max(0, root.focus-index - 3) * 70px * Theme.s;
-            animate y { duration: Theme.smooth; easing: ease-out; }
-            width: min(parent.width - 2 * Theme.pad, 900px * Theme.s);
+            width: min(list.width - 2 * Theme.pad, 900px * Theme.s);
+            padding-top: 10px * Theme.s;
             spacing: 6px * Theme.s;
             alignment: start;
             for item[i] in root.items: VerticalLayout {
+                property <int> rv: root.reveal;
+                changed rv => { if (i == root.focus-index) { list.ensure-y(self.y, self.height); } }
                 spacing: 6px * Theme.s;
                 if item.section != "": Text {
                     text: item.section;

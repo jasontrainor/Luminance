@@ -523,6 +523,42 @@ impl JellyfinClient {
         if !query.genres.is_empty() {
             q.push(("genres", query.genres.join("|")));
         }
+        let pipe = |v: &[String]| v.join("|");
+        if !query.tags.is_empty() {
+            q.push(("tags", pipe(&query.tags)));
+        }
+        if !query.years.is_empty() {
+            q.push(("years", query.years.iter().map(|y| y.to_string()).collect::<Vec<_>>().join(",")));
+        }
+        if !query.official_ratings.is_empty() {
+            q.push(("officialRatings", pipe(&query.official_ratings)));
+        }
+        if !query.video_types.is_empty() {
+            q.push(("videoTypes", query.video_types.join(",")));
+        }
+        if !query.series_status.is_empty() {
+            q.push(("seriesStatus", query.series_status.join(",")));
+        }
+        for (name, v) in [
+            ("isHd", query.is_hd),
+            ("is4K", query.is_4k),
+            ("is3D", query.is_3d),
+            ("hasSubtitles", query.has_subtitles),
+            ("hasTrailer", query.has_trailer),
+            ("hasSpecialFeature", query.has_special_feature),
+            ("hasThemeSong", query.has_theme_song),
+            ("hasThemeVideo", query.has_theme_video),
+        ] {
+            if let Some(v) = v {
+                q.push((name, bool_str(v)));
+            }
+        }
+        if let Some(n) = &query.name_starts_with {
+            q.push(("nameStartsWith", n.clone()));
+        }
+        if let Some(n) = &query.name_less_than {
+            q.push(("nameLessThan", n.clone()));
+        }
         q.push(("fields", LIST_FIELDS.into()));
         q.push(("enableUserData", "true".into()));
         q.push(("enableTotalRecordCount", "true".into()));
@@ -533,6 +569,17 @@ impl JellyfinClient {
             start: r.start_index,
         })
         .await
+    }
+
+    /// Genres, tags, parental ratings and years used by a library's items
+    /// (`GET /Items/Filters`), for the filter panel.
+    pub async fn item_filters(&self, parent_id: &str, include_item_types: &[String], source: Source) -> Result<ItemFilterValues> {
+        let s = self.require_session()?;
+        let mut q: Query = vec![("userId", s.user_id), ("parentId", parent_id.to_string())];
+        if !include_item_types.is_empty() {
+            q.push(("includeItemTypes", include_item_types.join(",")));
+        }
+        self.get_cached("/Items/Filters", q, source, |r: ItemFilterValues| r).await
     }
 
     /// `GET /Items/{id}`: full detail (overview, genres, people, media sources/streams, chapters,

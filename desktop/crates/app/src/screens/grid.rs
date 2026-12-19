@@ -1,11 +1,12 @@
 //! Poster grid: a library, a folder/collection, or search results.
 
-use crate::app::App;
+use crate::app::{App, sync_list};
 use crate::data::Media;
 use crate::images::ImageKey;
 use crate::nav::Nav;
-use crate::{CardVm, GridState, Screen};
-use jellyfin_client::{ItemsQuery, SortOrder, Source};
+use crate::screens::filters::{self, LibKind, LibraryView, Page, TopRow};
+use crate::{ChoiceVm, CardVm, GridState, Screen};
+use jellyfin_client::{ItemFilterValues, ItemsQuery, Source};
 use slint::{ComponentHandle, Image, ModelRc, VecModel};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -28,7 +29,28 @@ pub struct GridData {
     pub search_text: String,
     pub search_edited_at: Option<Instant>,
     pub searched_for: String,
+    /// Sort and filters (libraries and folders; not search).
+    pub view: LibraryView,
+    pub kind: LibKind,
+    /// Library id the view is saved under (None for folders: not saved).
+    pub view_key: Option<String>,
+    /// Genres, years, ratings and tags on offer.
+    pub values: ItemFilterValues,
+    /// Filter panel page, when open.
+    pub panel: Option<Page>,
+    pub panel_focus: i32,
+    /// Top-page row to return to from a sub-page.
+    pub panel_top_focus: i32,
+    /// Toolbar button with focus when `focus == -2`.
+    pub tool_focus: i32,
+    /// First and last card on screen (from the UI).
+    pub visible: (i32, i32),
+    /// Bumped on every reload, so pages of an older query are dropped.
+    pub query_gen: u64,
 }
+
+/// `GridData::focus` for the toolbar row.
+const TOOLBAR: i32 = -2;
 
 impl App {
     pub fn open_library(&mut self, id: &str, name: &str, collection_type: &str) {
@@ -43,30 +65,31 @@ impl App {
             parent_id: Some(id.to_string()),
             recursive: !types.is_empty(),
             include_item_types: types,
-            sort_by: vec!["SortName".into()],
-            sort_order: Some(SortOrder::Ascending),
             start: 0,
             limit: Some(PAGE),
             ..Default::default()
         };
         self.start_grid(name.to_string(), query, false);
+        self.grid.kind = LibKind::from_collection_type(collection_type);
+        self.grid.view_key = Some(id.to_string());
+        self.grid.view = self.settings.library_views.get(id).cloned().unwrap_or_default();
         self.show(Screen::Grid, false);
-        self.load_grid_page(true);
+        self.load_filter_values();
+        self.reload_grid();
     }
 
     /// A folder, collection or season opened from another screen.
     pub fn open_folder(&mut self, m: &Media) {
         let query = ItemsQuery {
             parent_id: Some(m.id.clone()),
-            sort_by: vec!["SortName".into()],
-            sort_order: Some(SortOrder::Ascending),
             start: 0,
             limit: Some(PAGE),
             ..Default::default()
         };
         self.start_grid(m.name.clone(), query, false);
         self.show(Screen::Grid, true);
-        self.load_grid_page(true);
+        self.load_filter_values();
+        self.reload_grid();
     }
 
     pub fn open_search(&mut self) {
@@ -94,6 +117,38 @@ impl App {
             ..Default::default()
         };
         self.sync_grid(true);
+        self.sync_filter_panel();
+        self.reveal_grid();
+    }
+
+    /// Starts the list over with the current sort and filters.
+    fn reload_grid(&mut self) {
+        if !self.grid.search {
+            self.grid.view.apply(&mut self.grid.query, self.grid.kind);
+        }
+        self.grid.query_gen += 1;
+        self.grid.loading = false;
+        self.grid.visible = (0, 0);
+        self.load_grid_page(true);
+        self.sync_grid(false);
+    }
+
+    fn load_filter_values(&mut self) {
+        let Some(client) = self.client.clone() else { return };
+        let Some(parent) = self.grid.query.parent_id.clone() else { return };
+        let types = self.grid.query.include_item_types.clone();
+        for source in [Source::Cache, Source::Network] {
+            let (c, p, t) = (client.clone(), parent.clone(), types.clone());
+            let want = parent.clone();
+            self.spawn_for_screen(async move { c.item_filters(&p, &t, source).await }, move |app, r| {
+                if let Ok(v) = r
+                    && app.grid.query.parent_id.as_deref() == Some(want.as_str())
+                {
+                    app.grid.values = v;
+                    app.sync_filter_panel();
+                }
+            });
+        }
     }
 
     fn load_grid_page(&mut self, first: bool) {
@@ -102,12 +157,16 @@ impl App {
             return;
         }
         self.grid.loading = true;
+        let gen_ = self.grid.query_gen;
         let mut q = self.grid.query.clone();
         q.start = if first { 0 } else { self.grid.items.len() as u32 };
-        if first {
+        // Random order differs every time: a cached first page would be replaced at once.
+        let random = q.sort_by.iter().any(|s| s == "Random");
+        if first && !random {
             let (c, q2) = (client.clone(), q.clone());
-            self.spawn_for_screen(async move { c.items(&q2, Source::Cache).await }, |app, r| {
+            self.spawn_for_screen(async move { c.items(&q2, Source::Cache).await }, move |app, r| {
                 if let Ok(page) = r
+                    && app.grid.query_gen == gen_
                     && app.grid.items.is_empty()
                 {
                     app.append_grid(page.items.iter().map(Media::from).collect(), page.total);
@@ -115,6 +174,9 @@ impl App {
             });
         }
         self.spawn_for_screen(async move { client.items(&q, Source::Network).await }, move |app, r| {
+            if app.grid.query_gen != gen_ {
+                return;
+            }
             app.grid.loading = false;
             match r {
                 Ok(page) => {
@@ -161,11 +223,275 @@ impl App {
             g.set_show_search(self.grid.search);
             g.set_wide(self.grid_wide());
         }
-        let subtitle = if self.grid.total > 0 { format!("{} items", self.grid.total) } else { String::new() };
+        let mut subtitle = if self.grid.total > 0 || !self.grid.loading {
+            match self.grid.total {
+                1 => "1 item".to_string(),
+                n => format!("{n} items"),
+            }
+        } else {
+            String::new()
+        };
+        let summary = self.grid.view.summary();
+        if !self.grid.search && !summary.is_empty() {
+            subtitle = format!("{subtitle}  ·  {summary}");
+        }
+        if self.grid.search {
+            subtitle.clear();
+        }
         g.set_subtitle(subtitle.into());
         g.set_focus_index(self.grid.focus);
         g.set_loading(self.grid.loading);
+        let empty = if self.grid.search {
+            if self.grid.searched_for.is_empty() { "" } else { "Nothing found" }
+        } else if self.grid.view.active_filters() > 0 {
+            "Nothing matches these filters"
+        } else {
+            "Nothing here yet"
+        };
+        g.set_empty_text(empty.into());
+        let tools = self.grid_tools();
+        g.set_tool_focus(self.grid.tool_focus.min(tools.len() as i32 - 1));
+        sync_list(g.get_tools(), App::buttons(&tools.iter().map(|(id, l, i)| (*id, l.as_str(), *i)).collect::<Vec<_>>()), |m| {
+            g.set_tools(m)
+        });
         self.sync_tabs();
+    }
+
+    /// Toolbar buttons: (id, label, icon).
+    fn grid_tools(&self) -> Vec<(&'static str, String, &'static str)> {
+        if self.grid.search {
+            return Vec::new();
+        }
+        let v = &self.grid.view;
+        let arrow = if v.descending { "↓" } else { "↑" };
+        let mut tools = vec![("sort", format!("{} {arrow}", v.sort_label()), "⇅")];
+        tools.push(match v.active_filters() {
+            0 => ("filter", "Filters".to_string(), "≡"),
+            n => ("filter", format!("Filters ({n})"), "≡"),
+        });
+        if v.active_filters() > 0 {
+            tools.push(("clear", "Clear".to_string(), "✕"));
+        }
+        tools
+    }
+
+    /// Scrolls to the focused card, or to the top when focus is above the grid.
+    fn reveal_grid(&self) {
+        if let Some(ui) = self.ui() {
+            let g = ui.global::<GridState>();
+            g.set_reveal(g.get_reveal() + 1);
+        }
+    }
+
+    // ------------------------------------------------------------ filter panel
+
+    fn panel_rows(&self) -> Vec<filters::Row> {
+        let g = &self.grid;
+        match g.panel {
+            None => Vec::new(),
+            Some(Page::Top) => filters::top_rows(&g.view, g.kind, &g.values).into_iter().map(|(_, r)| r).collect(),
+            Some(p) => filters::page_rows(p, &g.view, g.kind, &g.values),
+        }
+    }
+
+    fn sync_filter_panel(&self) {
+        let Some(ui) = self.ui() else { return };
+        let g = ui.global::<GridState>();
+        let Some(page) = self.grid.panel else {
+            g.set_panel_open(false);
+            return;
+        };
+        g.set_panel_title(filters::page_title(page).into());
+        let hint = match page {
+            Page::Top => "Changes apply right away",
+            p if filters::is_multi(p) => "Pick as many as you like",
+            _ => "",
+        };
+        g.set_panel_hint(hint.into());
+        let rows: Vec<ChoiceVm> = self
+            .panel_rows()
+            .into_iter()
+            .map(|r| ChoiceVm {
+                label: r.label.into(),
+                detail: r.detail.into(),
+                value: r.value.into(),
+                selected: r.selected,
+                more: r.more,
+            })
+            .collect();
+        sync_list(g.get_panel_items(), rows, |m| g.set_panel_items(m));
+        g.set_panel_focus(self.grid.panel_focus);
+        g.set_panel_open(true);
+    }
+
+    fn reveal_filter_panel(&self) {
+        if let Some(ui) = self.ui() {
+            let g = ui.global::<GridState>();
+            g.set_panel_reveal(g.get_panel_reveal() + 1);
+        }
+    }
+
+    pub fn open_filter_panel(&mut self, page: Page) {
+        if self.grid.search {
+            return;
+        }
+        self.grid.panel = Some(page);
+        self.grid.panel_top_focus = 0;
+        self.grid.panel_focus = match page {
+            Page::Top => 0,
+            p => self.first_selected(p),
+        };
+        self.sync_filter_panel();
+        self.reveal_filter_panel();
+    }
+
+    fn first_selected(&self, page: Page) -> i32 {
+        filters::page_rows(page, &self.grid.view, self.grid.kind, &self.grid.values)
+            .iter()
+            .position(|r| r.selected)
+            .unwrap_or(0) as i32
+    }
+
+    pub fn close_filter_panel(&mut self) {
+        self.grid.panel = None;
+        self.sync_filter_panel();
+    }
+
+    /// Back on the panel: a sub-page goes to the top page, the top page closes.
+    fn filter_panel_back(&mut self) {
+        match self.grid.panel {
+            Some(Page::Top) | None => self.close_filter_panel(),
+            Some(_) => {
+                self.grid.panel = Some(Page::Top);
+                self.grid.panel_focus = self.grid.panel_top_focus;
+                self.sync_filter_panel();
+                self.reveal_filter_panel();
+            }
+        }
+    }
+
+    pub fn filter_panel_activate(&mut self, i: i32) {
+        let Some(page) = self.grid.panel else { return };
+        self.grid.panel_focus = i;
+        if page == Page::Top {
+            let rows = filters::top_rows(&self.grid.view, self.grid.kind, &self.grid.values);
+            let Some((action, _)) = rows.get(i as usize) else { return };
+            match *action {
+                TopRow::Open(p) => {
+                    self.grid.panel_top_focus = i;
+                    self.grid.panel = Some(p);
+                    self.grid.panel_focus = self.first_selected(p);
+                    self.sync_filter_panel();
+                    self.reveal_filter_panel();
+                    return;
+                }
+                TopRow::Order => self.grid.view.descending = !self.grid.view.descending,
+                TopRow::Favourites => self.grid.view.favourites = !self.grid.view.favourites,
+                TopRow::Reset => {
+                    self.grid.view.clear_filters();
+                    self.grid.panel_focus = 0;
+                }
+            }
+            self.view_changed();
+            return;
+        }
+        let g = &mut self.grid;
+        if filters::pick(page, i as usize, &mut g.view, g.kind, &g.values) {
+            self.view_changed();
+        }
+        if !filters::is_multi(page) {
+            self.filter_panel_back();
+        }
+    }
+
+    /// Sort or filters changed: save them and list again.
+    fn view_changed(&mut self) {
+        if let Some(key) = self.grid.view_key.clone() {
+            if self.grid.view == LibraryView::default() {
+                self.settings.library_views.remove(&key);
+            } else {
+                self.settings.library_views.insert(key, self.grid.view.clone());
+            }
+            self.save_settings();
+        }
+        self.grid.items.clear();
+        self.grid.keys.clear();
+        self.grid.model.set_vec(Vec::new());
+        self.grid.total = 0;
+        if self.grid.focus >= 0 {
+            self.grid.focus = 0;
+        }
+        self.reload_grid();
+        self.sync_filter_panel();
+        self.reveal_grid();
+    }
+
+    fn filter_panel_nav(&mut self, nav: Nav) {
+        let n = self.panel_rows().len() as i32;
+        match nav {
+            Nav::Up => self.grid.panel_focus = (self.grid.panel_focus - 1).max(0),
+            Nav::Down => self.grid.panel_focus = (self.grid.panel_focus + 1).min(n - 1),
+            Nav::Select => return self.filter_panel_activate(self.grid.panel_focus),
+            Nav::Right if self.grid.panel == Some(Page::Top) => {
+                let rows = filters::top_rows(&self.grid.view, self.grid.kind, &self.grid.values);
+                if matches!(rows.get(self.grid.panel_focus as usize), Some((TopRow::Open(_), _))) {
+                    return self.filter_panel_activate(self.grid.panel_focus);
+                }
+                return;
+            }
+            Nav::Back | Nav::Left => return self.filter_panel_back(),
+            Nav::Menu => return self.close_filter_panel(),
+            _ => return,
+        }
+        self.sync_filter_panel();
+        self.reveal_filter_panel();
+    }
+
+    pub fn filter_panel_hovered(&mut self, i: i32) {
+        if self.grid.panel.is_some() && self.grid.panel_focus != i {
+            self.grid.panel_focus = i;
+            self.sync_filter_panel();
+        }
+    }
+
+    // ------------------------------------------------------------ toolbar
+
+    fn activate_tool(&mut self, i: i32) {
+        let tools = self.grid_tools();
+        let Some((id, ..)) = tools.get(i as usize) else { return };
+        self.grid.tool_focus = i;
+        match *id {
+            "sort" => self.open_filter_panel(Page::Sort),
+            "filter" => self.open_filter_panel(Page::Top),
+            "clear" => {
+                self.grid.view.clear_filters();
+                self.grid.tool_focus = 1;
+                self.view_changed();
+            }
+            _ => {}
+        }
+    }
+
+    pub fn grid_tool_hovered(&mut self, i: i32) {
+        if self.grid.focus != TOOLBAR || self.grid.tool_focus != i {
+            self.grid.focus = TOOLBAR;
+            self.grid.tool_focus = i;
+            self.sync_grid(false);
+        }
+    }
+
+    pub fn grid_tool_clicked(&mut self, i: i32) {
+        self.activate_tool(i);
+    }
+
+    /// The UI reports which cards are on screen after scrolling.
+    pub fn grid_scrolled(&mut self, first: i32, last: i32) {
+        self.grid.visible = (first, last);
+        let n = self.grid.items.len() as i32;
+        let cols = self.grid_columns();
+        if !self.grid.search && (self.grid.items.len() as u32) < self.grid.total && last + cols * 3 >= n {
+            self.load_grid_page(false);
+        }
     }
 
     pub fn grid_image_arrived(&mut self, key: &ImageKey, img: &Image) {
@@ -177,12 +503,41 @@ impl App {
     }
 
     pub fn grid_nav(&mut self, nav: Nav) {
+        if self.grid.panel.is_some() {
+            return self.filter_panel_nav(nav);
+        }
         let n = self.grid.items.len() as i32;
         let cols = self.grid_columns();
+        if nav == Nav::Menu && !self.grid.search {
+            return self.open_filter_panel(Page::Top);
+        }
+        if self.grid.focus == TOOLBAR {
+            let count = self.grid_tools().len() as i32;
+            match nav {
+                Nav::Left => self.grid.tool_focus = (self.grid.tool_focus - 1).max(0),
+                Nav::Right => self.grid.tool_focus = (self.grid.tool_focus + 1).min(count - 1),
+                Nav::Up | Nav::Back => {
+                    self.grid.focus = -1;
+                    self.tab_focus = self.active_tab;
+                }
+                Nav::Down if n > 0 => {
+                    self.grid.focus = self.first_visible_card();
+                    self.reveal_grid();
+                }
+                Nav::Select => return self.activate_tool(self.grid.tool_focus),
+                _ => {}
+            }
+            return self.sync_grid(false);
+        }
         if self.grid.focus < 0 {
             match nav {
+                Nav::Down if !self.grid.search => {
+                    self.grid.focus = TOOLBAR;
+                    self.grid.tool_focus = 0;
+                }
                 Nav::Down if n > 0 => {
-                    self.grid.focus = 0;
+                    self.grid.focus = self.first_visible_card();
+                    self.reveal_grid();
                     if let Some(ui) = self.ui() {
                         ui.invoke_focus_root();
                     }
@@ -211,11 +566,19 @@ impl App {
             self.sync_grid(false);
             return;
         }
+        // After the wheel moved the grid, keys start from what's on screen.
+        let (first, last) = self.grid.visible;
+        if last > first && (self.grid.focus < first || self.grid.focus > last) && nav != Nav::Back {
+            // Same column, on the first line on screen.
+            self.grid.focus = (self.first_visible_card() + self.grid.focus % cols).min(n - 1);
+            self.reveal_grid();
+            return self.sync_grid(false);
+        }
         let f = self.grid.focus;
         match nav {
             Nav::Up => {
                 if f < cols {
-                    self.grid.focus = -1;
+                    self.grid.focus = if self.grid.search { -1 } else { TOOLBAR };
                     self.tab_focus = self.active_tab;
                 } else {
                     self.grid.focus = f - cols;
@@ -265,11 +628,18 @@ impl App {
             }
             _ => return,
         }
+        self.reveal_grid();
         // Load the next page before the user reaches the end.
         if !self.grid.search && (self.grid.items.len() as u32) < self.grid.total && self.grid.focus + cols * 3 >= n {
             self.load_grid_page(false);
         }
         self.sync_grid(false);
+    }
+
+    /// First card fully on screen (0 before the UI has reported).
+    fn first_visible_card(&self) -> i32 {
+        let n = self.grid.items.len() as i32;
+        self.grid.visible.0.clamp(0, (n - 1).max(0))
     }
 
     pub fn grid_card_hovered(&mut self, i: usize) {
