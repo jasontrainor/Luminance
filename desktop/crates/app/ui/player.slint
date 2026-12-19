@@ -1,6 +1,44 @@
 import { Theme } from "theme.slint";
-import { ButtonVm, FocusButton, ChoicePanel, ChoiceVm } from "components.slint";
+import { ButtonVm, FocusButton, ChoicePanel, ChoiceVm, Icon, IconButton } from "components.slint";
 
+
+// The sound preset as a labelled pill, since it's this player's own feature.
+component SoundPill inherits Rectangle {
+    in property <string> text;
+    in property <bool> focused;
+    callback clicked();
+    callback hovered();
+
+    height: 44px * Theme.s;
+    width: row.preferred-width;
+    border-radius: self.height / 2;
+    background: root.focused ? Theme.focus : (touch.has-hover ? #ffffff30 : #ffffff1a);
+    animate background { duration: Theme.quick; }
+    row := HorizontalLayout {
+        padding-left: 16px * Theme.s;
+        padding-right: 18px * Theme.s;
+        spacing: 8px * Theme.s;
+        Icon {
+            name: "sound";
+            width: 20px * Theme.s;
+            height: 20px * Theme.s;
+            y: (parent.height - self.height) / 2;
+            fill: root.focused ? #0b0d12 : Theme.accent;
+        }
+        Text {
+            text: root.text;
+            font-size: Theme.fs-small;
+            font-weight: 600;
+            color: root.focused ? #0b0d12 : Theme.text;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { if (self.has-hover) { root.hovered(); } }
+    }
+}
 
 // Drawn over mpv's video. The window background stays opaque black; mpv paints first.
 export component PlayerOverlay inherits Rectangle {
@@ -14,9 +52,14 @@ export component PlayerOverlay inherits Rectangle {
     in property <string> ends-at-text;
     in property <string> title;
     in property <string> subtitle;
+    // Left group (play, seek, next, volume) then right group (sound, audio, subtitles,
+    // full screen); `focus-index` counts across both.
     in property <[ButtonVm]> controls;
+    in property <[ButtonVm]> controls-right;
     in property <int> focus-zone;        // 0: seek bar, 1: controls, 2: panel
     in property <int> focus-index;
+    in property <float> volume;          // 0..130
+    in property <bool> muted;
     in property <bool> panel-open;
     in property <string> panel-title;
     in property <[ChoiceVm]> panel-items;
@@ -24,7 +67,7 @@ export component PlayerOverlay inherits Rectangle {
     in property <int> panel-reveal;
     in property <string> skip-label;     // "Skip intro" etc.; empty = hidden
     in property <bool> skip-focused;
-    in property <string> osd;            // short notice, e.g. "Night mode"
+    in property <string> osd;            // short notice, e.g. "Volume 80%"
 
     callback control-hovered(int);
     callback control-clicked(int);
@@ -32,91 +75,222 @@ export component PlayerOverlay inherits Rectangle {
     callback panel-clicked(int);
     callback seek-to(float);
     callback skip-clicked();
+    callback exit-clicked();
+    callback volume-to(float);
+
+    // m:ss or h:mm:ss for a seek preview.
+    pure function clock(t: float) -> string {
+        let h = floor(t / 3600);
+        let m = floor(mod(t, 3600) / 60);
+        let sec = floor(mod(t, 60));
+        return (h > 0 ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (sec < 10 ? "0" : "") + sec;
+    }
 
     background: transparent;
+    property <float> progress: root.duration > 0 ? clamp(root.position / root.duration, 0, 1) : 0;
 
-    // Top scrim: title.
+    // Big play sign while paused.
+    if root.paused && !root.buffering: Rectangle {
+        width: 104px * Theme.s;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #0b0d12a0;
+        Icon { name: "play"; width: parent.width * 0.5; height: self.width; x: parent.width * 0.27; }
+    }
+
+    // Top: back, title, end time.
     Rectangle {
         y: 0;
-        height: 150px * Theme.s;
+        height: 160px * Theme.s;
         opacity: root.overlay-visible ? 1 : 0;
-        animate opacity { duration: 180ms; }
-        background: @linear-gradient(180deg, #000000c8 0%, #00000000 100%);
+        visible: self.opacity > 0;
+        animate opacity { duration: 200ms; }
+        background: @linear-gradient(180deg, #000000b0 0%, #00000000 100%);
+
         VerticalLayout {
-            x: Theme.pad;
-            y: 34px * Theme.s;
-            spacing: 4px * Theme.s;
-            Text { text: root.title; color: Theme.text; font-size: Theme.fs-title; font-weight: 700; }
-            Text { text: root.subtitle; color: Theme.text-dim; font-size: Theme.fs-body; }
+            x: Theme.pad + 58px * Theme.s;
+            y: 28px * Theme.s;
+            width: parent.width - self.x - Theme.pad - 200px * Theme.s;
+            height: 80px * Theme.s;
+            alignment: start;
+            spacing: 2px * Theme.s;
+            Text { text: root.title; color: Theme.text; font-size: Theme.fs-title; font-weight: 700; overflow: elide; }
+            Text { text: root.subtitle; color: Theme.text-dim; font-size: Theme.fs-body; overflow: elide; }
+        }
+        Text {
+            x: parent.width - Theme.pad - self.width;
+            y: 40px * Theme.s;
+            text: root.ends-at-text;
+            color: Theme.text-dim;
+            font-size: Theme.fs-small;
+        }
+        IconButton {
+            x: Theme.pad - 10px * Theme.s;
+            y: 26px * Theme.s;
+            icon: "back";
+            tip: "Back to the menus";
+            tip-below: true;
+            clicked => { root.exit-clicked(); }
         }
     }
 
-    // Bottom scrim: seek bar and controls.
+    // Bottom: seek bar and controls.
     Rectangle {
         y: parent.height - self.height;
-        height: 230px * Theme.s;
+        height: 200px * Theme.s;
         opacity: root.overlay-visible ? 1 : 0;
-        animate opacity { duration: 180ms; }
-        background: @linear-gradient(0deg, #000000e6 0%, #00000000 100%);
+        visible: self.opacity > 0;
+        animate opacity { duration: 200ms; }
+        background: @linear-gradient(0deg, #000000d8 0%, #00000000 100%);
 
-        VerticalLayout {
-            padding-left: Theme.pad;
-            padding-right: Theme.pad;
-            padding-bottom: 36px * Theme.s;
-            spacing: 18px * Theme.s;
-            alignment: end;
-
-            HorizontalLayout {
-                spacing: 16px * Theme.s;
-                Text { text: root.position-text; color: Theme.text; font-size: Theme.fs-body; vertical-alignment: center; }
-                bar := Rectangle {
-                    height: 28px * Theme.s;
-                    property <bool> hot: root.focus-zone == 0 || seek-touch.has-hover;
-                    Rectangle {
-                        height: parent.hot ? 8px * Theme.s : 5px * Theme.s;
-                        border-radius: self.height / 2;
-                        background: #ffffff38;
-                        animate height { duration: Theme.quick; }
-                        Rectangle {
-                            x: 0;
-                            width: root.duration > 0 ? parent.width * clamp(root.position / root.duration, 0, 1) : 0;
-                            border-radius: parent.border-radius;
-                            background: Theme.accent;
-                        }
-                    }
-                    Rectangle {
-                        property <length> d: parent.hot ? 20px * Theme.s : 0;
-                        width: self.d;
-                        height: self.d;
-                        border-radius: self.d / 2;
-                        x: (root.duration > 0 ? parent.width * clamp(root.position / root.duration, 0, 1) : 0) - self.d / 2;
-                        background: Theme.focus;
-                        animate width, height { duration: Theme.quick; }
-                    }
-                    seek-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            if (root.duration > 0) {
-                                root.seek-to(root.duration * clamp(self.mouse-x / self.width, 0, 1));
-                            }
-                        }
-                    }
+        // Seek bar.
+        bar := Rectangle {
+            x: Theme.pad;
+            width: parent.width - 2 * Theme.pad;
+            y: parent.height - 112px * Theme.s;
+            height: 30px * Theme.s;
+            property <bool> hot: root.focus-zone == 0 || seek-touch.has-hover;
+            property <float> hover-frac: clamp(seek-touch.mouse-x / self.width, 0, 1);
+            Rectangle {
+                height: parent.hot ? 7px * Theme.s : 4px * Theme.s;
+                border-radius: self.height / 2;
+                background: #ffffff30;
+                animate height { duration: Theme.quick; }
+                // Where the pointer would seek to.
+                if seek-touch.has-hover: Rectangle {
+                    x: 0;
+                    width: parent.width * bar.hover-frac;
+                    border-radius: parent.border-radius;
+                    background: #ffffff30;
                 }
-                Text { text: root.duration-text; color: Theme.text-dim; font-size: Theme.fs-body; vertical-alignment: center; }
+                Rectangle {
+                    x: 0;
+                    width: parent.width * root.progress;
+                    border-radius: parent.border-radius;
+                    background: Theme.accent;
+                }
             }
-
-            HorizontalLayout {
-                spacing: 12px * Theme.s;
-                alignment: start;
-                for b[i] in root.controls: FocusButton {
-                    text: b.label;
-                    icon: b.icon;
-                    focused: root.focus-zone == 1 && root.focus-index == i;
-                    hovered => { root.control-hovered(i); }
-                    clicked => { root.control-clicked(i); }
+            Rectangle {
+                property <length> d: parent.hot ? 16px * Theme.s : 0;
+                width: self.d;
+                height: self.d;
+                border-radius: self.d / 2;
+                x: parent.width * root.progress - self.d / 2;
+                background: Theme.focus;
+                animate width, height { duration: Theme.quick; }
+            }
+            if seek-touch.has-hover && root.duration > 0: Rectangle {
+                y: -self.height - 6px * Theme.s;
+                x: clamp(bar.width * bar.hover-frac - self.width / 2, 0, bar.width - self.width);
+                height: 30px * Theme.s;
+                width: preview.preferred-width + 20px * Theme.s;
+                border-radius: 8px * Theme.s;
+                background: #0b0d12e8;
+                preview := Text { text: root.clock(root.duration * bar.hover-frac); color: Theme.text; font-size: Theme.fs-small; font-weight: 600; }
+            }
+            seek-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if (root.duration > 0) {
+                        root.seek-to(root.duration * clamp(self.mouse-x / self.width, 0, 1));
+                    }
                 }
-                Rectangle { horizontal-stretch: 1; }
-                Text { text: root.ends-at-text; color: Theme.text-faint; font-size: Theme.fs-small; vertical-alignment: center; }
+            }
+        }
+
+        // Controls.
+        HorizontalLayout {
+            x: Theme.pad - 10px * Theme.s;
+            width: parent.width - 2 * Theme.pad + 20px * Theme.s;
+            y: parent.height - 72px * Theme.s;
+            height: 52px * Theme.s;
+            spacing: 4px * Theme.s;
+
+            for b[i] in root.controls: IconButton {
+                icon: b.icon;
+                tip: b.label;
+                badge: b.id == "back" ? "10" : (b.id == "fwd" ? "30" : "");
+                focused: root.focus-zone == 1 && root.focus-index == i;
+                hovered => { root.control-hovered(i); }
+                clicked => { root.control-clicked(i); }
+            }
+            // Volume: click or drag on the bar; the wheel works anywhere over the video.
+            vol := Rectangle {
+                width: 96px * Theme.s;
+                property <float> level: root.muted ? 0 : clamp(root.volume / 130, 0, 1);
+                Rectangle {
+                    height: 4px * Theme.s;
+                    border-radius: self.height / 2;
+                    background: #ffffff30;
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * vol.level;
+                        border-radius: parent.border-radius;
+                        background: Theme.text;
+                    }
+                    // 100% mark.
+                    Rectangle {
+                        x: parent.width * 100 / 130 - 1px;
+                        width: 2px;
+                        height: 10px * Theme.s;
+                        background: #ffffff60;
+                    }
+                }
+                Rectangle {
+                    property <length> d: vol-touch.has-hover || vol-touch.pressed ? 14px * Theme.s : 10px * Theme.s;
+                    width: self.d;
+                    height: self.d;
+                    border-radius: self.d / 2;
+                    x: parent.width * vol.level - self.d / 2;
+                    background: Theme.text;
+                    animate width, height { duration: Theme.quick; }
+                }
+                if vol-touch.has-hover || vol-touch.pressed: Rectangle {
+                    y: (parent.height - 52px * Theme.s) / 2 - self.height - 10px * Theme.s;
+                    x: (parent.width - self.width) / 2;
+                    height: 32px * Theme.s;
+                    width: vol-text.preferred-width + 24px * Theme.s;
+                    border-radius: 8px * Theme.s;
+                    background: #0b0d12e8;
+                    vol-text := Text { text: (root.muted ? "Muted" : round(root.volume) + "%"); color: Theme.text; font-size: Theme.fs-small; }
+                }
+                vol-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                            root.volume-to(130 * clamp(self.mouse-x / self.width, 0, 1));
+                        }
+                    }
+                    moved => {
+                        if (self.pressed) { root.volume-to(130 * clamp(self.mouse-x / self.width, 0, 1)); }
+                    }
+                }
+            }
+            Rectangle { width: 14px * Theme.s; }
+            Text {
+                text: root.position-text + "  /  " + root.duration-text;
+                color: Theme.text-dim;
+                font-size: Theme.fs-small;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            for b[i] in root.controls-right: Rectangle {
+                width: b.id == "sound" ? pill.width + 8px * Theme.s : 52px * Theme.s;
+                pill := SoundPill {
+                    visible: b.id == "sound";
+                    x: 0;
+                    text: b.label;
+                    focused: root.focus-zone == 1 && root.focus-index == root.controls.length + i;
+                    hovered => { root.control-hovered(root.controls.length + i); }
+                    clicked => { root.control-clicked(root.controls.length + i); }
+                }
+                if b.id != "sound": IconButton {
+                    icon: b.icon;
+                    tip: b.label;
+                    focused: root.focus-zone == 1 && root.focus-index == root.controls.length + i;
+                    hovered => { root.control-hovered(root.controls.length + i); }
+                    clicked => { root.control-clicked(root.controls.length + i); }
+                }
             }
         }
     }
@@ -125,7 +299,7 @@ export component PlayerOverlay inherits Rectangle {
     if root.skip-label != "": FocusButton {
         width: 210px * Theme.s;
         x: parent.width - self.width - Theme.pad;
-        y: parent.height - (root.overlay-visible ? 290px : 110px) * Theme.s;
+        y: parent.height - (root.overlay-visible ? 196px : 110px) * Theme.s;
         animate y { duration: 180ms; }
         text: root.skip-label;
         icon: "⏭";

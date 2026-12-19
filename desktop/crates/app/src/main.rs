@@ -238,6 +238,7 @@ fn wire_callbacks(ui: &MainWindow) {
     it.on_season_clicked(|i| with_app(move |a| a.item_clicked(1, i)));
     it.on_episode_hovered(|i| with_app(move |a| a.item_hovered(2, i)));
     it.on_episode_clicked(|i| with_app(move |a| a.item_clicked(2, i)));
+    it.on_back_clicked(|| with_app(|a| a.back()));
 
     let p = ui.global::<PlayerState>();
     p.on_control_hovered(|i| with_app(move |a| a.player_control_hovered(i)));
@@ -245,6 +246,8 @@ fn wire_callbacks(ui: &MainWindow) {
     p.on_panel_hovered(|i| with_app(move |a| a.player_panel_hovered(i)));
     p.on_panel_clicked(|i| with_app(move |a| a.player_panel_clicked(i)));
     p.on_seek_to(|t| with_app(move |a| a.player_seek_to(t)));
+    p.on_exit_clicked(|| with_app(|a| a.stop_playback()));
+    p.on_volume_to(|v| with_app(move |a| a.set_volume(f64::from(v))));
     p.on_skip_clicked(|| with_app(|a| a.player_skip_clicked()));
 
     let l = ui.global::<LoginState>();

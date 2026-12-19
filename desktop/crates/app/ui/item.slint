@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { CardVm, ButtonVm, Card, FocusButton, Backdrop, ScrollArea, PageButton } from "components.slint";
+import { CardVm, ButtonVm, Card, FocusButton, Backdrop, ScrollArea, PageButton, IconButton } from "components.slint";
 import { HeroVm } from "home.slint";
 
 export struct DetailVm {
@@ -37,6 +37,7 @@ export component ItemScreen inherits Rectangle {
     callback season-clicked(int);
     callback episode-hovered(int);
     callback episode-clicked(int);
+    callback back-clicked();
 
     background: Theme.bg;
 
@@ -184,5 +185,16 @@ export component ItemScreen inherits Rectangle {
                 clicked => { strip.page-x(1); }
             }
         }
+    }
+
+    // Last, so its tooltip draws over the page.
+    IconButton {
+        x: Theme.pad - 12px * Theme.s;
+        y: 12px * Theme.s;
+        size: 46px * Theme.s;
+        icon: "back";
+        tip: "Back";
+        tip-below: true;
+        clicked => { root.back-clicked(); }
     }
 }

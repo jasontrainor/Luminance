@@ -98,6 +98,7 @@ export global ItemState {
     callback episode-hovered(int);
     callback episode-clicked(int);
     in property <int> reveal;
+    callback back-clicked();
 }
 
 export global PlayerState {
@@ -112,6 +113,11 @@ export global PlayerState {
     in property <string> title;
     in property <string> subtitle;
     in property <[ButtonVm]> controls;
+    in property <[ButtonVm]> controls-right;
+    in property <float> volume: 100;
+    in property <bool> muted;
+    callback exit-clicked();
+    callback volume-to(float);
     in property <int> focus-zone: 1;
     in property <int> focus-index;
     in property <bool> panel-open;
@@ -210,6 +216,8 @@ export component MainWindow inherits Window {
         }
 
         TouchArea {
+            // The pointer hides with the player controls.
+            mouse-cursor: root.screen == Screen.player && !PlayerState.overlay-visible ? MouseCursor.none : MouseCursor.default;
             changed mouse-x => { root.activity(); }
             changed mouse-y => { root.activity(); }
             pointer-event(e) => {
@@ -321,6 +329,7 @@ export component MainWindow inherits Window {
         season-clicked(i) => { ItemState.season-clicked(i); }
         episode-hovered(i) => { ItemState.episode-hovered(i); }
         episode-clicked(i) => { ItemState.episode-clicked(i); }
+        back-clicked => { ItemState.back-clicked(); }
     }
 
     if root.screen == Screen.player: PlayerOverlay {
@@ -335,6 +344,11 @@ export component MainWindow inherits Window {
         title: PlayerState.title;
         subtitle: PlayerState.subtitle;
         controls: PlayerState.controls;
+        controls-right: PlayerState.controls-right;
+        volume: PlayerState.volume;
+        muted: PlayerState.muted;
+        exit-clicked => { PlayerState.exit-clicked(); }
+        volume-to(v) => { PlayerState.volume-to(v); }
         focus-zone: PlayerState.focus-zone;
         focus-index: PlayerState.focus-index;
         panel-open: PlayerState.panel-open;

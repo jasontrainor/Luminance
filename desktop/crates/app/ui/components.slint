@@ -406,3 +406,77 @@ export component ChoicePanel inherits Rectangle {
         }
     }
 }
+
+// Vector icons (Material Icons paths, Apache License 2.0), drawn at any size.
+export component Icon inherits Path {
+    in property <string> name;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    fill: Theme.text;
+    commands:
+        root.name == "play" ? "M8 5v14l11-7z" :
+        root.name == "pause" ? "M6 19h4V5H6v14zm8-14v14h4V5h-4z" :
+        root.name == "next" ? "M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" :
+        root.name == "replay" ? "M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z" :
+        root.name == "forward" ? "M12 5V1l5 5-5 5V7c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6h2c0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8z" :
+        root.name == "volume" ? "M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" :
+        root.name == "muted" ? "M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" :
+        root.name == "subs" ? "M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM4 12h4v2H4v-2zm10 6H4v-2h10v2zm6 0h-4v-2h4v2zm0-4H10v-2h10v2z" :
+        root.name == "audio" ? "M12 3v9.28c-.47-.17-.97-.28-1.5-.28C8.01 12 6 14.01 6 16.5S8.01 21 10.5 21c2.31 0 4.2-1.75 4.45-4H15V6h4V3h-7z" :
+        root.name == "sound" ? "M7 18h2V6H7v12zm4 4h2V2h-2v20zm-8-8h2v-4H3v4zm12 4h2V6h-2v12zm4-8v4h2v-4h-2z" :
+        root.name == "fullscreen" ? "M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" :
+        root.name == "fullscreen-exit" ? "M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" :
+        root.name == "back" ? "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" :
+        "";
+}
+
+// Round icon button with a tooltip. Focus (keys, gamepad, remote, and hover) fills it white.
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> tip;
+    in property <bool> focused;
+    // Small number drawn in the icon (seek buttons).
+    in property <string> badge;
+    in property <length> size: 52px * Theme.s;
+    // Tooltip under the button (for buttons at the top of the screen).
+    in property <bool> tip-below;
+    callback clicked();
+    callback hovered();
+
+    width: self.size;
+    height: self.size;
+    border-radius: self.size / 2;
+    background: root.focused ? Theme.focus : (touch.has-hover ? #ffffff24 : transparent);
+    animate background { duration: Theme.quick; }
+
+    Icon {
+        name: root.icon;
+        width: root.size * 0.56;
+        height: self.width;
+        fill: root.focused ? #0b0d12 : Theme.text;
+    }
+    if root.badge != "": Text {
+        y: root.size * 0.47;
+        text: root.badge;
+        font-size: root.size * 0.17;
+        font-weight: 800;
+        color: root.focused ? #0b0d12 : Theme.text;
+        horizontal-alignment: center;
+        width: root.size;
+    }
+    if touch.has-hover && root.tip != "": Rectangle {
+        y: root.tip-below ? root.height + 10px * Theme.s : -self.height - 10px * Theme.s;
+        x: root.tip-below ? 0 : (root.width - self.width) / 2;
+        height: 32px * Theme.s;
+        width: tip-text.preferred-width + 24px * Theme.s;
+        border-radius: 8px * Theme.s;
+        background: #0b0d12e8;
+        tip-text := Text { text: root.tip; color: Theme.text; font-size: Theme.fs-small; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { if (self.has-hover) { root.hovered(); } }
+    }
+}
+

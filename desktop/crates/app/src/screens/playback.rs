@@ -480,28 +480,40 @@ impl App {
     }
 
     pub fn sync_player_controls(&mut self) {
-        let paused = self.player.state().paused;
+        let st = self.player.state();
         let preset = self.player.audio_preset();
+        let full = self.ui().is_some_and(|ui| ui.window().is_fullscreen());
         let Some(pb) = self.playback.as_mut() else { return };
+        // (id, tooltip, icon). The left group ends at "vol"; the rest sit on the right.
         let mut list: Vec<(&'static str, String, &'static str)> = vec![
-            ("pp", if paused { "Play".into() } else { "Pause".into() }, if paused { "▶" } else { "❚❚" }),
-            ("back", "10".into(), "↺"),
-            ("fwd", "30".into(), "↻"),
-            ("sound", preset.label().into(), "≋"),
-            ("audio", "Audio".into(), "♪"),
-            ("subs", "Subs".into(), "▤"),
+            if st.paused { ("pp", "Play".into(), "play") } else { ("pp", "Pause".into(), "pause") },
+            ("back", "Back 10 seconds".into(), "replay"),
+            ("fwd", "Forward 30 seconds".into(), "forward"),
         ];
         if !pb.queue.is_empty() {
-            list.push(("next", "Next".into(), "⏭"));
+            list.push(("next", "Next episode".into(), "next"));
         }
+        list.push(if st.muted { ("vol", "Unmute".into(), "muted") } else { ("vol", "Mute".into(), "volume") });
+        let left = list.len();
+        list.extend([
+            ("sound", if preset == AudioPreset::Off { "Original sound".into() } else { preset.label().into() }, "sound"),
+            ("audio", "Audio track".into(), "audio"),
+            ("subs", "Subtitles".into(), "subs"),
+            if full { ("full", "Exit full screen".into(), "fullscreen-exit") } else { ("full", "Full screen".into(), "fullscreen") },
+        ]);
         pb.controls = list.iter().map(|(id, ..)| *id).collect();
         pb.index = pb.index.min(pb.controls.len() as i32 - 1);
         let (zone, index) = (pb.zone, pb.index);
+        let panel_open = pb.panel.is_some();
         let Some(ui) = self.ui() else { return };
         let p = ui.global::<PlayerState>();
         let buttons = App::buttons(&list.iter().map(|(id, l, i)| (*id, l.as_str(), *i)).collect::<Vec<_>>());
-        crate::app::sync_list(p.get_controls(), buttons, |m| p.set_controls(m));
-        p.set_focus_zone(if self.playback.as_ref().is_some_and(|pb| pb.panel.is_some()) { 2 } else { zone });
+        let (l, r) = buttons.split_at(left);
+        crate::app::sync_list(p.get_controls(), l.to_vec(), |m| p.set_controls(m));
+        crate::app::sync_list(p.get_controls_right(), r.to_vec(), |m| p.set_controls_right(m));
+        p.set_volume(st.volume as f32);
+        p.set_muted(st.muted);
+        p.set_focus_zone(if panel_open { 2 } else { zone });
         p.set_focus_index(index);
     }
 
@@ -712,6 +724,12 @@ impl App {
             "audio" => self.open_panel(Panel::Audio),
             "subs" => self.open_panel(Panel::Subtitles),
             "next" => self.play_next_in_queue(),
+            "vol" => {
+                let muted = !self.player.state().muted;
+                let _ = self.player.set_mute(muted);
+                self.osd(if muted { "Muted".into() } else { format!("Volume {}%", self.player.state().volume.round() as i64) });
+            }
+            "full" => self.toggle_fullscreen(),
             _ => {}
         }
         self.sync_player_controls();
