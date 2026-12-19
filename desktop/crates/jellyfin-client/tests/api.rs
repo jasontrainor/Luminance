@@ -534,7 +534,7 @@ async fn public_endpoints() {
     let server = MockServer::start().await;
     Mock::given(path("/System/Info/Public"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "LocalAddress": "http://192.168.50.5:8096", "ServerName": "jellyfin", "Version": "12.4.0",
+            "LocalAddress": "http://192.168.1.5:8096", "ServerName": "jellyfin", "Version": "12.4.0",
             "ProductName": "Jellyfin Server", "OperatingSystem": "", "Id": "b111", "StartupWizardCompleted": true
         })))
         .mount(&server)

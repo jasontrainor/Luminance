@@ -1,3 +1,5 @@
 target/
 /remote/build/
 /remote/.dart_tool/
+__pycache__/
+*.pyc

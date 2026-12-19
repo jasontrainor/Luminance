@@ -19,7 +19,7 @@ import 'package:material_ui/material_ui.dart';
 import 'fake_desktop.dart';
 
 Future<void> loadFonts() async {
-  final dir = '${Platform.environment['FLUTTER_ROOT'] ?? '/home/jason/Android/flutter'}'
+  final dir = '${Platform.environment['FLUTTER_ROOT'] ?? '${Platform.environment['HOME']}/Android/flutter'}'
       '/bin/cache/artifacts/material_fonts';
   Future<void> load(String family, List<String> files) async {
     final loader = FontLoader(family);
