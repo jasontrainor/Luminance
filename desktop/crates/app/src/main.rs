@@ -3,6 +3,7 @@
 mod app;
 mod data;
 mod discovery;
+mod display;
 mod gamepad;
 mod gl;
 mod images;
@@ -122,6 +123,10 @@ fn main() -> anyhow::Result<()> {
         if a.playback.is_some() {
             // Leaves the server with a correct resume point.
             a.stop_playback();
+        }
+        // Put the display back now: the runtime is about to stop.
+        if let Some(s) = a.refresh_switched.take() {
+            let _ = display::restore(&s);
         }
     });
     // Give the stop report a moment to reach the server.

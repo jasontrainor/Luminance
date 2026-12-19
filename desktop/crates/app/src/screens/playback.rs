@@ -321,8 +321,43 @@ impl App {
         self.set_volume(v);
     }
 
+    /// Refresh-rate matching: switch the display for this video's frame rate.
+    fn match_refresh_rate(&mut self) {
+        if !self.settings.video.match_refresh {
+            return;
+        }
+        let Some(fps) = self.player.get_f64("container-fps").filter(|f| *f > 0.0) else { return };
+        self.spawn(
+            async move { tokio::task::spawn_blocking(move || crate::display::match_rate(fps)).await },
+            move |app, r| match r {
+                Ok(Ok(Some(s))) => {
+                    app.osd(format!("Display: {} Hz", (s.rate * 1000.0).round() / 1000.0));
+                    // Keep the first original mode when episodes follow each other.
+                    if app.refresh_switched.is_none() {
+                        app.refresh_switched = Some(s);
+                    }
+                }
+                Ok(Ok(None)) => {}
+                Ok(Err(e)) => app.notify(format!("Couldn't match the refresh rate: {e}")),
+                Err(e) => eprintln!("refresh rate: {e}"),
+            },
+        );
+    }
+
+    /// Puts the display back after refresh-rate matching.
+    pub fn restore_refresh_rate(&mut self) {
+        if let Some(s) = self.refresh_switched.take() {
+            self.rt.spawn_blocking(move || {
+                if let Err(e) = crate::display::restore(&s) {
+                    eprintln!("refresh rate restore: {e}");
+                }
+            });
+        }
+    }
+
     /// Stops playback and leaves the player.
     pub fn stop_playback(&mut self) {
+        self.restore_refresh_rate();
         self.mpris_send(MprisUpdate::Stopped);
         if let Some(pb) = self.playback.take() {
             self.report_stopped(&pb);
@@ -338,6 +373,7 @@ impl App {
         let mut queue = pb.queue;
         if queue.is_empty() {
             let _ = self.player.stop();
+            self.restore_refresh_rate();
             return self.back();
         }
         let next = queue.remove(0);
@@ -416,6 +452,7 @@ impl App {
             self.report(pb, 1);
         }
         if need_controls {
+            self.match_refresh_rate();
             self.add_external_subtitles();
             self.sync_player_controls();
             self.mpris_track(st.duration);

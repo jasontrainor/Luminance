@@ -75,6 +75,8 @@ pub struct App {
     /// The speaker test's own audio player, while its page is open.
     pub speaker_test: Option<player::SpeakerTest>,
     pub speaker_last_playing: Option<&'static str>,
+    /// The display mode changed for the video playing (refresh-rate matching), to undo.
+    pub refresh_switched: Option<crate::display::Switched>,
     pub video_ready: Rc<Cell<bool>>,
     pub settings: Settings,
     pub device: DeviceInfo,
@@ -138,6 +140,7 @@ impl App {
             audio_devices: Vec::new(),
             speaker_test: None,
             speaker_last_playing: None,
+            refresh_switched: None,
             video_ready,
             settings,
             device,

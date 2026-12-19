@@ -367,4 +367,32 @@ mod tests {
         }
         assert!(!p.state().loaded);
     }
+
+    /// Every option the app's settings set must be accepted by mpv, or the setting would
+    /// silently do nothing.
+    #[test]
+    fn mpv_accepts_settings_options() {
+        let p = Player::new().expect("libmpv init");
+        let opts = [
+            ("audio-device", "auto"), ("audio-channels", "auto-safe"), ("audio-channels", "5.1"),
+            ("audio-channels", "7.1"), ("audio-spdif", "ac3,eac3,truehd,dts,dts-hd"), ("audio-spdif", ""),
+            ("hwdec", "auto-safe"), ("hwdec", "no"),
+            ("scale", "bilinear"), ("scale", "lanczos"), ("scale", "ewa_lanczossharp"),
+            ("cscale", "ewa_lanczossharp"), ("dscale", "mitchell"), ("dscale", "hermite"),
+            ("deband", "yes"), ("dither-depth", "auto"), ("dither-depth", "no"),
+            ("correct-downscaling", "yes"), ("sigmoid-upscaling", "yes"),
+            ("video-sync", "display-resample"), ("video-sync", "audio"), ("interpolation", "yes"),
+            ("tscale", "oversample"),
+            ("alang", "eng,en"), ("slang", "eng,en"), ("sub-scale", "1.25"), ("sub-font", "sans-serif"),
+            ("sub-color", "#FFFFFF00"), ("sub-border-style", "opaque-box"), ("sub-border-style", "outline-and-shadow"),
+            ("sub-back-color", "#C0000000"), ("sub-shadow-offset", "2"), ("sub-pos", "90"),
+            ("sub-ass-override", "force"), ("sub-ass-override", "yes"),
+            ("speed", "1.25"), ("audio-delay", "0.1"), ("sub-delay", "-0.2"),
+            ("video-aspect-override", "16:9"), ("video-aspect-override", "-1"), ("panscan", "1.0"),
+            ("video-zoom", "0.1"),
+        ];
+        for (k, v) in opts {
+            p.set(k, v).unwrap_or_else(|e| panic!("{k}={v}: {e}"));
+        }
+    }
 }

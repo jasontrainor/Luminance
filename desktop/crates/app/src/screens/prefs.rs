@@ -35,7 +35,35 @@ fn speaker_position(channel: &str, layout: &str) -> (f32, f32) {
 
 impl App {
     pub(crate) fn video_rows(&self) -> Vec<Row> {
-        Vec::new()
+        let v = &self.settings.video;
+        vec![
+            Row::choice(
+                Id::Key("hwdec"),
+                "Hardware decoding",
+                &[("auto-safe", "On"), ("no", "Off")],
+                &v.hwdec,
+                "Decode on the graphics card. Turn off only if a video shows glitches.",
+            ),
+            Row::choice(
+                Id::Key("quality"),
+                "Picture quality",
+                &[("fast", "Fast"), ("default", "Balanced"), ("high", "High")],
+                &v.quality,
+                "Scaling and debanding. High looks best but needs a strong graphics card.",
+            ),
+            Row::toggle(
+                Id::Key("smooth"),
+                "Smooth motion",
+                v.smooth_motion,
+                "Fits frames to the display's rate, so slow pans don't stutter.",
+            ),
+            Row::toggle(
+                Id::Key("match-refresh"),
+                "Match refresh rate",
+                v.match_refresh,
+                "Switches the TV to suit the video while it plays (KDE Plasma); the screen may blank briefly.",
+            ),
+        ]
     }
 
     pub(crate) fn audio_rows(&self) -> Vec<Row> {
@@ -189,6 +217,13 @@ impl App {
                     list.push(codec.to_string());
                 }
             }
+            ("smooth", _) => self.settings.video.smooth_motion = on,
+            ("match-refresh", _) => {
+                self.settings.video.match_refresh = on;
+                if !on {
+                    self.restore_refresh_rate();
+                }
+            }
             _ => {}
         }
     }
@@ -204,6 +239,8 @@ impl App {
                 self.settings.audio.channels = value.into();
                 self.stop_speaker_test();
             }
+            "hwdec" => self.settings.video.hwdec = value.into(),
+            "quality" => self.settings.video.quality = value.into(),
             _ => {}
         }
     }
@@ -271,5 +308,24 @@ impl App {
         let spdif: Vec<&str> =
             PASSTHROUGH.iter().map(|(c, _)| *c).filter(|c| a.passthrough.iter().any(|x| x == c)).collect();
         let _ = p.set("audio-spdif", &spdif.join(","));
+
+        let v = &self.settings.video;
+        let _ = p.set("hwdec", if v.hwdec.is_empty() { "auto-safe" } else { &v.hwdec });
+        let quality: &[(&str, &str)] = match v.quality.as_str() {
+            "fast" => &[("scale", "bilinear"), ("cscale", "bilinear"), ("dscale", "bilinear"), ("deband", "no"), ("dither-depth", "no"), ("correct-downscaling", "no"), ("sigmoid-upscaling", "no")],
+            "high" => &[("scale", "ewa_lanczossharp"), ("cscale", "ewa_lanczossharp"), ("dscale", "mitchell"), ("deband", "yes"), ("dither-depth", "auto"), ("correct-downscaling", "yes"), ("sigmoid-upscaling", "yes")],
+            _ => &[("scale", "lanczos"), ("cscale", "lanczos"), ("dscale", "hermite"), ("deband", "no"), ("dither-depth", "auto"), ("correct-downscaling", "yes"), ("sigmoid-upscaling", "yes")],
+        };
+        for (k, val) in quality {
+            let _ = p.set(k, val);
+        }
+        if v.smooth_motion {
+            let _ = p.set("video-sync", "display-resample");
+            let _ = p.set("interpolation", "yes");
+            let _ = p.set("tscale", "oversample");
+        } else {
+            let _ = p.set("video-sync", "audio");
+            let _ = p.set("interpolation", "no");
+        }
     }
 }
