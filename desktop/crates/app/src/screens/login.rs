@@ -197,6 +197,7 @@ impl App {
             if i == ns {
                 l.set_focus_field(0);
                 l.set_focus_request(l.get_focus_request() + 1);
+                self.osk_open(crate::osk::OskTarget::Address);
             } else {
                 let addr = l.get_address().to_string();
                 self.connect(addr);
@@ -211,6 +212,7 @@ impl App {
             } else if i == nu || i == nu + 1 {
                 l.set_focus_field(i - nu);
                 l.set_focus_request(l.get_focus_request() + 1);
+                self.osk_open(if i == nu { crate::osk::OskTarget::Username } else { crate::osk::OskTarget::Password });
             } else if i == nu + 2 {
                 self.sign_in();
             } else {
@@ -226,6 +228,9 @@ impl App {
 
     /// Enter pressed in a text field: 0 address, 1 username, 2 password.
     pub fn login_field_accepted(&mut self, field: i32) {
+        if self.osk.target.is_some() {
+            self.osk_close();
+        }
         match field {
             0 => self.login_activate(self.login.servers.len() as i32 + 1),
             1 => {

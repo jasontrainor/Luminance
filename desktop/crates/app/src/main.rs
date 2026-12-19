@@ -7,6 +7,7 @@ mod gamepad;
 mod gl;
 mod images;
 mod nav;
+mod osk;
 mod remote;
 mod screens;
 mod settings;
@@ -200,10 +201,14 @@ fn wire_callbacks(ui: &MainWindow) {
     g.on_card_clicked(|i| with_app(move |a| a.grid_card_clicked(i as usize)));
     g.on_search_edited(|t| {
         let t = t.to_string();
-        with_app(move |a| a.search_text(t))
+        with_app(move |a| {
+            a.search_text(t);
+            a.osk_refresh();
+        })
     });
     g.on_search_accepted(|| {
         with_app(|a| {
+            a.osk_close();
             // Enter in the search box: search now, then focus the results.
             a.grid.search_edited_at = Some(std::time::Instant::now() - Duration::from_secs(1));
             a.search_tick();
@@ -233,7 +238,11 @@ fn wire_callbacks(ui: &MainWindow) {
     l.on_hovered(|i| with_app(move |a| a.login_hovered(i)));
     l.on_activated(|i| with_app(move |a| a.login_activate(i)));
     l.on_field_accepted(|i| with_app(move |a| a.login_field_accepted(i)));
-    l.on_text_edited(|| {});
+    l.on_text_edited(|| with_app(|a| a.osk_refresh()));
+
+    let o = ui.global::<OskState>();
+    o.on_key_hovered(|r, c| with_app(move |a| a.osk_hovered(r as usize, c as usize)));
+    o.on_key_clicked(|r, c| with_app(move |a| a.osk_clicked(r as usize, c as usize)));
 
     let s = ui.global::<SettingsState>();
     s.on_hovered(|i| with_app(move |a| a.settings_hovered(i)));

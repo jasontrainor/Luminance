@@ -9,8 +9,20 @@ import { ItemScreen, DetailVm } from "item.slint";
 import { PlayerOverlay, ChoiceVm } from "player.slint";
 import { LoginScreen } from "login.slint";
 import { SettingsScreen, SettingVm } from "settings.slint";
+import { Osk, KeyVm, KeyRowVm } from "osk.slint";
 
-export { Theme, CardVm, RowVm, ButtonVm, HeroVm, DetailVm, ChoiceVm, SettingVm }
+export { Theme, CardVm, RowVm, ButtonVm, HeroVm, DetailVm, ChoiceVm, SettingVm, KeyVm, KeyRowVm }
+
+export global OskState {
+    in property <bool> visible;
+    in property <[KeyRowVm]> rows;
+    in property <int> focus-row;
+    in property <int> focus-col;
+    in property <string> title;
+    in property <string> preview;
+    callback key-hovered(int, int);
+    callback key-clicked(int, int);
+}
 
 export enum Screen { login, home, grid, item, player, settings }
 
@@ -303,6 +315,19 @@ export component MainWindow inherits Window {
         activated(i) => { SettingsState.activated(i); }
         tab-hovered(i) => { Tabs.hovered(i); }
         tab-clicked(i) => { Tabs.clicked(i); }
+    }
+
+    if OskState.visible: Osk {
+        width: min(parent.width - 2 * Theme.pad, 820px * Theme.s);
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 24px * Theme.s;
+        rows: OskState.rows;
+        focus-row: OskState.focus-row;
+        focus-col: OskState.focus-col;
+        title: OskState.title;
+        preview: OskState.preview;
+        key-hovered(r, c) => { OskState.key-hovered(r, c); }
+        key-clicked(r, c) => { OskState.key-clicked(r, c); }
     }
 
     // Pairing card for the phone remote.

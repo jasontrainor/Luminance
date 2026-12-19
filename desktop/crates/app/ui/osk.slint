@@ -1,0 +1,77 @@
+// On-screen keyboard for controller and remote users. Rust owns focus and the text; this only
+// draws the keys.
+import { Theme } from "theme.slint";
+
+export struct KeyVm {
+    label: string,
+    // Width in key units (1 = normal key).
+    span: int,
+}
+
+export struct KeyRowVm {
+    keys: [KeyVm],
+}
+
+export component Osk inherits Rectangle {
+    in property <[KeyRowVm]> rows;
+    in property <int> focus-row;
+    in property <int> focus-col;
+    in property <string> title;
+    in property <string> preview;
+    callback key-hovered(int, int);
+    callback key-clicked(int, int);
+
+    property <length> unit: 62px * Theme.s;
+    property <length> key-gap: 8px * Theme.s;
+
+    height: 90px * Theme.s + root.rows.length * (unit + key-gap) + 24px * Theme.s;
+    background: #0d1018f4;
+    border-radius: Theme.radius * 2;
+    drop-shadow-blur: 40px * Theme.s;
+    drop-shadow-color: #000000c0;
+
+    VerticalLayout {
+        padding: 20px * Theme.s;
+        spacing: key-gap;
+        alignment: start;
+        HorizontalLayout {
+            spacing: 16px * Theme.s;
+            height: 50px * Theme.s;
+            Text { text: root.title; font-size: Theme.fs-small; color: Theme.accent; font-weight: 700; vertical-alignment: center; }
+            Rectangle {
+                border-radius: Theme.radius;
+                background: Theme.surface-hi;
+                Text {
+                    x: 14px * Theme.s;
+                    text: root.preview + "▏";
+                    font-size: Theme.fs-body * 1.1;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+        for row[r] in root.rows: HorizontalLayout {
+            spacing: key-gap;
+            alignment: center;
+            height: unit;
+            for k[c] in row.keys: Rectangle {
+                width: unit * k.span + key-gap * (k.span - 1);
+                border-radius: Theme.radius;
+                background: r == root.focus-row && c == root.focus-col ? Theme.focus : (touch.has-hover ? #ffffff26 : #ffffff12);
+                animate background { duration: 80ms; }
+                Text {
+                    text: k.label;
+                    font-size: Theme.fs-body * 1.15;
+                    font-weight: 600;
+                    color: r == root.focus-row && c == root.focus-col ? #0b0d12 : Theme.text;
+                }
+                touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.key-clicked(r, c); }
+                    changed has-hover => { if (self.has-hover) { root.key-hovered(r, c); } }
+                }
+            }
+        }
+    }
+}

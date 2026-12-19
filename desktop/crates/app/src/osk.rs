@@ -1,0 +1,228 @@
+//! On-screen keyboard: typing with a controller or the remote's D-pad.
+
+use crate::app::App;
+use crate::nav::Nav;
+use crate::{GridState, KeyRowVm, KeyVm, LoginState, OskState};
+use slint::{ComponentHandle, ModelRc, VecModel};
+
+/// Which text field the keyboard types into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OskTarget {
+    Search,
+    Address,
+    Username,
+    Password,
+}
+
+#[derive(Default)]
+pub struct OskData {
+    pub target: Option<OskTarget>,
+    pub row: usize,
+    pub col: usize,
+    pub shift: bool,
+}
+
+const SPECIAL: [&str; 4] = ["⇧", "Space", "⌫", "Done"];
+
+fn layout(shift: bool) -> Vec<Vec<(String, i32)>> {
+    let letters = ["1234567890", "qwertyuiop", "asdfghjkl.", "zxcvbnm:/-"];
+    let mut rows: Vec<Vec<(String, i32)>> = letters
+        .iter()
+        .map(|r| {
+            r.chars()
+                .map(|c| (if shift { c.to_uppercase().to_string() } else { c.to_string() }, 1))
+                .collect()
+        })
+        .collect();
+    rows.push(vec![(SPECIAL[0].into(), 2), (SPECIAL[1].into(), 4), (SPECIAL[2].into(), 2), (SPECIAL[3].into(), 2)]);
+    rows
+}
+
+impl App {
+    pub fn osk_open(&mut self, target: OskTarget) {
+        self.osk = OskData { target: Some(target), row: 1, col: 0, shift: false };
+        self.sync_osk();
+    }
+
+    pub fn osk_close(&mut self) {
+        self.osk.target = None;
+        self.sync_osk();
+        if let Some(ui) = self.ui() {
+            ui.invoke_focus_root();
+        }
+    }
+
+    /// Physical typing changed the text: update the preview.
+    pub fn osk_refresh(&self) {
+        if self.osk.target.is_some() {
+            self.sync_osk();
+        }
+    }
+
+    fn osk_text(&self) -> String {
+        let Some(ui) = self.ui() else { return String::new() };
+        match self.osk.target {
+            Some(OskTarget::Search) => ui.global::<GridState>().get_search_text().into(),
+            Some(OskTarget::Address) => ui.global::<LoginState>().get_address().into(),
+            Some(OskTarget::Username) => ui.global::<LoginState>().get_username().into(),
+            Some(OskTarget::Password) => ui.global::<LoginState>().get_password().into(),
+            None => String::new(),
+        }
+    }
+
+    fn osk_set_text(&mut self, text: String) {
+        let Some(ui) = self.ui() else { return };
+        match self.osk.target {
+            Some(OskTarget::Search) => self.search_text(text),
+            Some(OskTarget::Address) => ui.global::<LoginState>().set_address(text.into()),
+            Some(OskTarget::Username) => ui.global::<LoginState>().set_username(text.into()),
+            Some(OskTarget::Password) => ui.global::<LoginState>().set_password(text.into()),
+            None => {}
+        }
+        self.sync_osk();
+    }
+
+    fn sync_osk(&self) {
+        let Some(ui) = self.ui() else { return };
+        let o = ui.global::<OskState>();
+        o.set_visible(self.osk.target.is_some());
+        if self.osk.target.is_none() {
+            return;
+        }
+        let rows: Vec<KeyRowVm> = layout(self.osk.shift)
+            .into_iter()
+            .map(|r| KeyRowVm {
+                keys: ModelRc::new(VecModel::from(
+                    r.into_iter().map(|(label, span)| KeyVm { label: label.into(), span }).collect::<Vec<_>>(),
+                )),
+            })
+            .collect();
+        o.set_rows(ModelRc::new(VecModel::from(rows)));
+        o.set_focus_row(self.osk.row as i32);
+        o.set_focus_col(self.osk.col as i32);
+        let text = self.osk_text();
+        let (title, preview) = match self.osk.target {
+            Some(OskTarget::Search) => ("Search", text),
+            Some(OskTarget::Address) => ("Server address", text),
+            Some(OskTarget::Username) => ("Username", text),
+            Some(OskTarget::Password) => ("Password", "•".repeat(text.chars().count())),
+            None => ("", String::new()),
+        };
+        o.set_title(title.into());
+        o.set_preview(preview.into());
+    }
+
+    /// Navigation while the keyboard is open. Returns false if it isn't open.
+    pub fn osk_nav(&mut self, nav: Nav) -> bool {
+        if self.osk.target.is_none() {
+            return false;
+        }
+        let rows = layout(self.osk.shift);
+        let (r, c) = (self.osk.row, self.osk.col);
+        match nav {
+            Nav::Up | Nav::Down => {
+                let nr = if nav == Nav::Up { r.saturating_sub(1) } else { (r + 1).min(rows.len() - 1) };
+                // Keep roughly the same horizontal position across rows of different widths.
+                let pos = |row: &Vec<(String, i32)>, col: usize| row.iter().take(col).map(|k| k.1).sum::<i32>() + row[col].1 / 2;
+                let x = pos(&rows[r], c);
+                let mut best = 0;
+                for (i, _) in rows[nr].iter().enumerate() {
+                    if (pos(&rows[nr], i) - x).abs() < (pos(&rows[nr], best) - x).abs() {
+                        best = i;
+                    }
+                }
+                self.osk.row = nr;
+                self.osk.col = best;
+            }
+            Nav::Left => self.osk.col = c.saturating_sub(1),
+            Nav::Right => self.osk.col = (c + 1).min(rows[r].len() - 1),
+            Nav::Select => return self.osk_press(r, c),
+            Nav::PlayPause => {
+                // X / Space as a quick backspace.
+                let mut t = self.osk_text();
+                t.pop();
+                self.osk_set_text(t);
+                return true;
+            }
+            Nav::Back | Nav::Menu => self.osk_done(),
+            _ => return true,
+        }
+        self.sync_osk();
+        true
+    }
+
+    fn osk_press(&mut self, r: usize, c: usize) -> bool {
+        let rows = layout(self.osk.shift);
+        let Some((label, _)) = rows.get(r).and_then(|row| row.get(c)).cloned() else { return true };
+        let mut t = self.osk_text();
+        match label.as_str() {
+            "⇧" => {
+                self.osk.shift = !self.osk.shift;
+                self.sync_osk();
+                return true;
+            }
+            "Space" => t.push(' '),
+            "⌫" => {
+                t.pop();
+            }
+            "Done" => {
+                self.osk_done();
+                return true;
+            }
+            s => {
+                t.push_str(s);
+                if self.osk.shift {
+                    self.osk.shift = false;
+                }
+            }
+        }
+        self.osk_set_text(t);
+        true
+    }
+
+    /// Closes the keyboard and moves on, like pressing Enter in the field.
+    fn osk_done(&mut self) {
+        let target = self.osk.target;
+        self.osk_close();
+        match target {
+            Some(OskTarget::Address) => self.login_field_accepted(0),
+            Some(OskTarget::Username) => {
+                self.login_field_accepted(1);
+                self.osk_open(OskTarget::Password);
+            }
+            Some(OskTarget::Password) => self.login_field_accepted(2),
+            Some(OskTarget::Search) => {
+                if !self.grid.items.is_empty() {
+                    self.grid_nav(Nav::Down);
+                }
+            }
+            None => {}
+        }
+    }
+
+    pub fn osk_hovered(&mut self, r: usize, c: usize) {
+        self.osk.row = r;
+        self.osk.col = c;
+        self.sync_osk();
+    }
+
+    pub fn osk_clicked(&mut self, r: usize, c: usize) {
+        self.osk.row = r;
+        self.osk.col = c;
+        self.osk_press(r, c);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::layout;
+
+    #[test]
+    fn layout_has_url_characters_and_shift() {
+        let flat: String = layout(false).iter().flatten().map(|k| k.0.clone()).collect();
+        for c in [':', '/', '.', '-'] {
+            assert!(flat.contains(c), "{c}");
+        }
+        assert_eq!(layout(true)[1][0].0, "Q");
+    }
+}

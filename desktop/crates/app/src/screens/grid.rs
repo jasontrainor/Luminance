@@ -192,6 +192,7 @@ impl App {
                         let g = ui.global::<GridState>();
                         g.set_search_focus_request(g.get_search_focus_request() + 1);
                     }
+                    self.osk_open(crate::osk::OskTarget::Search);
                 }
                 Nav::Back if self.grid.search => {
                     if !self.grid.search_text.is_empty() {

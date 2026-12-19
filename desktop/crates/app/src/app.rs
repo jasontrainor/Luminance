@@ -89,6 +89,7 @@ pub struct App {
     pub login: LoginData,
     pub playback: Option<PlaybackData>,
     pub settings_focus: i32,
+    pub osk: crate::osk::OskData,
 
     pub remote: Option<remote_server::RemoteHandle>,
     pub remote_shared: crate::remote::SharedClient,
@@ -140,6 +141,7 @@ impl App {
             login: LoginData::default(),
             playback: None,
             settings_focus: 0,
+            osk: Default::default(),
             remote: None,
             remote_shared: Default::default(),
             remote_status: "Off".into(),
@@ -254,6 +256,9 @@ impl App {
     // ---------------------------------------------------------------- screens
 
     pub fn show(&mut self, screen: Screen, remember: bool) {
+        if self.osk.target.is_some() {
+            self.osk_close();
+        }
         if remember && self.screen != screen && self.screen != Screen::Login {
             self.history.push(self.screen);
             if self.history.len() > 30 {
@@ -379,6 +384,9 @@ impl App {
                 return self.open_tab(i);
             }
             _ => {}
+        }
+        if self.osk_nav(nav) {
+            return;
         }
         match self.screen {
             Screen::Login => self.login_nav(nav),
