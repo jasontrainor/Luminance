@@ -1,0 +1,9 @@
+[package]
+name = "player"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+libmpv2 = "7"
+thiserror = "2.0.21"

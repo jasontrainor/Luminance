@@ -1,0 +1,20 @@
+[package]
+name = "app"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+dirs = "7.0.0"
+player = { version = "0.1.0", path = "../player" }
+serde = { version = "1.0.230", features = ["derive"] }
+slint = { version = "1.19", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-2"] }
+toml = "1.2.3"
+
+[build-dependencies]
+slint-build = "1.19"
+
+[[bin]]
+name = "jf_fe"
+path = "src/main.rs"

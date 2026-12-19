@@ -1,0 +1,205 @@
+// Phase 0 test app UI: the player overlay drawn over mpv's video.
+// The window background is opaque black; mpv paints the video after Slint clears it and
+// before these elements are drawn.
+
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+
+    height: 40px;
+    min-width: label.preferred-width + 32px;
+    border-radius: self.height / 2;
+    background: root.active ? #f2f2f2 : (touch.has-hover ? #ffffff30 : #ffffff1a);
+    animate background { duration: 120ms; }
+
+    label := Text {
+        text: root.text;
+        color: root.active ? #111 : #eee;
+        font-size: 15px;
+        font-weight: root.active ? 600 : 400;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "jf_fe";
+    background: #000;
+    preferred-width: 1280px;
+    preferred-height: 720px;
+    min-width: 640px;
+    min-height: 360px;
+
+    in property <bool> loaded;
+    in property <bool> paused;
+    in property <float> position;
+    in property <float> duration;
+    in property <string> position-text: "0:00";
+    in property <string> duration-text: "0:00";
+    in property <string> media-title;
+    in property <string> active-filters;
+    in property <bool> is-fullscreen;
+    in property <[string]> presets: ["Off", "Normalize", "Night", "Dialog boost"];
+    in-out property <int> preset-index: 0;
+    in-out property <bool> start-fullscreen;
+    in-out property <bool> overlay-visible: true;
+
+    callback toggle-pause();
+    callback seek-by(float);
+    callback seek-to(float);
+    callback select-preset(int);
+    callback toggle-fullscreen();
+    callback set-start-fullscreen(bool);
+    /// Any mouse or key input: keeps the overlay up.
+    callback activity();
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            root.activity();
+            if (event.text == " " || event.text == "k") { root.toggle-pause(); return accept; }
+            if (event.text == Key.LeftArrow) { root.seek-by(-10); return accept; }
+            if (event.text == Key.RightArrow) { root.seek-by(30); return accept; }
+            if (event.text == Key.F11 || event.text == "f") { root.toggle-fullscreen(); return accept; }
+            if (event.text == Key.Escape && root.is-fullscreen) { root.toggle-fullscreen(); return accept; }
+            if (event.text == "1") { root.select-preset(0); return accept; }
+            if (event.text == "2") { root.select-preset(1); return accept; }
+            if (event.text == "3") { root.select-preset(2); return accept; }
+            if (event.text == "4") { root.select-preset(3); return accept; }
+            reject
+        }
+
+        TouchArea {
+            mouse-cursor: root.overlay-visible ? default : none;
+            changed mouse-x => { root.activity(); }
+            changed mouse-y => { root.activity(); }
+            clicked => { root.activity(); }
+            double-clicked => { root.toggle-fullscreen(); }
+        }
+    }
+
+    // Shown when nothing is loaded.
+    if !root.loaded: VerticalLayout {
+        alignment: center;
+        spacing: 8px;
+        Text {
+            text: "jf_fe";
+            color: #fff;
+            font-size: 48px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: "Phase 0 test app: start with a file path or URL as the argument";
+            color: #ffffff99;
+            font-size: 16px;
+            horizontal-alignment: center;
+        }
+    }
+
+    // Top scrim: title.
+    Rectangle {
+        y: 0;
+        height: 120px;
+        opacity: root.overlay-visible ? 1 : 0;
+        animate opacity { duration: 150ms; }
+        background: @linear-gradient(180deg, #000000c0 0%, #00000000 100%);
+        Text {
+            x: 32px;
+            y: 24px;
+            text: root.media-title;
+            color: #fff;
+            font-size: 22px;
+            font-weight: 600;
+        }
+    }
+
+    // Bottom scrim: transport, audio presets, window options.
+    Rectangle {
+        y: parent.height - self.height;
+        height: 200px;
+        opacity: root.overlay-visible ? 1 : 0;
+        animate opacity { duration: 150ms; }
+        background: @linear-gradient(0deg, #000000e0 0%, #00000000 100%);
+
+        VerticalLayout {
+            padding-left: 32px;
+            padding-right: 32px;
+            padding-bottom: 24px;
+            spacing: 14px;
+            alignment: end;
+
+            // Seek bar.
+            HorizontalLayout {
+                spacing: 12px;
+                Text { text: root.position-text; color: #ddd; font-size: 14px; vertical-alignment: center; }
+                bar := Rectangle {
+                    height: 20px;
+                    track := Rectangle {
+                        height: seek.has-hover ? 6px : 4px;
+                        border-radius: self.height / 2;
+                        background: #ffffff40;
+                        animate height { duration: 100ms; }
+                        Rectangle {
+                            x: 0;
+                            width: root.duration > 0 ? parent.width * clamp(root.position / root.duration, 0, 1) : 0;
+                            border-radius: parent.border-radius;
+                            background: #fff;
+                        }
+                    }
+                    seek := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if (root.duration > 0) {
+                                root.seek-to(root.duration * clamp(self.mouse-x / self.width, 0, 1));
+                            }
+                        }
+                    }
+                }
+                Text { text: root.duration-text; color: #ddd; font-size: 14px; vertical-alignment: center; }
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                Pill {
+                    text: root.paused ? "▶  Play" : "❚❚  Pause";
+                    clicked => { root.toggle-pause(); }
+                }
+                Pill { text: "−10s"; clicked => { root.seek-by(-10); } }
+                Pill { text: "+30s"; clicked => { root.seek-by(30); } }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Text { text: "Audio"; color: #ffffff99; font-size: 14px; vertical-alignment: center; }
+                for name[i] in root.presets: Pill {
+                    text: name;
+                    active: i == root.preset-index;
+                    clicked => { root.select-preset(i); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Pill {
+                    text: root.is-fullscreen ? "Exit full screen" : "Full screen";
+                    clicked => { root.toggle-fullscreen(); }
+                }
+                Pill {
+                    text: root.start-fullscreen ? "Starts: full screen" : "Starts: windowed";
+                    clicked => { root.set-start-fullscreen(!root.start-fullscreen); }
+                }
+            }
+
+            Text {
+                text: root.active-filters == "" ? "af: (none)" : "af: " + root.active-filters;
+                color: #ffffff60;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+    }
+}
