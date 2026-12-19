@@ -225,6 +225,8 @@ export component Spinner inherits Rectangle {
 export component ScrollArea inherits Flickable {
     // Space kept around an item scrolled into view.
     in property <length> reveal-margin: 12px * Theme.s;
+    // Vertical lists by default; sideways strips set their own content width.
+    content-width: self.width;
 
     // Scrolls just enough to show content from `top` to `top + h`.
     public function ensure-y(top: length, h: length) {

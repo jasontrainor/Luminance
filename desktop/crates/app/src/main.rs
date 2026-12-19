@@ -90,6 +90,7 @@ fn main() -> anyhow::Result<()> {
     // Start once the event loop runs, so the first frame isn't held up.
     slint::Timer::single_shot(Duration::ZERO, move || {
         with_app(move |a| {
+            a.apply_player_settings();
             a.start();
             if remote_on {
                 a.start_remote();
@@ -265,6 +266,7 @@ fn wire_callbacks(ui: &MainWindow) {
     s.on_hovered(|i| with_app(move |a| a.settings_hovered(i)));
     s.on_activated(|i| with_app(move |a| a.settings_activate(i)));
     s.on_back_clicked(|| with_app(|a| a.settings_back_clicked()));
+    s.on_speaker_clicked(|i| with_app(move |a| a.speaker_clicked(i)));
     s.on_picker_hovered(|i| with_app(move |a| a.settings_picker_hovered(i)));
     s.on_picker_clicked(|i| with_app(move |a| a.settings_picker_choose(i)));
     s.on_picker_dismissed(|| with_app(|a| a.settings_picker_dismissed()));

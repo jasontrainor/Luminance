@@ -8,10 +8,10 @@ import { HomeScreen, GridScreen, HeroVm } from "home.slint";
 import { ItemScreen, DetailVm } from "item.slint";
 import { PlayerOverlay } from "player.slint";
 import { LoginScreen } from "login.slint";
-import { SettingsScreen, SettingVm } from "settings.slint";
+import { SettingsScreen, SettingVm, SpeakerDiagram, SpeakerVm } from "settings.slint";
 import { Osk, KeyVm, KeyRowVm } from "osk.slint";
 
-export { Theme, CardVm, RowVm, ButtonVm, HeroVm, DetailVm, ChoiceVm, SettingVm, KeyVm, KeyRowVm }
+export { Theme, CardVm, RowVm, ButtonVm, HeroVm, DetailVm, ChoiceVm, SettingVm, KeyVm, KeyRowVm, SpeakerVm }
 
 export global OskState {
     in property <bool> visible;
@@ -174,6 +174,9 @@ export global SettingsState {
     callback picker-clicked(int);
     callback picker-dismissed();
     callback back-clicked();
+    in property <bool> speaker-test;
+    in property <[SpeakerVm]> speakers;
+    callback speaker-clicked(int);
 }
 
 export component MainWindow inherits Window {
@@ -394,6 +397,15 @@ export component MainWindow inherits Window {
         picker-clicked(i) => { SettingsState.picker-clicked(i); }
         picker-dismissed => { SettingsState.picker-dismissed(); }
         back-clicked => { SettingsState.back-clicked(); }
+        side-panel: SettingsState.speaker-test;
+        if SettingsState.speaker-test: SpeakerDiagram {
+            x: parent.width * 0.55 + Theme.pad * 0.5;
+            y: 150px * Theme.s;
+            width: parent.width * 0.45 - Theme.pad * 1.5;
+            height: parent.height - self.y - Theme.pad;
+            speakers: SettingsState.speakers;
+            clicked(i) => { SettingsState.speaker-clicked(i); }
+        }
         tabs: Tabs.tabs;
         active-tab: Tabs.active;
         focus-tab: Tabs.focus;

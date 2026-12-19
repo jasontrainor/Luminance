@@ -21,6 +21,23 @@ pub struct Track {
     pub external: bool,
     pub selected: bool,
     pub default: bool,
+    /// Subtitles for foreign-language parts only.
+    pub forced: bool,
+}
+
+/// An audio output mpv can use.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AudioDevice {
+    /// mpv `audio-device` value ("auto", "pipewire/alsa_output.pci-…").
+    pub name: String,
+    pub description: String,
+}
+
+/// A chapter of the loaded file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Chapter {
+    pub title: String,
+    pub start: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -210,6 +227,7 @@ impl Player {
                 external: flag("external"),
                 selected: flag("selected"),
                 default: flag("default"),
+                forced: flag("forced"),
             });
         }
         out
@@ -267,6 +285,47 @@ impl Player {
         self.mpv.set_property("af", af.as_str())?;
         *self.applied_layout.borrow_mut() = layout.to_string();
         Ok(())
+    }
+
+    /// Sets an mpv option or property from a string (`audio-channels` = `5.1`).
+    pub fn set(&self, name: &str, value: &str) -> Result<(), MpvError> {
+        self.mpv.set_property(name, value)
+    }
+
+    /// An mpv property as a string, if it has one.
+    pub fn get(&self, name: &str) -> Option<String> {
+        self.mpv.get_property::<String>(name).ok()
+    }
+
+    /// An mpv property as a number.
+    pub fn get_f64(&self, name: &str) -> Option<f64> {
+        self.mpv.get_property::<f64>(name).ok()
+    }
+
+    /// Audio outputs mpv can see (the first is "auto", the system default).
+    pub fn audio_devices(&self) -> Vec<AudioDevice> {
+        let n = self.mpv.get_property::<i64>("audio-device-list/count").unwrap_or(0);
+        (0..n)
+            .map(|i| AudioDevice {
+                name: self.mpv.get_property::<String>(&format!("audio-device-list/{i}/name")).unwrap_or_default(),
+                description: self
+                    .mpv
+                    .get_property::<String>(&format!("audio-device-list/{i}/description"))
+                    .unwrap_or_default(),
+            })
+            .filter(|d| !d.name.is_empty())
+            .collect()
+    }
+
+    /// Chapters of the loaded file.
+    pub fn chapters(&self) -> Vec<Chapter> {
+        let n = self.mpv.get_property::<i64>("chapter-list/count").unwrap_or(0);
+        (0..n)
+            .map(|i| Chapter {
+                title: self.mpv.get_property::<String>(&format!("chapter-list/{i}/title")).unwrap_or_default(),
+                start: self.mpv.get_property::<f64>(&format!("chapter-list/{i}/time")).unwrap_or(0.0),
+            })
+            .collect()
     }
 
     /// Read any mpv property as a string, for diagnostics.

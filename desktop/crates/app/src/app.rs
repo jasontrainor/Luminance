@@ -70,6 +70,11 @@ pub struct App {
     pub ui: Weak<MainWindow>,
     pub rt: tokio::runtime::Handle,
     pub player: Rc<Player>,
+    /// Audio outputs, read when the Audio settings page opens.
+    pub audio_devices: Vec<player::AudioDevice>,
+    /// The speaker test's own audio player, while its page is open.
+    pub speaker_test: Option<player::SpeakerTest>,
+    pub speaker_last_playing: Option<&'static str>,
     pub video_ready: Rc<Cell<bool>>,
     pub settings: Settings,
     pub device: DeviceInfo,
@@ -130,6 +135,9 @@ impl App {
             ui: ui.as_weak(),
             rt,
             player,
+            audio_devices: Vec::new(),
+            speaker_test: None,
+            speaker_last_playing: None,
             video_ready,
             settings,
             device,
@@ -445,6 +453,7 @@ impl App {
             }
         }
         self.player_tick();
+        self.speaker_test_tick();
         self.search_tick();
         self.login_tick();
     }

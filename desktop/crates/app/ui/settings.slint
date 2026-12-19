@@ -99,9 +99,11 @@ export component SettingsScreen inherits Rectangle {
     }
 
     list := ScrollArea {
+        x: 0;
         y: 150px * Theme.s;
         height: parent.height - self.y;
         width: root.side-panel ? min(parent.width * 0.55, 900px * Theme.s + 2 * Theme.pad) : parent.width;
+        content-width: self.width;
         content-height: col.preferred-height;
         col := VerticalLayout {
             x: Theme.pad;
@@ -202,5 +204,85 @@ export component SettingsScreen inherits Rectangle {
         reveal: root.picker-reveal;
         hovered(i) => { root.picker-hovered(i); }
         clicked(i) => { root.picker-clicked(i); }
+    }
+}
+
+export struct SpeakerVm {
+    label: string,
+    // Channel name ("FL", "LFE").
+    short: string,
+    // Position in the room, 0..1 (TV at the top).
+    x: float,
+    y: float,
+    playing: bool,
+    sub: bool,
+}
+
+// Room seen from above: the TV at the top, the seat in the middle, a circle per speaker.
+// The speaker playing glows; click one to play it.
+export component SpeakerDiagram inherits Rectangle {
+    in property <[SpeakerVm]> speakers;
+    callback clicked(int);
+
+    border-radius: Theme.radius * 2;
+    background: Theme.surface;
+
+    property <length> side: min(self.width, self.height) - 40px * Theme.s;
+    room := Rectangle {
+        width: root.side;
+        height: root.side;
+        // TV.
+        Rectangle {
+            x: parent.width * 0.3;
+            y: 0;
+            width: parent.width * 0.4;
+            height: 8px * Theme.s;
+            border-radius: 4px * Theme.s;
+            background: Theme.text-faint;
+        }
+        // Seat.
+        Rectangle {
+            x: parent.width * 0.42;
+            y: parent.height * 0.55;
+            width: parent.width * 0.16;
+            height: parent.height * 0.1;
+            border-radius: 10px * Theme.s;
+            background: #ffffff14;
+            Text { text: "You"; font-size: Theme.fs-tiny; color: Theme.text-faint; }
+        }
+        for sp[i] in root.speakers: Rectangle {
+            property <length> d: (sp.sub ? 52px : 60px) * Theme.s;
+            x: parent.width * sp.x - self.d / 2;
+            y: parent.height * sp.y - self.d / 2;
+            width: self.d;
+            height: self.d + label.preferred-height + 4px * Theme.s;
+            Rectangle {
+                y: 0;
+                width: parent.d;
+                height: parent.d;
+                border-radius: sp.sub ? 10px * Theme.s : self.width / 2;
+                background: sp.playing ? Theme.accent : (touch.has-hover ? #ffffff30 : #ffffff1a);
+                drop-shadow-blur: sp.playing ? 30px * Theme.s : 0;
+                drop-shadow-color: Theme.accent;
+                animate background { duration: Theme.quick; }
+                Text {
+                    text: sp.short;
+                    font-size: Theme.fs-small;
+                    font-weight: 700;
+                    color: sp.playing ? #0b0d12 : Theme.text;
+                }
+                touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.clicked(i); }
+                }
+            }
+            label := Text {
+                y: parent.d + 4px * Theme.s;
+                x: (parent.width - self.width) / 2;
+                text: sp.label;
+                font-size: Theme.fs-tiny;
+                color: sp.playing ? Theme.accent : Theme.text-dim;
+            }
+        }
     }
 }
