@@ -93,6 +93,8 @@ pub struct App {
     pub mpris: Option<tokio::sync::mpsc::UnboundedSender<crate::mpris::MprisUpdate>>,
     /// Last (playing, whole seconds) sent to MPRIS, to send only changes.
     pub mpris_last: Option<(bool, i64)>,
+    /// The Jellyfin session socket task (cast target for other apps).
+    pub session_task: Option<tokio::task::AbortHandle>,
 
     pub remote: Option<remote_server::RemoteHandle>,
     pub remote_shared: crate::remote::SharedClient,
@@ -147,6 +149,7 @@ impl App {
             osk: Default::default(),
             mpris: None,
             mpris_last: None,
+            session_task: None,
             remote: None,
             remote_shared: Default::default(),
             remote_status: "Off".into(),

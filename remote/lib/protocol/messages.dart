@@ -1,0 +1,668 @@
+// Dart mirror of protocol/schema.json (protocol v1). One class per message
+// type; every class has toJson(), and Message.fromJson() dispatches on "type".
+//
+// Optional fields are written out as explicit nulls, matching the shared
+// examples. Unknown fields are ignored when parsing; an unknown "type" parses
+// to [UnknownMessage].
+
+typedef Json = Map<String, dynamic>;
+
+/// Thrown when a frame is not a valid protocol message.
+class ProtocolException implements Exception {
+  ProtocolException(this.message);
+  final String message;
+  @override
+  String toString() => 'ProtocolException: $message';
+}
+
+T _req<T>(Json j, String key) {
+  final v = j[key];
+  if (v is T) return v;
+  throw ProtocolException('field "$key" missing or not ${T.toString()}');
+}
+
+double _reqNum(Json j, String key) => _req<num>(j, key).toDouble();
+double? _optNum(Json j, String key) => (j[key] as num?)?.toDouble();
+int? _optInt(Json j, String key) => (j[key] as num?)?.toInt();
+
+// ---------------------------------------------------------------- enums
+
+enum NavAction {
+  up,
+  down,
+  left,
+  right,
+  select,
+  back,
+  home,
+  menu;
+
+  String get wire => name;
+  static NavAction fromWire(String s) => NavAction.values.firstWhere(
+        (e) => e.wire == s,
+        orElse: () => throw ProtocolException('bad nav action "$s"'),
+      );
+}
+
+enum PlaybackAction {
+  playPause('play_pause'),
+  play('play'),
+  pause('pause'),
+  stop('stop'),
+  seekRelative('seek_relative'),
+  seekAbsolute('seek_absolute'),
+  next('next'),
+  previous('previous');
+
+  const PlaybackAction(this.wire);
+  final String wire;
+  static PlaybackAction fromWire(String s) => PlaybackAction.values.firstWhere(
+        (e) => e.wire == s,
+        orElse: () => throw ProtocolException('bad playback action "$s"'),
+      );
+}
+
+enum AudioPreset {
+  off('off'),
+  normalize('normalize'),
+  night('night'),
+  dialogBoost('dialog_boost');
+
+  const AudioPreset(this.wire);
+  final String wire;
+
+  /// Unknown values (a newer desktop) read as [off] rather than failing.
+  static AudioPreset fromWire(String? s) => AudioPreset.values
+      .firstWhere((e) => e.wire == s, orElse: () => AudioPreset.off);
+}
+
+enum BrowsePath {
+  home('home'),
+  views('views'),
+  items('items');
+
+  const BrowsePath(this.wire);
+  final String wire;
+  static BrowsePath fromWire(String s) => BrowsePath.values.firstWhere(
+        (e) => e.wire == s,
+        orElse: () => throw ProtocolException('bad browse path "$s"'),
+      );
+}
+
+/// Error codes from the desktop (kept as strings so new codes don't break us).
+abstract final class ErrorCodes {
+  static const notPaired = 'not_paired';
+  static const badPin = 'bad_pin';
+  static const pairingLocked = 'pairing_locked';
+  static const unknownType = 'unknown_type';
+  static const badRequest = 'bad_request';
+  static const notFound = 'not_found';
+  static const unavailable = 'unavailable';
+  static const internal = 'internal';
+}
+
+/// Desktop screens reported in `state.screen`.
+abstract final class Screens {
+  static const home = 'home';
+  static const library = 'library';
+  static const item = 'item';
+  static const player = 'player';
+  static const settings = 'settings';
+  static const login = 'login';
+}
+
+// ---------------------------------------------------------------- shared objects
+
+class MediaItem {
+  const MediaItem({
+    required this.id,
+    required this.name,
+    required this.type,
+    this.subtitle,
+    this.year,
+    this.runtimeSeconds,
+    this.played,
+    this.progress,
+    required this.hasChildren,
+  });
+
+  final String id;
+  final String name;
+
+  /// Jellyfin item type: Movie, Series, Season, Episode, CollectionFolder, ...
+  final String type;
+  final String? subtitle;
+  final int? year;
+  final double? runtimeSeconds;
+  final bool? played;
+
+  /// 0–1 when partly watched.
+  final double? progress;
+  final bool hasChildren;
+
+  bool get isResumable => (progress ?? 0) > 0 && (progress ?? 0) < 1;
+
+  factory MediaItem.fromJson(Json j) => MediaItem(
+        id: _req<String>(j, 'id'),
+        name: _req<String>(j, 'name'),
+        type: _req<String>(j, 'type'),
+        subtitle: j['subtitle'] as String?,
+        year: _optInt(j, 'year'),
+        runtimeSeconds: _optNum(j, 'runtime_seconds'),
+        played: j['played'] as bool?,
+        progress: _optNum(j, 'progress'),
+        hasChildren: _req<bool>(j, 'has_children'),
+      );
+
+  Json toJson() => {
+        'id': id,
+        'name': name,
+        'type': type,
+        'subtitle': subtitle,
+        'year': year,
+        'runtime_seconds': runtimeSeconds,
+        'played': played,
+        'progress': progress,
+        'has_children': hasChildren,
+      };
+}
+
+class BrowseRow {
+  const BrowseRow({required this.title, required this.items});
+  final String title;
+  final List<MediaItem> items;
+
+  factory BrowseRow.fromJson(Json j) => BrowseRow(
+        title: _req<String>(j, 'title'),
+        items: _req<List>(j, 'items')
+            .map((e) => MediaItem.fromJson(e as Json))
+            .toList(growable: false),
+      );
+
+  Json toJson() =>
+      {'title': title, 'items': items.map((e) => e.toJson()).toList()};
+}
+
+class Track {
+  const Track({required this.index, required this.label, required this.selected});
+  final int index;
+  final String label;
+  final bool selected;
+
+  factory Track.fromJson(Json j) => Track(
+        index: _req<num>(j, 'index').toInt(),
+        label: _req<String>(j, 'label'),
+        selected: _req<bool>(j, 'selected'),
+      );
+
+  Json toJson() => {'index': index, 'label': label, 'selected': selected};
+}
+
+class NowPlaying {
+  const NowPlaying({
+    required this.itemId,
+    required this.title,
+    this.subtitle,
+    required this.position,
+    required this.duration,
+    required this.paused,
+    required this.volume,
+    required this.muted,
+    required this.audioPreset,
+    required this.audioTracks,
+    required this.subtitleTracks,
+  });
+
+  final String itemId;
+  final String title;
+  final String? subtitle;
+
+  /// Seconds.
+  final double position;
+  final double duration;
+  final bool paused;
+
+  /// 0–100.
+  final int volume;
+  final bool muted;
+  final AudioPreset audioPreset;
+  final List<Track> audioTracks;
+  final List<Track> subtitleTracks;
+
+  factory NowPlaying.fromJson(Json j) => NowPlaying(
+        itemId: _req<String>(j, 'item_id'),
+        title: _req<String>(j, 'title'),
+        subtitle: j['subtitle'] as String?,
+        position: _reqNum(j, 'position'),
+        duration: _reqNum(j, 'duration'),
+        paused: _req<bool>(j, 'paused'),
+        volume: _req<num>(j, 'volume').toInt(),
+        muted: _req<bool>(j, 'muted'),
+        audioPreset: AudioPreset.fromWire(j['audio_preset'] as String?),
+        audioTracks: _req<List>(j, 'audio_tracks')
+            .map((e) => Track.fromJson(e as Json))
+            .toList(growable: false),
+        subtitleTracks: _req<List>(j, 'subtitle_tracks')
+            .map((e) => Track.fromJson(e as Json))
+            .toList(growable: false),
+      );
+
+  Json toJson() => {
+        'item_id': itemId,
+        'title': title,
+        'subtitle': subtitle,
+        'position': position,
+        'duration': duration,
+        'paused': paused,
+        'volume': volume,
+        'muted': muted,
+        'audio_preset': audioPreset.wire,
+        'audio_tracks': audioTracks.map((e) => e.toJson()).toList(),
+        'subtitle_tracks': subtitleTracks.map((e) => e.toJson()).toList(),
+      };
+
+  NowPlaying copyWith({
+    double? position,
+    bool? paused,
+    int? volume,
+    bool? muted,
+    AudioPreset? audioPreset,
+  }) =>
+      NowPlaying(
+        itemId: itemId,
+        title: title,
+        subtitle: subtitle,
+        position: position ?? this.position,
+        duration: duration,
+        paused: paused ?? this.paused,
+        volume: volume ?? this.volume,
+        muted: muted ?? this.muted,
+        audioPreset: audioPreset ?? this.audioPreset,
+        audioTracks: audioTracks,
+        subtitleTracks: subtitleTracks,
+      );
+}
+
+// ---------------------------------------------------------------- messages
+
+sealed class Message {
+  const Message();
+
+  /// The wire `type`.
+  String get type;
+
+  Json toJson();
+
+  /// Parses one decoded frame. Throws [ProtocolException] on a malformed known
+  /// message; returns [UnknownMessage] for a type this remote doesn't know.
+  static Message fromJson(Object? decoded) {
+    if (decoded is! Map) throw ProtocolException('frame is not an object');
+    final j = decoded.cast<String, dynamic>();
+    final type = j['type'];
+    if (type is! String) throw ProtocolException('missing "type"');
+    try {
+      return switch (type) {
+        'hello' => Hello.fromJson(j),
+        'pair_request' => const PairRequest(),
+        'pair_confirm' => PairConfirm(pin: _req<String>(j, 'pin')),
+        'ping' => const Ping(),
+        'nav' => Nav(NavAction.fromWire(_req<String>(j, 'action'))),
+        'text' => TextInput(_req<String>(j, 'text')),
+        'playback' => Playback(
+            PlaybackAction.fromWire(_req<String>(j, 'action')),
+            value: _optNum(j, 'value'),
+          ),
+        'set_volume' => SetVolume(_req<num>(j, 'level').toInt()),
+        'set_mute' => SetMute(_req<bool>(j, 'muted')),
+        'set_audio_preset' =>
+          SetAudioPreset(AudioPreset.fromWire(_req<String>(j, 'preset'))),
+        'set_audio_track' => SetAudioTrack(_req<num>(j, 'index').toInt()),
+        'set_subtitle_track' => SetSubtitleTrack(_optInt(j, 'index')),
+        'browse' => Browse.fromJson(j),
+        'play_item' => PlayItem(
+            itemId: _req<String>(j, 'item_id'),
+            resume: _req<bool>(j, 'resume'),
+          ),
+        'get_state' => const GetState(),
+        'welcome' => Welcome(
+            proto: _req<num>(j, 'proto').toInt(),
+            name: _req<String>(j, 'name'),
+            paired: _req<bool>(j, 'paired'),
+          ),
+        'pair_prompt' => const PairPrompt(),
+        'paired' => Paired(_req<String>(j, 'token')),
+        'state' => DesktopState.fromJson(j),
+        'browse_result' => BrowseResult.fromJson(j),
+        'error' => ErrorMessage(
+            code: _req<String>(j, 'code'),
+            message: (j['message'] as String?) ?? '',
+            requestId: j['request_id'] as String?,
+          ),
+        'pong' => const Pong(),
+        _ => UnknownMessage(type, j),
+      };
+    } on TypeError catch (e) {
+      throw ProtocolException('bad "$type" message: $e');
+    }
+  }
+}
+
+// ----- remote -> desktop
+
+class Hello extends Message {
+  const Hello({required this.deviceId, required this.deviceName, this.token});
+  final String deviceId;
+  final String deviceName;
+  final String? token;
+
+  factory Hello.fromJson(Json j) => Hello(
+        deviceId: _req<String>(j, 'device_id'),
+        deviceName: _req<String>(j, 'device_name'),
+        token: j['token'] as String?,
+      );
+
+  @override
+  String get type => 'hello';
+  @override
+  Json toJson() => {
+        'type': type,
+        'device_id': deviceId,
+        'device_name': deviceName,
+        'token': token,
+      };
+}
+
+class PairRequest extends Message {
+  const PairRequest();
+  @override
+  String get type => 'pair_request';
+  @override
+  Json toJson() => {'type': type};
+}
+
+class PairConfirm extends Message {
+  const PairConfirm({required this.pin});
+  final String pin;
+  @override
+  String get type => 'pair_confirm';
+  @override
+  Json toJson() => {'type': type, 'pin': pin};
+}
+
+class Ping extends Message {
+  const Ping();
+  @override
+  String get type => 'ping';
+  @override
+  Json toJson() => {'type': type};
+}
+
+class Nav extends Message {
+  const Nav(this.action);
+  final NavAction action;
+  @override
+  String get type => 'nav';
+  @override
+  Json toJson() => {'type': type, 'action': action.wire};
+}
+
+/// The `text` message (named TextInput to avoid clashing with Flutter's Text).
+class TextInput extends Message {
+  const TextInput(this.text);
+  final String text;
+  @override
+  String get type => 'text';
+  @override
+  Json toJson() => {'type': type, 'text': text};
+}
+
+class Playback extends Message {
+  const Playback(this.action, {this.value});
+  final PlaybackAction action;
+
+  /// Seconds, for seeks.
+  final double? value;
+  @override
+  String get type => 'playback';
+  @override
+  Json toJson() => {'type': type, 'action': action.wire, 'value': value};
+}
+
+class SetVolume extends Message {
+  const SetVolume(this.level);
+  final int level;
+  @override
+  String get type => 'set_volume';
+  @override
+  Json toJson() => {'type': type, 'level': level};
+}
+
+class SetMute extends Message {
+  const SetMute(this.muted);
+  final bool muted;
+  @override
+  String get type => 'set_mute';
+  @override
+  Json toJson() => {'type': type, 'muted': muted};
+}
+
+class SetAudioPreset extends Message {
+  const SetAudioPreset(this.preset);
+  final AudioPreset preset;
+  @override
+  String get type => 'set_audio_preset';
+  @override
+  Json toJson() => {'type': type, 'preset': preset.wire};
+}
+
+class SetAudioTrack extends Message {
+  const SetAudioTrack(this.index);
+  final int index;
+  @override
+  String get type => 'set_audio_track';
+  @override
+  Json toJson() => {'type': type, 'index': index};
+}
+
+class SetSubtitleTrack extends Message {
+  const SetSubtitleTrack(this.index);
+
+  /// null turns subtitles off.
+  final int? index;
+  @override
+  String get type => 'set_subtitle_track';
+  @override
+  Json toJson() => {'type': type, 'index': index};
+}
+
+class Browse extends Message {
+  const Browse({
+    required this.requestId,
+    required this.path,
+    this.parentId,
+    this.start,
+    this.limit,
+    this.search,
+  });
+  final String requestId;
+  final BrowsePath path;
+  final String? parentId;
+  final int? start;
+  final int? limit;
+  final String? search;
+
+  factory Browse.fromJson(Json j) => Browse(
+        requestId: _req<String>(j, 'request_id'),
+        path: BrowsePath.fromWire(_req<String>(j, 'path')),
+        parentId: j['parent_id'] as String?,
+        start: _optInt(j, 'start'),
+        limit: _optInt(j, 'limit'),
+        search: j['search'] as String?,
+      );
+
+  Browse withRequestId(String id) => Browse(
+        requestId: id,
+        path: path,
+        parentId: parentId,
+        start: start,
+        limit: limit,
+        search: search,
+      );
+
+  @override
+  String get type => 'browse';
+  @override
+  Json toJson() => {
+        'type': type,
+        'request_id': requestId,
+        'path': path.wire,
+        'parent_id': parentId,
+        'start': start,
+        'limit': limit,
+        'search': search,
+      };
+}
+
+class PlayItem extends Message {
+  const PlayItem({required this.itemId, required this.resume});
+  final String itemId;
+  final bool resume;
+  @override
+  String get type => 'play_item';
+  @override
+  Json toJson() => {'type': type, 'item_id': itemId, 'resume': resume};
+}
+
+class GetState extends Message {
+  const GetState();
+  @override
+  String get type => 'get_state';
+  @override
+  Json toJson() => {'type': type};
+}
+
+// ----- desktop -> remote
+
+class Welcome extends Message {
+  const Welcome({required this.proto, required this.name, required this.paired});
+  final int proto;
+  final String name;
+  final bool paired;
+  @override
+  String get type => 'welcome';
+  @override
+  Json toJson() =>
+      {'type': type, 'proto': proto, 'name': name, 'paired': paired};
+}
+
+class PairPrompt extends Message {
+  const PairPrompt();
+  @override
+  String get type => 'pair_prompt';
+  @override
+  Json toJson() => {'type': type};
+}
+
+class Paired extends Message {
+  const Paired(this.token);
+  final String token;
+  @override
+  String get type => 'paired';
+  @override
+  Json toJson() => {'type': type, 'token': token};
+}
+
+/// The `state` message.
+class DesktopState extends Message {
+  const DesktopState({required this.screen, this.nowPlaying});
+
+  /// One of [Screens]; kept as a string so new screens don't break the remote.
+  final String screen;
+  final NowPlaying? nowPlaying;
+
+  factory DesktopState.fromJson(Json j) {
+    final np = j['now_playing'];
+    return DesktopState(
+      screen: _req<String>(j, 'screen'),
+      nowPlaying: np == null ? null : NowPlaying.fromJson(np as Json),
+    );
+  }
+
+  @override
+  String get type => 'state';
+  @override
+  Json toJson() =>
+      {'type': type, 'screen': screen, 'now_playing': nowPlaying?.toJson()};
+}
+
+class BrowseResult extends Message {
+  const BrowseResult({
+    required this.requestId,
+    this.rows,
+    this.items,
+    this.total,
+  });
+  final String requestId;
+  final List<BrowseRow>? rows;
+  final List<MediaItem>? items;
+  final int? total;
+
+  factory BrowseResult.fromJson(Json j) => BrowseResult(
+        requestId: _req<String>(j, 'request_id'),
+        rows: (j['rows'] as List?)
+            ?.map((e) => BrowseRow.fromJson(e as Json))
+            .toList(growable: false),
+        items: (j['items'] as List?)
+            ?.map((e) => MediaItem.fromJson(e as Json))
+            .toList(growable: false),
+        total: _optInt(j, 'total'),
+      );
+
+  @override
+  String get type => 'browse_result';
+  @override
+  Json toJson() => {
+        'type': type,
+        'request_id': requestId,
+        'rows': rows?.map((e) => e.toJson()).toList(),
+        'items': items?.map((e) => e.toJson()).toList(),
+        'total': total,
+      };
+}
+
+/// The `error` message.
+class ErrorMessage extends Message {
+  const ErrorMessage({required this.code, required this.message, this.requestId});
+
+  /// One of [ErrorCodes].
+  final String code;
+  final String message;
+  final String? requestId;
+  @override
+  String get type => 'error';
+  @override
+  Json toJson() => {
+        'type': type,
+        'code': code,
+        'message': message,
+        'request_id': requestId,
+      };
+}
+
+class Pong extends Message {
+  const Pong();
+  @override
+  String get type => 'pong';
+  @override
+  Json toJson() => {'type': type};
+}
+
+/// A message with a `type` this remote doesn't know (from a newer desktop).
+class UnknownMessage extends Message {
+  const UnknownMessage(this.type, this.raw);
+  @override
+  final String type;
+  final Json raw;
+  @override
+  Json toJson() => raw;
+}

@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 anyhow = "1.0.105"
 dirs = "7.0.0"
+futures-util = "0.3.34"
 gilrs = "0.11.2"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 jellyfin-client = { version = "0.1.0", path = "../jellyfin-client" }
@@ -17,6 +18,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 slint = { version = "1.19", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-2"] }
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "sync", "macros", "time"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots", "connect"] }
 toml = "1.2.3"
 uuid = { version = "1.29.3", features = ["v4"] }
 

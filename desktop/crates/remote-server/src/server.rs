@@ -166,6 +166,9 @@ fn advertise(
     .enable_addr_auto();
     let fullname = info.get_fullname().to_owned();
     let daemon = mdns_sd::ServiceDaemon::new()?;
+    // Announce IPv4 only: Android's resolver hands apps a single address, and an IPv6
+    // link-local one (fe80::…%wlan0) is awkward or unusable for the remote.
+    daemon.disable_interface(mdns_sd::IfKind::IPv6)?;
     daemon.register(info)?;
     Ok((daemon, fullname))
 }

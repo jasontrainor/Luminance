@@ -1,0 +1,3 @@
+tags:
+  interop:
+    # Needs the Rust mock desktop running; see integration/interop_test.dart.

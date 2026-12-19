@@ -1,0 +1,250 @@
+// UI smoke test: drives the real app (connect -> pair -> remote -> browse ->
+// now playing) against the fake desktop at a phone-sized viewport, failing on
+// any layout overflow or exception. Set SCREENSHOT_DIR to also save PNGs.
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:jffe_remote/connection/discovery.dart';
+import 'package:jffe_remote/connection/endpoint.dart';
+import 'package:jffe_remote/connection/remote_client.dart';
+import 'package:jffe_remote/connection/store.dart';
+import 'package:jffe_remote/main.dart';
+import 'package:jffe_remote/ui/app_scope.dart';
+import 'package:jffe_remote/ui/widgets.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fake_desktop.dart';
+
+Future<void> loadFonts() async {
+  final dir = '${Platform.environment['FLUTTER_ROOT'] ?? '/home/jason/Android/flutter'}'
+      '/bin/cache/artifacts/material_fonts';
+  Future<void> load(String family, List<String> files) async {
+    final loader = FontLoader(family);
+    for (final f in files) {
+      final file = File('$dir/$f');
+      if (!file.existsSync()) return;
+      loader.addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
+    }
+    await loader.load();
+  }
+
+  await load('Roboto', ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf', 'Roboto-Black.ttf']);
+  await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
+}
+
+Map<String, dynamic> item(String id, String name, String type,
+        {bool children = false, String? subtitle, int? year, double? progress, bool? played}) =>
+    {
+      'id': id,
+      'name': name,
+      'type': type,
+      'subtitle': subtitle,
+      'year': year,
+      'runtime_seconds': 661.0,
+      'played': played,
+      'progress': progress,
+      'has_children': children,
+    };
+
+Map<String, dynamic> browse(Map<String, dynamic> req) {
+  switch (req['path']) {
+    case 'views':
+      return {
+        'items': [
+          item('lib-movies', 'Movies', 'CollectionFolder', children: true),
+          item('lib-shows', 'Shows', 'CollectionFolder', children: true),
+          item('lib-kids', 'Kids', 'CollectionFolder', children: true),
+        ],
+        'total': 3,
+      };
+    case 'home':
+      return {
+        'rows': [
+          {
+            'title': 'Continue Watching',
+            'items': [
+              item('e1', 'Born to Be Beavers', 'Episode',
+                  subtitle: 'The Angry Beavers · S1E1', progress: 0.25),
+              item('m4', 'Arrival', 'Movie', year: 2016, progress: 0.4),
+            ],
+          },
+          {
+            'title': 'Latest Movies',
+            'items': [
+              for (var i = 0; i < 8; i++)
+                item('m$i', 'Movie number $i with a long title', 'Movie', year: 1990 + i, played: i == 1),
+            ],
+          },
+        ],
+      };
+    default:
+      return {
+        'items': [
+          for (var i = 0; i < 12; i++) item('c$i', 'Child $i', 'Movie', year: 2000 + i),
+        ],
+        'total': 12,
+      };
+  }
+}
+
+void main() {
+  final shotDir = Platform.environment['SCREENSHOT_DIR'];
+  final boundaryKey = GlobalKey();
+
+  testWidgets('connect, pair, remote, browse, now playing', (tester) async {
+    await loadFonts();
+    ArtImage.loadImages = false;
+    tester.view.physicalSize = const Size(1440, 3120);
+    tester.view.devicePixelRatio = 3.5;
+    addTearDown(tester.view.reset);
+
+    Future<void> shot(String name) async {
+      await tester.pump(const Duration(milliseconds: 400));
+      if (shotDir == null) return;
+      final boundary =
+          tester.renderObject<RenderRepaintBoundary>(find.byKey(boundaryKey));
+      final bytes = await tester.runAsync(() async {
+        final img = await boundary.toImage(pixelRatio: 1.5);
+        return img.toByteData(format: ui.ImageByteFormat.png);
+      });
+      File('$shotDir/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+    }
+
+    Future<void> settle([int ms = 150]) async {
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: ms)));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: ms)));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    final desktop = FakeDesktop(name: 'Living room PC')..onBrowse = browse;
+    desktop.stateMsg = {
+      'type': 'state',
+      'screen': 'player',
+      'now_playing': {
+        'item_id': 'e1',
+        'title': 'Born to Be Beavers',
+        'subtitle': 'The Angry Beavers · S1E1',
+        'position': 165.0,
+        'duration': 661.0,
+        'paused': true,
+        'volume': 80,
+        'muted': false,
+        'audio_preset': 'normalize',
+        'audio_tracks': [
+          {'index': 1, 'label': 'English · Stereo', 'selected': true},
+          {'index': 2, 'label': 'Español · Stereo', 'selected': false},
+        ],
+        'subtitle_tracks': [
+          {'index': 3, 'label': 'English', 'selected': false},
+        ],
+      },
+    };
+    await tester.runAsync(desktop.start);
+
+    final store = MemoryStore(deviceId: 'ui');
+    final settings = AppSettings(store);
+    final services = AppServices(
+      client: RemoteClient(store: store, deviceName: 'Test phone'),
+      discovery: DesktopDiscovery(),
+      store: store,
+      settings: settings,
+    );
+
+    await tester.pumpWidget(RepaintBoundary(
+      key: boundaryKey,
+      child: AppScope(services: services, child: const JfRemoteApp()),
+    ));
+    await settle();
+    expect(find.text('Choose the TV to control'), findsOneWidget);
+    await shot('1_connect');
+
+    await tester.runAsync(() => services.client
+        .connect(DesktopEndpoint(host: '127.0.0.1', port: desktop.port, id: 'd1')));
+    await settle(300);
+    expect(services.client.pairingStep, PairingStep.enterPin);
+    expect(find.text('Pair with Living room PC'), findsOneWidget);
+    await shot('2_pair');
+
+    // Wrong PIN first.
+    for (final d in ['9', '9', '9', '9']) {
+      await tester.tap(find.text(d).last);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pump(const Duration(milliseconds: 200));
+    await settle(300);
+    expect(services.client.pairingError, isNotNull);
+    await shot('3_bad_pin');
+
+    for (final d in ['1', '2', '3', '4']) {
+      await tester.tap(find.text(d).last);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pump(const Duration(milliseconds: 200));
+    await settle(300);
+    expect(services.client.isConnected, isTrue);
+    expect(find.text('OK'), findsOneWidget);
+    await shot('4_remote');
+
+    // D-pad press sends nav.
+    await tester.tap(find.text('OK'));
+    await settle();
+    expect(desktop.ofType('nav').last['action'], 'select');
+
+    settings.setTouchpad(true);
+    await settle();
+    await shot('5_touchpad');
+    settings.setTouchpad(false);
+    await settle();
+
+    await tester.tap(find.text('Browse'));
+    await settle(300);
+    expect(find.text('Continue Watching'), findsOneWidget);
+    await shot('6_browse');
+
+    await tester.tap(find.text('Movies').last);
+    await settle(300);
+    expect(find.text('Child 0'), findsOneWidget);
+    await shot('7_library');
+
+    await tester.tap(find.text('Child 0'));
+    await settle();
+    expect(find.text('Play on Living room PC'), findsOneWidget);
+    await shot('8_item');
+    await tester.tap(find.text('Play on Living room PC'));
+    await settle();
+    expect(desktop.ofType('play_item').last['item_id'], 'c0');
+
+    // Expand Now Playing from the mini bar.
+    await tester.tap(find.text('Born to Be Beavers').last);
+    await settle();
+    expect(find.text('NOW PLAYING'), findsOneWidget);
+    await shot('9_now_playing');
+    await tester.tap(find.text('Night'));
+    await settle();
+    expect(desktop.ofType('set_audio_preset').last['preset'], 'night');
+    await shot('10_now_playing_night');
+
+    await tester.drag(find.text('NOW PLAYING'), const Offset(0, -900));
+    await settle();
+    await shot('11_now_playing_tracks');
+    await tester.tap(find.text('Subtitles'));
+    await settle();
+    await shot('12_subtitle_picker');
+    await tester.tap(find.text('English').last);
+    await settle();
+    expect(desktop.ofType('set_subtitle_track').last['index'], 3);
+
+    // Tear down: leave the app, stop timers and sockets.
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async {
+      services.client.dispose();
+      await desktop.stop();
+    });
+  });
+}

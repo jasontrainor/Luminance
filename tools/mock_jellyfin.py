@@ -11,13 +11,16 @@ Media segments: every episode has an intro from 5 s to 25 s.
 """
 
 import argparse
+import base64
 import hashlib
 import json
 import os
 import re
 import subprocess
 import tempfile
+import struct
 import threading
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -30,6 +33,7 @@ ITEMS = {}  # id -> dict (Jellyfin BaseItemDto subset, PascalCase)
 CHILDREN = {}  # parent id -> [ids]
 FRAMES = []  # list of (poster_path, backdrop_path, thumb_path)
 VIDEO = None
+CAST_AFTER = None  # seconds after a /socket connect to send a Play command
 RUNTIME = 661.0
 
 
@@ -184,6 +188,8 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         p = u.path
+        if p == "/socket" and self.headers.get("Upgrade", "").lower() == "websocket":
+            return self.socket()
         if p == "/System/Info/Public":
             return self.send_json({"ServerName": "Mock Jellyfin", "Version": "12.4.0", "Id": SERVER_ID,
                                    "ProductName": "Jellyfin Server", "StartupWizardCompleted": True})
@@ -264,6 +270,37 @@ class H(BaseHTTPRequestHandler):
             return self.stream(head)
         self.send_json({"error": "not found", "path": p}, 404)
 
+    def socket(self):
+        """Minimal session socket: ForceKeepAlive, then (with --cast-after) a Play command."""
+        key = self.headers["Sec-WebSocket-Key"]
+        accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+        self.send_response(101)
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", accept)
+        self.end_headers()
+        print("socket connected", flush=True)
+
+        def send(obj):
+            data = json.dumps(obj).encode()
+            head = bytes([0x81]) + (bytes([len(data)]) if len(data) < 126 else bytes([126]) + struct.pack(">H", len(data)))
+            self.wfile.write(head + data)
+            self.wfile.flush()
+
+        send({"MessageType": "ForceKeepAlive", "Data": 60})
+        if CAST_AFTER is not None:
+            time.sleep(CAST_AFTER)
+            ep = next(v for v in ITEMS.values() if v["Type"] == "Episode" and v["IndexNumber"] == 1 and v["ParentIndexNumber"] == 1)
+            send({"MessageType": "GeneralCommand", "Data": {"Name": "DisplayMessage", "Arguments": {"Header": "Mock", "Text": "casting"}}})
+            send({"MessageType": "Play", "Data": {"ItemIds": [ep["Id"]], "StartPositionTicks": 30 * TICKS, "PlayCommand": "PlayNow"}})
+            print("sent Play", ep["Id"], flush=True)
+        # Hold the connection; read and discard client frames until it closes.
+        try:
+            while self.rfile.read(1):
+                pass
+        except OSError:
+            pass
+
     def stream(self, head):
         size = os.path.getsize(VIDEO)
         rng = self.headers.get("Range")
@@ -301,9 +338,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--video", required=True)
     ap.add_argument("--port", type=int, default=8097)
+    ap.add_argument("--cast-after", type=float, help="send a Play command this many seconds after /socket connects")
     ap.add_argument("--frames-dir", default=os.path.join(tempfile.gettempdir(), "mock_jellyfin_frames"))
     a = ap.parse_args()
+    global CAST_AFTER
     VIDEO = a.video
+    CAST_AFTER = a.cast_after
     os.makedirs(a.frames_dir, exist_ok=True)
     make_frames(VIDEO, a.frames_dir)
     build_library()

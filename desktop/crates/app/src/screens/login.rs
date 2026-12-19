@@ -364,6 +364,7 @@ impl App {
         }
         self.client = Some(client.clone());
         self.remote_client_changed();
+        self.start_session_socket();
         self.rt.spawn(async move {
             if let Err(e) = client.post_capabilities().await {
                 eprintln!("capabilities: {e}");
@@ -384,6 +385,9 @@ impl App {
             });
         }
         remove_session();
+        if let Some(t) = self.session_task.take() {
+            t.abort();
+        }
         let _ = self.player.stop();
         self.playback = None;
         self.remote_client_changed();

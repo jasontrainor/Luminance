@@ -11,6 +11,7 @@ mod nav;
 mod osk;
 mod remote;
 mod screens;
+mod sessions;
 mod settings;
 mod video;
 
