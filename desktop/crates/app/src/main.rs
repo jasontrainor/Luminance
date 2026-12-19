@@ -89,6 +89,22 @@ fn main() -> anyhow::Result<()> {
         })
     });
 
+    // Snapshots need frames: keep redrawing while they're on.
+    let redraw = slint::Timer::default();
+    if std::env::var_os("JF_FE_SNAPSHOT").is_some() {
+        let w = ui.as_weak();
+        redraw.start(slint::TimerMode::Repeated, Duration::from_millis(500), move || {
+            if let Some(ui) = w.upgrade() {
+                ui.window().request_redraw();
+            }
+        });
+    }
+
+    // Debug aid: JF_FE_SCRIPT="wait:2 down down select wait:5 back" plays navigation actions.
+    if let Ok(script) = std::env::var("JF_FE_SCRIPT") {
+        run_script(&script);
+    }
+
     ui.run()?;
 
     with_app(|a| {
@@ -101,6 +117,27 @@ fn main() -> anyhow::Result<()> {
     // Give the stop report a moment to reach the server.
     runtime.shutdown_timeout(Duration::from_millis(800));
     Ok(())
+}
+
+/// Schedules each action of a debug script; `wait:N` pauses N seconds (fractions allowed).
+fn run_script(script: &str) {
+    let mut at = Duration::from_secs(1);
+    for word in script.split_whitespace() {
+        if let Some(secs) = word.strip_prefix("wait:").and_then(|s| s.parse::<f64>().ok()) {
+            at += Duration::from_secs_f64(secs);
+            continue;
+        }
+        let Some(n) = Nav::parse(word) else {
+            eprintln!("script: unknown action {word}");
+            continue;
+        };
+        at += Duration::from_millis(400);
+        let word = word.to_string();
+        slint::Timer::single_shot(at, move || {
+            eprintln!("script: {word:?}");
+            with_app(move |a| a.nav(n));
+        });
+    }
 }
 
 fn remember_window_size(a: &mut App) {

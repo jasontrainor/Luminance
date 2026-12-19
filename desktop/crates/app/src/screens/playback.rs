@@ -345,12 +345,12 @@ impl App {
             ("pp", if paused { "Play".into() } else { "Pause".into() }, if paused { "▶" } else { "❚❚" }),
             ("back", "10".into(), "↺"),
             ("fwd", "30".into(), "↻"),
-            ("sound", format!("Sound: {}", preset.label()), "≋"),
+            ("sound", preset.label().into(), "≋"),
             ("audio", "Audio".into(), "♪"),
-            ("subs", "Subtitles".into(), "▤"),
+            ("subs", "Subs".into(), "▤"),
         ];
         if !pb.queue.is_empty() {
-            list.push(("next", "Next episode".into(), "⏭"));
+            list.push(("next", "Next".into(), "⏭"));
         }
         pb.controls = list.iter().map(|(id, ..)| *id).collect();
         pb.index = pb.index.min(pb.controls.len() as i32 - 1);

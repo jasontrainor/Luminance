@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""A tiny fake Jellyfin server for developing and screenshot-testing the desktop app
+without a real server or credentials.
+
+    python3 -I tools/mock_jellyfin.py --video /path/to/any/video.mkv [--port 8097]
+
+It serves two libraries (Movies, Shows) of made-up titles, artwork cut from frames of
+--video (via ffmpeg, into a temp dir), and streams --video for every playable item, with
+Range support so seeking works. Any username/password signs in. Quick Connect is off.
+Media segments: every episode has an intro from 5 s to 25 s.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import tempfile
+import threading
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+SERVER_ID = "mockserver0000000000000000000001"
+USER_ID = "mockuser00000000000000000000001"
+TICKS = 10_000_000
+
+ITEMS = {}  # id -> dict (Jellyfin BaseItemDto subset, PascalCase)
+CHILDREN = {}  # parent id -> [ids]
+FRAMES = []  # list of (poster_path, backdrop_path, thumb_path)
+VIDEO = None
+RUNTIME = 661.0
+
+
+def nid(*parts):
+    return hashlib.md5("/".join(parts).encode()).hexdigest()
+
+
+def add(item, parent=None):
+    ITEMS[item["Id"]] = item
+    if parent:
+        CHILDREN.setdefault(parent, []).append(item["Id"])
+    return item
+
+
+def image_tags(i):
+    return {"Primary": f"p{i}", "Thumb": f"t{i}"}
+
+
+def build_library():
+    movies = add({"Id": nid("lib", "movies"), "Name": "Movies", "Type": "CollectionFolder",
+                  "CollectionType": "movies", "IsFolder": True, "ImageTags": {}})
+    shows = add({"Id": nid("lib", "shows"), "Name": "Shows", "Type": "CollectionFolder",
+                 "CollectionType": "tvshows", "IsFolder": True, "ImageTags": {}})
+    titles = [
+        ("The Long Dam Summer", 2019, 6.9, "PG", "Two brothers spend a summer rebuilding the dam their father left them."),
+        ("River of Twigs", 2021, 7.4, "G", "A tiny engineer takes on the biggest flood the valley has seen."),
+        ("Night at the Lodge", 2017, 6.2, "PG-13", "Strange noises keep the whole pond awake."),
+        ("Paddle Hard", 2023, 7.9, "M", "A rafting race with everything on the line."),
+        ("Woodland Detectives", 2015, 7.1, "PG", "Someone has been stealing acorns, and the detectives are on the case."),
+        ("Pond Life", 2012, 6.5, "G", "A year in the life of the busiest pond in the forest."),
+    ]
+    for n, (name, year, rating, cert, overview) in enumerate(titles):
+        add({
+            "Id": nid("movie", name), "Name": name, "Type": "Movie", "ProductionYear": year,
+            "CommunityRating": rating, "OfficialRating": cert, "Overview": overview,
+            "RunTimeTicks": int(RUNTIME * TICKS), "Genres": ["Comedy", "Family"],
+            "Taglines": ["Every dam thing counts."] if n == 0 else [],
+            "ImageTags": image_tags(n), "BackdropImageTags": [f"b{n}"], "IsFolder": False,
+            "MediaType": "Video", "DateCreated": f"2026-12-{10 + n:02d}T00:00:00Z",
+            "People": [{"Name": "Ada Beaver", "Type": "Actor", "Role": "Norb"},
+                       {"Name": "Bo Beaver", "Type": "Actor", "Role": "Dag"},
+                       {"Name": "Cee Director", "Type": "Director"}],
+            "UserData": {"Played": n == 5, "PlaybackPositionTicks": int(200 * TICKS) if n == 1 else 0,
+                         "PlayedPercentage": 30.0 if n == 1 else None, "IsFavorite": n == 2},
+        }, movies["Id"])
+    shows_data = [("The Angry Beavers", 1997, 7.6, "TV-Y7", "Two beaver brothers leave home and set up a bachelor pad in the woods."),
+                  ("Lodge Life", 2020, 7.0, "TV-G", "Life, chores and chaos in the biggest lodge on the river."),
+                  ("Timber!", 2024, 8.1, "TV-PG", "A crew of lumberjack beavers race the seasons.")]
+    for s_n, (name, year, rating, cert, overview) in enumerate(shows_data):
+        sid = nid("series", name)
+        add({"Id": sid, "Name": name, "Type": "Series", "ProductionYear": year, "CommunityRating": rating,
+             "OfficialRating": cert, "Overview": overview, "Genres": ["Animation", "Comedy"], "Status": "Ended" if s_n == 0 else "Continuing",
+             "ImageTags": image_tags(s_n + 6), "BackdropImageTags": [f"b{s_n + 6}"], "IsFolder": True, "ChildCount": 2,
+             "UserData": {"UnplayedItemCount": 9 - 3 * s_n, "Played": False}, "DateCreated": f"2026-12-0{s_n + 1}T00:00:00Z"},
+            shows["Id"])
+        for season in (1, 2):
+            se_id = nid("season", name, str(season))
+            add({"Id": se_id, "Name": f"Season {season}", "Type": "Season", "IndexNumber": season, "SeriesId": sid,
+                 "SeriesName": name, "IsFolder": True, "ImageTags": image_tags(s_n + 6),
+                 "UserData": {"Played": season == 1 and s_n == 0}}, sid)
+            for ep in range(1, 7):
+                played = s_n == 0 and (season == 1 or ep < 3)
+                pos = int(300 * TICKS) if (s_n == 0 and season == 2 and ep == 3) else 0
+                eid = nid("ep", name, str(season), str(ep))
+                add({"Id": eid, "Name": f"Episode title {season}.{ep}", "Type": "Episode", "IndexNumber": ep,
+                     "ParentIndexNumber": season, "SeriesId": sid, "SeriesName": name, "SeasonId": se_id,
+                     "SeasonName": f"Season {season}", "Overview": f"In this episode, things happen to {name}. Then more things happen.",
+                     "RunTimeTicks": int(RUNTIME * TICKS), "ProductionYear": year, "IsFolder": False, "MediaType": "Video",
+                     "ImageTags": {"Primary": f"e{(season * 7 + ep + s_n) % 12}"},
+                     "ParentBackdropItemId": sid, "ParentBackdropImageTags": [f"b{s_n + 6}"],
+                     "SeriesPrimaryImageTag": f"p{s_n + 6}", "ParentThumbItemId": sid, "ParentThumbImageTag": f"t{s_n + 6}",
+                     "UserData": {"Played": played, "PlaybackPositionTicks": pos,
+                                  "PlayedPercentage": 45.0 if pos else None}}, se_id)
+
+
+def make_frames(video, outdir, count=12):
+    for i in range(count):
+        t = 20 + i * (RUNTIME - 40) / count
+        p = os.path.join(outdir, f"f{i}")
+        if not os.path.exists(p + "_b.jpg"):
+            subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", str(t), "-i", video, "-frames:v", "1",
+                            "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720", p + "_b.jpg"], check=True)
+            subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", p + "_b.jpg",
+                            "-vf", "crop=480:720,scale=400:600", p + "_p.jpg"], check=True)
+        FRAMES.append((p + "_p.jpg", p + "_b.jpg"))
+
+
+def item_by_id(i):
+    it = ITEMS.get(i)
+    return dict(it) if it else None
+
+
+def all_of_type(t):
+    return [dict(v) for v in ITEMS.values() if v["Type"] == t]
+
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        if os.environ.get("MOCK_VERBOSE"):
+            super().log_message(fmt, *args)
+
+    def send_json(self, obj, code=200):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def no_content(self):
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def page(self, items, q):
+        start = int(q.get("startIndex", q.get("StartIndex", ["0"]))[0])
+        limit = int(q.get("limit", q.get("Limit", ["1000"]))[0])
+        return {"Items": items[start:start + limit], "TotalRecordCount": len(items), "StartIndex": start}
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        n = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(n) if n else b""
+        p = u.path
+        if p == "/Users/AuthenticateByName":
+            name = json.loads(body or b"{}").get("Username", "tester")
+            return self.send_json({"User": {"Id": USER_ID, "Name": name, "ServerId": SERVER_ID},
+                                   "AccessToken": uuid.uuid4().hex, "ServerId": SERVER_ID, "SessionInfo": {}})
+        m = re.match(r"^/Items/([^/]+)/PlaybackInfo$", p)
+        if m:
+            return self.send_json({"PlaySessionId": uuid.uuid4().hex, "MediaSources": [{
+                "Id": m.group(1), "Name": "Default", "Container": "mkv", "Protocol": "File",
+                "SupportsDirectPlay": True, "SupportsDirectStream": True, "SupportsTranscoding": True,
+                "RunTimeTicks": int(RUNTIME * TICKS), "MediaStreams": [
+                    {"Index": 0, "Type": "Video", "Codec": "h264", "Width": 640, "Height": 480},
+                    {"Index": 1, "Type": "Audio", "Codec": "aac", "Language": "eng", "Channels": 2, "IsDefault": True}]}]})
+        if p.startswith("/Sessions/") or p.startswith("/UserPlayedItems/") or p.startswith("/UserFavoriteItems/"):
+            print("POST", p, body[:160].decode(errors="replace"), flush=True)
+            return self.no_content()
+        self.send_json({"error": "not found"}, 404)
+
+    def do_DELETE(self):
+        print("DELETE", self.path, flush=True)
+        self.no_content()
+
+    def do_HEAD(self):
+        self.do_GET(head=True)
+
+    def do_GET(self, head=False):
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        p = u.path
+        if p == "/System/Info/Public":
+            return self.send_json({"ServerName": "Mock Jellyfin", "Version": "12.4.0", "Id": SERVER_ID,
+                                   "ProductName": "Jellyfin Server", "StartupWizardCompleted": True})
+        if p == "/Users/Public":
+            return self.send_json([{"Name": "tester", "Id": USER_ID, "HasPassword": False}])
+        if p == "/QuickConnect/Enabled":
+            return self.send_json(False)
+        if p == "/UserViews":
+            return self.send_json(self.page([item_by_id(nid("lib", "movies")), item_by_id(nid("lib", "shows"))], q))
+        if p == "/UserItems/Resume":
+            items = [dict(v) for v in ITEMS.values() if v.get("UserData", {}).get("PlaybackPositionTicks")]
+            return self.send_json(self.page(items, q))
+        if p == "/Shows/NextUp":
+            items = []
+            for s in all_of_type("Series"):
+                eps = [v for v in ITEMS.values() if v["Type"] == "Episode" and v["SeriesId"] == s["Id"]]
+                eps.sort(key=lambda e: (e["ParentIndexNumber"], e["IndexNumber"]))
+                nxt = next((e for e in eps if not e["UserData"]["Played"] and not e["UserData"]["PlaybackPositionTicks"]), None)
+                if nxt:
+                    items.append(dict(nxt))
+            return self.send_json(self.page(items, q))
+        if p == "/Items/Latest":
+            parent = q.get("parentId", [""])[0]
+            kids = [item_by_id(i) for i in CHILDREN.get(parent, [])]
+            kids.sort(key=lambda x: x.get("DateCreated", ""), reverse=True)
+            return self.send_json(kids)
+        if p == "/Items":
+            parent = q.get("parentId", [None])[0]
+            types = ",".join(q.get("includeItemTypes", [])).split(",") if q.get("includeItemTypes") else []
+            term = q.get("searchTerm", [None])[0]
+            if term:
+                items = [dict(v) for v in ITEMS.values() if v["Type"] in ("Movie", "Series", "Episode") and term.lower() in v["Name"].lower()]
+            elif parent and types:
+                items = [dict(v) for v in ITEMS.values() if v["Type"] in types and (parent in (nid("lib", "movies"), nid("lib", "shows")))]
+                items = [i for i in items if i["Id"] in CHILDREN.get(parent, [])]
+            else:
+                items = [item_by_id(i) for i in CHILDREN.get(parent, [])]
+            items.sort(key=lambda x: x["Name"])
+            return self.send_json(self.page(items, q))
+        m = re.match(r"^/Shows/([^/]+)/Seasons$", p)
+        if m:
+            return self.send_json(self.page([item_by_id(i) for i in CHILDREN.get(m.group(1), [])], q))
+        m = re.match(r"^/Shows/([^/]+)/Episodes$", p)
+        if m:
+            season = q.get("seasonId", [None])[0]
+            seasons = [season] if season else CHILDREN.get(m.group(1), [])
+            eps = [item_by_id(e) for s in seasons for e in CHILDREN.get(s, [])]
+            return self.send_json(self.page(eps, q))
+        m = re.match(r"^/MediaSegments/([^/]+)$", p)
+        if m:
+            it = ITEMS.get(m.group(1), {})
+            segs = [{"Id": uuid.uuid4().hex, "ItemId": m.group(1), "Type": "Intro",
+                     "StartTicks": 5 * TICKS, "EndTicks": 25 * TICKS}] if it.get("Type") == "Episode" else []
+            return self.send_json({"Items": segs, "TotalRecordCount": len(segs), "StartIndex": 0})
+        m = re.match(r"^/Items/([^/]+)/Images/([A-Za-z]+)", p)
+        if m:
+            it = ITEMS.get(m.group(1), {})
+            kind = m.group(2)
+            tag = q.get("tag", [""])[0] or "0"
+            idx = int(re.sub(r"\D", "", tag) or 0) % len(FRAMES)
+            if kind == "Logo":
+                return self.send_json({"error": "no logo"}, 404)
+            path = FRAMES[idx][1] if kind in ("Backdrop", "Thumb") or it.get("Type") == "Episode" else FRAMES[idx][0]
+            data = open(path, "rb").read()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            if not head:
+                self.wfile.write(data)
+            return
+        m = re.match(r"^/Items/([^/]+)$", p)
+        if m:
+            it = item_by_id(m.group(1))
+            return self.send_json(it) if it else self.send_json({"error": "not found"}, 404)
+        m = re.match(r"^/(Videos|Audio)/([^/]+)/stream", p)
+        if m:
+            return self.stream(head)
+        self.send_json({"error": "not found", "path": p}, 404)
+
+    def stream(self, head):
+        size = os.path.getsize(VIDEO)
+        rng = self.headers.get("Range")
+        start, end = 0, size - 1
+        if rng and rng.startswith("bytes="):
+            a, _, b = rng[6:].partition("-")
+            start = int(a) if a else 0
+            end = int(b) if b else size - 1
+        length = end - start + 1
+        self.send_response(206 if rng else 200)
+        self.send_header("Content-Type", "video/x-matroska")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        if rng:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        if head:
+            return
+        with open(VIDEO, "rb") as f:
+            f.seek(start)
+            left = length
+            try:
+                while left > 0:
+                    chunk = f.read(min(1 << 16, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+
+def main():
+    global VIDEO
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--video", required=True)
+    ap.add_argument("--port", type=int, default=8097)
+    ap.add_argument("--frames-dir", default=os.path.join(tempfile.gettempdir(), "mock_jellyfin_frames"))
+    a = ap.parse_args()
+    VIDEO = a.video
+    os.makedirs(a.frames_dir, exist_ok=True)
+    make_frames(VIDEO, a.frames_dir)
+    build_library()
+    srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
+    print(f"mock jellyfin on http://127.0.0.1:{a.port} ({len(ITEMS)} items)", flush=True)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

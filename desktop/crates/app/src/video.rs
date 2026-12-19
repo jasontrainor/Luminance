@@ -28,8 +28,10 @@ pub fn attach<T: ComponentHandle + 'static>(ui: &T, player: Rc<Player>) -> Resul
     let video_ready = Rc::new(Cell::new(false));
     let mut render_ctx: Option<RenderContext<'static>> = None;
     let mut gl_fns: Option<gl::Gl> = None;
-    // Debug aid: JF_FE_SNAPSHOT=/some/dir saves a frame of the window every 5 s (up to 8).
+    // Debug aid: JF_FE_SNAPSHOT=/some/dir saves a frame of the window every
+    // JF_FE_SNAPSHOT_EVERY seconds (default 5), up to 12 frames.
     let snapshot_dir = std::env::var_os("JF_FE_SNAPSHOT").map(std::path::PathBuf::from);
+    let every = std::env::var("JF_FE_SNAPSHOT_EVERY").ok().and_then(|s| s.parse::<f64>().ok()).unwrap_or(5.0);
     let mut snapshots_taken = 0u32;
     let mut last_snapshot = Instant::now();
     let window = ui.as_weak();
@@ -78,8 +80,8 @@ pub fn attach<T: ComponentHandle + 'static>(ui: &T, player: Rc<Player>) -> Resul
                 ctx.report_swap();
             }
             if let (Some(dir), Some(g), Some(ui)) = (&snapshot_dir, gl_fns, window.upgrade())
-                && snapshots_taken < 8
-                && last_snapshot.elapsed() >= Duration::from_secs(5)
+                && snapshots_taken < 12
+                && last_snapshot.elapsed() >= Duration::from_secs_f64(every)
             {
                 last_snapshot = Instant::now();
                 snapshots_taken += 1;

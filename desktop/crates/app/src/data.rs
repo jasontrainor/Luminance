@@ -80,7 +80,8 @@ impl From<&Item> for Media {
             directors,
             played: i.is_played(),
             favorite: i.is_favorite(),
-            progress: i.progress(),
+            // Partly watched only: a finished item shows a check mark, not a full bar.
+            progress: if i.resume_seconds() > 0.0 { i.progress() } else { 0.0 },
             resume: i.resume_seconds(),
             unplayed: ud.and_then(|u| u.unplayed_item_count),
             is_folder: i.is_folder.unwrap_or(false),
@@ -237,6 +238,12 @@ mod tests {
         assert_eq!(e.wide_subtitle(), "S1E1 · Born to Be Beavers");
         assert_eq!(e.meta_line(), "S1E1  ·  Born to Be Beavers  ·  1997  ·  22 min");
         assert!(e.is_playable());
+    }
+
+    #[test]
+    fn watched_items_show_watched() {
+        let e = Media { played: true, ..episode() };
+        assert!(e.meta_line().ends_with("Watched"));
     }
 
     #[test]

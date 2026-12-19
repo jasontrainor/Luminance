@@ -127,6 +127,7 @@ export component PlayerOverlay inherits Rectangle {
 
     // Skip intro / credits: bottom right, visible even with the overlay hidden.
     if root.skip-label != "": FocusButton {
+        width: 210px * Theme.s;
         x: parent.width - self.width - Theme.pad;
         y: parent.height - (root.overlay-visible ? 290px : 110px) * Theme.s;
         animate y { duration: 180ms; }

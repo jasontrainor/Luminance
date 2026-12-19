@@ -43,13 +43,12 @@ export component ItemScreen inherits Rectangle {
         has-image: root.detail.has-backdrop;
     }
 
-    // Shift everything up when browsing episodes so the strip has room.
-    property <length> shift: root.detail.is-series && root.focus-zone >= 1 ? 150px * Theme.s : 0;
+    // While an episode is focused, the text block describes it instead of the series.
+    property <bool> showing-episode: root.focus-zone == 2 && root.episode-title != "";
 
     content := VerticalLayout {
         x: Theme.pad;
-        y: 70px * Theme.s - root.shift;
-        animate y { duration: Theme.smooth; easing: ease-out; }
+        y: 70px * Theme.s;
         width: min(parent.width * 0.62, 900px * Theme.s);
         spacing: 12px * Theme.s;
         alignment: start;
@@ -68,8 +67,13 @@ export component ItemScreen inherits Rectangle {
             color: Theme.text;
             wrap: word-wrap;
         }
-        Text { text: root.detail.meta; font-size: Theme.fs-body; color: Theme.text-dim; }
-        if root.detail.tagline != "": Text {
+        Text {
+            text: root.showing-episode ? root.episode-title : root.detail.meta;
+            font-size: Theme.fs-body;
+            font-weight: root.showing-episode ? 600 : 400;
+            color: root.showing-episode ? Theme.text : Theme.text-dim;
+        }
+        if root.detail.tagline != "" && !root.showing-episode: Text {
             text: root.detail.tagline;
             font-size: Theme.fs-body;
             font-italic: true;
@@ -77,12 +81,13 @@ export component ItemScreen inherits Rectangle {
             wrap: word-wrap;
         }
         Text {
-            text: root.detail.overview;
+            text: root.showing-episode ? root.episode-overview : root.detail.overview;
             font-size: Theme.fs-body;
             color: Theme.text-dim;
             wrap: word-wrap;
             overflow: elide;
-            max-height: 5 * Theme.fs-body * 1.45;
+            // Series leave room for the seasons and episodes below.
+            max-height: (root.detail.is-series ? 3 : 5) * Theme.fs-body * 1.45;
         }
         if root.detail.genres != "": Text { text: root.detail.genres; font-size: Theme.fs-small; color: Theme.text-faint; }
         if root.detail.cast != "": Text {
@@ -110,7 +115,7 @@ export component ItemScreen inherits Rectangle {
 
     if root.detail.is-series: Rectangle {
         y: parent.height - self.height;
-        height: 380px * Theme.s;
+        height: 320px * Theme.s;
 
         // Season tabs.
         HorizontalLayout {
@@ -146,6 +151,7 @@ export component ItemScreen inherits Rectangle {
             animate x { duration: Theme.smooth; easing: ease-out; }
             for ep[i] in root.episodes: Card {
                 x: i * (Theme.wide-w + Theme.gap);
+                y: 0;
                 card: ep;
                 wide: true;
                 focused: root.focus-zone == 2 && root.focus-index == i;
@@ -154,20 +160,5 @@ export component ItemScreen inherits Rectangle {
             }
         }
 
-        if root.focus-zone == 2: VerticalLayout {
-            x: Theme.pad;
-            y: 64px * Theme.s + Theme.wide-h + 64px * Theme.s;
-            width: min(parent.width - 2 * Theme.pad, 1000px * Theme.s);
-            spacing: 4px * Theme.s;
-            Text { text: root.episode-title; font-size: Theme.fs-body; font-weight: 600; color: Theme.text; overflow: elide; }
-            Text {
-                text: root.episode-overview;
-                font-size: Theme.fs-small;
-                color: Theme.text-dim;
-                wrap: word-wrap;
-                overflow: elide;
-                max-height: 2 * Theme.fs-small * 1.5;
-            }
-        }
     }
 }
