@@ -123,10 +123,11 @@ impl Settings {
     pub fn migrate_old_dirs() {
         for base in [dirs::config_dir(), dirs::cache_dir()].into_iter().flatten() {
             let (old, new) = (base.join("jf_fe"), base.join("luminance"));
-            if old.is_dir() && !new.exists() {
-                if let Err(e) = std::fs::rename(&old, &new) {
-                    eprintln!("moving {} to {}: {e}", old.display(), new.display());
-                }
+            if old.is_dir()
+                && !new.exists()
+                && let Err(e) = std::fs::rename(&old, &new)
+            {
+                eprintln!("moving {} to {}: {e}", old.display(), new.display());
             }
         }
     }
