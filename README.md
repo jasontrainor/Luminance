@@ -15,23 +15,52 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
 
 ## Features
 
+**Sound**
 - **Sound presets** that switch instantly while playing: Normalize, Night (loud scenes quieter,
-  quiet voices louder) and Dialog boost (clearer voices; folds surround to stereo with the centre
-  raised). Remembered per show. Every preset ends in a limiter so nothing clips.
-- **Volume** of the app itself (not the system): mouse wheel or touchpad over the video, 5% a
-  notch, up to 130%. Remembered per show (Settings → Remember volume per show).
-- Home with Continue Watching, Next Up and Latest per library; library grids; search; series
-  pages with seasons and episodes. Lists scroll with the wheel, touchpad or drag; rows and
-  episode strips also have ‹ › buttons.
-- **Sort and filter** each library: sort by name, rating, date added, date played, release date,
-  runtime and more; filter by watched state, favourites, genres, years, parental rating, tags,
-  features (subtitles, trailer, extras, theme song/video), video (4K, HD, SD, 3D, Blu-ray, DVD),
-  series status and first letter. Remembered per library.
-- Skip intro / recap / credits buttons from Jellyfin media segments.
-- Next episode plays automatically.
-- Direct play of nearly everything (mpv), hardware decoding, progress reported to the server.
-- Quick Connect sign-in (approve from your phone), and server discovery on the LAN.
-- Start in a window or full screen (Settings); F11 / double-click switches for now only.
+  quiet voices louder), Dialog boost and Custom (your own compressor values). Remembered per
+  show; every preset ends in a limiter so nothing clips.
+- **App volume** (not the system's): mouse wheel over the video, the volume bar, or the phone.
+  Remembered per show.
+- **Output device, speaker layout** (stereo, 5.1, 7.1) and **passthrough** of Dolby Digital,
+  Dolby Digital Plus, TrueHD, DTS and DTS-HD to a receiver or soundbar.
+- **Speaker test**: a burst of noise from each speaker in turn, with a room diagram.
+
+**Picture**
+- Hardware decoding, picture quality (fast / balanced / high), smooth motion, and
+  **refresh-rate matching** on KDE Plasma (23.976 Hz for film, back afterwards).
+
+**Languages and subtitles**
+- Preferred audio and subtitle languages; subtitles Smart (on when the audio isn't your
+  language, else only for foreign parts), Always, Foreign parts only or Off.
+- Subtitle size, font, colour, background and position, with a live preview.
+- **Find subtitles** online and download them through the server, from the player.
+
+**Playing**
+- Redesigned controls: seek bar with **preview frames** (trickplay) and time preview, back
+  button, volume bar, tooltips; the More panel has speed, audio and subtitle timing,
+  aspect ratio, zoom, chapters, versions and streaming quality.
+- Skip intro / recap / credits (or skip intros automatically); **Up next** with a countdown at
+  the credits; **Are you still watching?** after a few episodes in a row.
+- Direct play of nearly everything (mpv); optional streaming-quality cap (server converts).
+- **Play on another device** (hand over to a phone, TV or browser) and **SyncPlay** (watch
+  together with other Jellyfin apps).
+- Casting from other Jellyfin apps to Luminance; MPRIS media keys.
+
+**Browsing**
+- Home with Continue Watching, Next Up, Upcoming episodes, Favourites and Latest per library,
+  in your order; libraries can be hidden.
+- Library grids with **sort and filter** (watched state, favourites, genres, years, parental
+  rating, tags, features, video quality, series status, first letter), remembered per library.
+- Film and show pages with **cast & crew** (each opens a page of their work), **extras and
+  trailers** (online trailers through yt-dlp), **more like this**, and optional theme music.
+- Favourites, Playlists (add to playlist, Play all), Collections and **Live TV** (channels,
+  guide, recordings) tabs; search by films, shows, episodes or people.
+
+**Everything else**
+- Mouse, keyboard, any gamepad, or the phone remote; on-screen keyboard.
+- Quick Connect sign-in and LAN discovery; **several saved accounts** to switch between;
+  approve another device's Quick Connect code.
+- Start in a window or full screen; 12/24-hour clock.
 - Opens to cached data at once, then refreshes from the server.
 
 ## Build and run (desktop)

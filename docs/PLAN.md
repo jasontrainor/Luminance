@@ -167,6 +167,15 @@ Direction (to confirm with mockups before building screens):
   logo in the app and as icons; per-show volume, wheel volume; redesigned player controls;
   remote self-update from GitHub releases (signed with a release key).
 
+- 2026-12-20 (second round): Settings in sections; audio output, speakers, passthrough and a
+  speaker test; video settings and KDE refresh-rate matching; languages and subtitle
+  look; playback options (skip lengths, intros, Up next, still watching, quality, versions);
+  player More panel (speed, timing, aspect, zoom, chapters); trickplay previews; subtitle
+  download; saved accounts and Quick Connect approval; Home layout; cast/people pages,
+  extras, trailers, similar, theme music; Favourites/Playlists/Collections/Live TV tabs;
+  search by kind; play on another device; SyncPlay. Interface language is English only
+  (translations would be needed for others).
+
 **Verified**
 - Against the real server (12.4.0): discovery and Quick Connect code shown.
 - Against `tools/mock_jellyfin.py`: every screen by scripted runs and GPU snapshots; playback
