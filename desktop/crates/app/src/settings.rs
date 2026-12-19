@@ -13,6 +13,37 @@ pub enum StartMode {
     Fullscreen,
 }
 
+/// The Custom sound preset's compressor values.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct CustomSound {
+    pub threshold_db: f32,
+    pub ratio: f32,
+    pub attack_ms: f32,
+    pub release_ms: f32,
+    pub makeup_db: f32,
+}
+
+impl Default for CustomSound {
+    fn default() -> Self {
+        let p = player::CompressorParams::NIGHT;
+        Self { threshold_db: p.threshold_db, ratio: p.ratio, attack_ms: p.attack_ms, release_ms: p.release_ms, makeup_db: p.makeup_db }
+    }
+}
+
+impl CustomSound {
+    pub fn params(&self) -> player::CompressorParams {
+        player::CompressorParams {
+            threshold_db: self.threshold_db,
+            ratio: self.ratio,
+            attack_ms: self.attack_ms,
+            release_ms: self.release_ms,
+            makeup_db: self.makeup_db,
+        }
+        .clamped()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Settings {
@@ -31,6 +62,8 @@ pub struct Settings {
     pub device_id: String,
     /// Let the phone remote connect.
     pub remote_enabled: bool,
+    /// Values for the Custom sound preset.
+    pub custom_sound: CustomSound,
 }
 
 impl Default for Settings {
@@ -44,6 +77,7 @@ impl Default for Settings {
             audio_presets: BTreeMap::new(),
             device_id: String::new(),
             remote_enabled: true,
+            custom_sound: CustomSound::default(),
         }
     }
 }

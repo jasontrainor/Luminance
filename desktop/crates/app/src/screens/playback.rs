@@ -19,6 +19,37 @@ pub enum Panel {
     Audio,
     Subtitles,
     Sound,
+    /// Sliders for the Custom sound preset.
+    Custom,
+}
+
+/// Custom sound rows: (label, step, min, max, unit, what it does).
+const CUSTOM_ROWS: [(&str, f32, f32, f32, &str, &str); 5] = [
+    ("Threshold", 2.0, -60.0, 0.0, "dB", "Sounds louder than this get turned down"),
+    ("Ratio", 0.5, 1.0, 20.0, ":1", "How hard loud sounds are turned down"),
+    ("Attack", 5.0, 1.0, 200.0, "ms", "How fast it reacts to a loud sound"),
+    ("Release", 25.0, 25.0, 2000.0, "ms", "How fast it lets go afterwards"),
+    ("Makeup gain", 1.0, 0.0, 24.0, "dB", "Raises everything after compressing"),
+];
+
+fn custom_value(c: &crate::settings::CustomSound, i: usize) -> f32 {
+    match i {
+        0 => c.threshold_db,
+        1 => c.ratio,
+        2 => c.attack_ms,
+        3 => c.release_ms,
+        _ => c.makeup_db,
+    }
+}
+
+fn set_custom_value(c: &mut crate::settings::CustomSound, i: usize, v: f32) {
+    match i {
+        0 => c.threshold_db = v,
+        1 => c.ratio = v,
+        2 => c.attack_ms = v,
+        3 => c.release_ms = v,
+        _ => c.makeup_db = v,
+    }
 }
 
 pub struct PlaybackData {
@@ -82,8 +113,8 @@ impl App {
             .audio_presets
             .get(&preset_key)
             .filter(|_| self.settings.remember_audio_preset)
-            .and_then(|k| AudioPreset::from_key(k))
-            .or_else(|| AudioPreset::from_key(&self.settings.default_audio_preset))
+            .and_then(|k| self.preset_from_key(k))
+            .or_else(|| self.preset_from_key(&self.settings.default_audio_preset))
             .unwrap_or_default();
         if let Err(e) = self.player.set_audio_preset(preset) {
             eprintln!("audio preset: {e}");
@@ -428,7 +459,7 @@ impl App {
         let p = ui.global::<PlayerState>();
         let model = App::buttons(&list.iter().map(|(id, l, i)| (*id, l.as_str(), *i)).collect::<Vec<_>>());
         p.set_controls(model);
-        p.set_focus_zone(zone);
+        p.set_focus_zone(if self.playback.as_ref().is_some_and(|pb| pb.panel.is_some()) { 2 } else { zone });
         p.set_focus_index(index);
     }
 
@@ -436,14 +467,34 @@ impl App {
         match panel {
             Panel::Sound => {
                 let current = self.player.audio_preset();
-                AudioPreset::BUILT_IN
+                let mut list: Vec<ChoiceVm> = AudioPreset::BUILT_IN
                     .iter()
                     .map(|p| ChoiceVm {
                         label: p.label().into(),
                         detail: preset_description(*p).into(),
                         selected: *p == current,
                     })
-                    .collect()
+                    .collect();
+                list.push(ChoiceVm {
+                    label: "Custom…".into(),
+                    detail: "Set the compressor yourself".into(),
+                    selected: matches!(current, AudioPreset::Custom(_)),
+                });
+                list
+            }
+            Panel::Custom => {
+                let c = &self.settings.custom_sound;
+                let mut list: Vec<ChoiceVm> = CUSTOM_ROWS
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (label, _, _, _, unit, what))| {
+                        let v = custom_value(c, i);
+                        let value = if *unit == ":1" { format!("{v:.1}:1") } else { format!("{v:.0} {unit}") };
+                        ChoiceVm { label: format!("{label}   ‹ {value} ›").into(), detail: (*what).into(), selected: false }
+                    })
+                    .collect();
+                list.push(ChoiceVm { label: "Done".into(), detail: "← → change the focused value".into(), selected: false });
+                list
             }
             Panel::Audio | Panel::Subtitles => {
                 let kind = if panel == Panel::Audio { TrackKind::Audio } else { TrackKind::Subtitle };
@@ -479,6 +530,7 @@ impl App {
             Some(panel) => {
                 p.set_panel_title(match panel {
                     Panel::Sound => "Sound",
+                    Panel::Custom => "Custom sound",
                     Panel::Audio => "Audio track",
                     Panel::Subtitles => "Subtitles",
                 }.into());
@@ -489,6 +541,8 @@ impl App {
             None => p.set_panel_open(false),
         }
         p.set_overlay_visible(pb.overlay);
+        // Only one thing looks focused: the panel while it's open.
+        p.set_focus_zone(if pb.panel.is_some() { 2 } else { pb.zone });
     }
 
     fn choose_in_panel(&mut self, i: i32) {
@@ -497,6 +551,22 @@ impl App {
             Panel::Sound => {
                 if let Some(p) = AudioPreset::BUILT_IN.get(i as usize).copied() {
                     self.set_audio_preset(p);
+                } else {
+                    self.set_audio_preset(AudioPreset::Custom(self.settings.custom_sound.params()));
+                    self.open_panel(Panel::Custom);
+                    if let Some(pb) = self.playback.as_mut() {
+                        pb.panel_focus = 0;
+                    }
+                    return self.sync_panel();
+                }
+            }
+            Panel::Custom => {
+                if i as usize >= CUSTOM_ROWS.len() {
+                    // Done.
+                } else {
+                    // Select on a value steps it up, like Right.
+                    self.adjust_custom(i as usize, 1.0);
+                    return;
                 }
             }
             Panel::Audio => {
@@ -515,6 +585,34 @@ impl App {
             pb.panel = None;
         }
         self.sync_panel();
+    }
+
+    /// Steps one Custom value and applies it at once.
+    fn adjust_custom(&mut self, row: usize, dir: f32) {
+        let (_, step, min, max, ..) = CUSTOM_ROWS[row];
+        let v = (custom_value(&self.settings.custom_sound, row) + step * dir).clamp(min, max);
+        set_custom_value(&mut self.settings.custom_sound, row, v);
+        let p = AudioPreset::Custom(self.settings.custom_sound.params());
+        if let Err(e) = self.player.set_audio_preset(p) {
+            self.notify(format!("Sound: {e}"));
+        }
+        if let Some(pb) = self.playback.as_ref()
+            && self.settings.remember_audio_preset
+        {
+            self.settings.audio_presets.insert(pb.preset_key.clone(), "custom".into());
+        }
+        self.save_settings();
+        self.sync_panel();
+        self.sync_player_controls();
+    }
+
+    /// Preset by settings name, including the user's Custom values.
+    pub fn preset_from_key(&self, key: &str) -> Option<AudioPreset> {
+        if key == "custom" {
+            Some(AudioPreset::Custom(self.settings.custom_sound.params()))
+        } else {
+            AudioPreset::from_key(key)
+        }
     }
 
     /// Applies a sound preset now and remembers it for this show/movie.
@@ -583,6 +681,10 @@ impl App {
                 Nav::Select => {
                     let f = pb.panel_focus;
                     return self.choose_in_panel(f);
+                }
+                Nav::Left | Nav::Right if panel == Panel::Custom && (pb.panel_focus as usize) < CUSTOM_ROWS.len() => {
+                    let f = pb.panel_focus as usize;
+                    return self.adjust_custom(f, if nav == Nav::Left { -1.0 } else { 1.0 });
                 }
                 Nav::Back | Nav::Left | Nav::Menu => pb.panel = None,
                 Nav::PlayPause => {
