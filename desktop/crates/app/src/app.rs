@@ -1,0 +1,475 @@
+//! The controller: owns all app state on the UI thread, turns navigation into focus changes,
+//! starts async work on the tokio runtime and applies the results back on the UI thread.
+
+use crate::data::Media;
+use crate::images::{ImageCache, ImageKey};
+use crate::nav::Nav;
+use crate::settings::Settings;
+use crate::{ButtonVm, CardVm, MainWindow, Screen, Tabs};
+use jellyfin_client::{DeviceInfo, ImageType, JellyfinClient};
+use player::Player;
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel, Weak};
+use std::cell::{Cell, RefCell};
+use std::future::Future;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+pub use crate::screens::grid::GridData;
+pub use crate::screens::home::HomeData;
+pub use crate::screens::item::ItemData;
+pub use crate::screens::login::LoginData;
+pub use crate::screens::playback::PlaybackData;
+
+thread_local! {
+    static APP: RefCell<Option<Rc<RefCell<App>>>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` with the app, on the UI thread. If the app is already borrowed (a callback fired
+/// while the app was updating the UI), `f` runs right after instead of panicking.
+pub fn with_app(f: impl FnOnce(&mut App) + 'static) {
+    let app = APP.with(|a| a.borrow().clone());
+    let Some(app) = app else { return };
+    match app.try_borrow_mut() {
+        Ok(mut a) => f(&mut a),
+        Err(_) => slint::Timer::single_shot(Duration::ZERO, move || with_app(f)),
+    }
+}
+
+/// One entry of the tab bar.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Tab {
+    Home,
+    Library { id: String, name: String, collection_type: String },
+    Search,
+    Settings,
+}
+
+impl Tab {
+    pub fn label(&self) -> String {
+        match self {
+            Tab::Home => "Home".into(),
+            Tab::Library { name, .. } => name.clone(),
+            Tab::Search => "Search".into(),
+            Tab::Settings => "Settings".into(),
+        }
+    }
+}
+
+pub struct App {
+    pub ui: Weak<MainWindow>,
+    pub rt: tokio::runtime::Handle,
+    pub player: Rc<Player>,
+    pub video_ready: Rc<Cell<bool>>,
+    pub settings: Settings,
+    pub device: DeviceInfo,
+    pub client: Option<JellyfinClient>,
+    pub images: ImageCache,
+
+    pub screen: Screen,
+    /// Screens to return to with Back.
+    pub history: Vec<Screen>,
+    pub tabs: Vec<Tab>,
+    pub active_tab: usize,
+    pub tab_focus: usize,
+
+    pub home: HomeData,
+    pub grid: GridData,
+    pub item: ItemData,
+    pub login: LoginData,
+    pub playback: Option<PlaybackData>,
+    pub settings_focus: i32,
+
+    pub remote: Option<remote_server::RemoteHandle>,
+    pub remote_shared: crate::remote::SharedClient,
+    pub remote_status: String,
+    pub gamepad: Option<String>,
+    pub last_activity: Instant,
+    notice_until: Option<Instant>,
+    /// Bumped on every screen change so late async results for an old screen are dropped.
+    pub generation: u64,
+}
+
+impl App {
+    pub fn install(app: App) -> Rc<RefCell<App>> {
+        let rc = Rc::new(RefCell::new(app));
+        APP.with(|a| *a.borrow_mut() = Some(rc.clone()));
+        rc
+    }
+
+    pub fn new(
+        ui: &MainWindow,
+        rt: tokio::runtime::Handle,
+        player: Rc<Player>,
+        video_ready: Rc<Cell<bool>>,
+        settings: Settings,
+    ) -> App {
+        let device = DeviceInfo {
+            client: "jf_fe".into(),
+            device: hostname_or("Desktop"),
+            device_id: settings.device_id.clone(),
+            version: env!("CARGO_PKG_VERSION").into(),
+        };
+        App {
+            ui: ui.as_weak(),
+            rt,
+            player,
+            video_ready,
+            settings,
+            device,
+            client: None,
+            images: ImageCache::new(160),
+            screen: Screen::Login,
+            history: Vec::new(),
+            tabs: vec![Tab::Home, Tab::Search, Tab::Settings],
+            active_tab: 0,
+            tab_focus: 0,
+            home: HomeData::default(),
+            grid: GridData::default(),
+            item: ItemData::default(),
+            login: LoginData::default(),
+            playback: None,
+            settings_focus: 0,
+            remote: None,
+            remote_shared: Default::default(),
+            remote_status: "Off".into(),
+            gamepad: None,
+            last_activity: Instant::now(),
+            notice_until: None,
+            generation: 0,
+        }
+    }
+
+    pub fn ui(&self) -> Option<MainWindow> {
+        self.ui.upgrade()
+    }
+
+    // ---------------------------------------------------------------- async plumbing
+
+    /// Runs `fut` on the runtime, then `then` with its output on the UI thread.
+    pub fn spawn<T: Send + 'static>(
+        &self,
+        fut: impl Future<Output = T> + Send + 'static,
+        then: impl FnOnce(&mut App, T) + Send + 'static,
+    ) {
+        self.rt.spawn(async move {
+            let v = fut.await;
+            let _ = slint::invoke_from_event_loop(move || with_app(move |app| then(app, v)));
+        });
+    }
+
+    /// Like [`App::spawn`], but drops the result if the screen changed in the meantime.
+    pub fn spawn_for_screen<T: Send + 'static>(
+        &self,
+        fut: impl Future<Output = T> + Send + 'static,
+        then: impl FnOnce(&mut App, T) + Send + 'static,
+    ) {
+        let generation = self.generation;
+        self.spawn(fut, move |app, v| {
+            if app.generation == generation {
+                then(app, v);
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- images
+
+    /// The image for `key` if decoded, otherwise starts loading it and returns None.
+    /// When it arrives, every model showing it is patched (see `image_arrived`).
+    pub fn image(&mut self, key: &ImageKey) -> Option<Image> {
+        if let Some(img) = self.images.get(key) {
+            return Some(img);
+        }
+        if self.images.should_load(key)
+            && let Some(client) = self.client.clone()
+        {
+            let k = key.clone();
+            self.rt.spawn(async move {
+                let bytes = client.image_bytes(&k.item_id, k.kind, k.tag.as_deref(), k.width).await.ok();
+                let buffer = match bytes {
+                    Some(b) => tokio::task::spawn_blocking(move || crate::images::decode(&b)).await.ok().flatten(),
+                    None => None,
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    with_app(move |app| {
+                        if let Some(img) = app.images.insert(k.clone(), buffer) {
+                            app.image_arrived(&k, img);
+                        }
+                    })
+                });
+            });
+        }
+        None
+    }
+
+    fn image_arrived(&mut self, key: &ImageKey, img: Image) {
+        self.home_image_arrived(key, &img);
+        self.grid_image_arrived(key, &img);
+        self.item_image_arrived(key, &img);
+    }
+
+    /// Card for an item. Wide cards use a landscape thumb; posters use the primary image.
+    pub fn card(&mut self, m: &Media, wide: bool) -> (CardVm, Option<ImageKey>) {
+        let key = if wide { m.thumb_key(560) } else { m.poster_key(360) };
+        let image = key.as_ref().and_then(|k| self.image(k));
+        let subtitle = if wide { m.wide_subtitle() } else { m.poster_subtitle() };
+        (
+            CardVm {
+                id: m.id.clone().into(),
+                title: if wide { m.wide_title() } else { m.name.clone() }.into(),
+                subtitle: subtitle.into(),
+                has_image: image.is_some(),
+                image: image.unwrap_or_default(),
+                progress: m.progress,
+                played: m.played && !m.is_folder,
+                badge: m.unplayed.filter(|n| *n > 0).map(|n| n.to_string()).unwrap_or_default().into(),
+            },
+            key,
+        )
+    }
+
+    /// Sets the image on matching cards of a model.
+    pub fn patch_cards(model: &VecModel<CardVm>, keys: &[Option<ImageKey>], key: &ImageKey, img: &Image) {
+        for (i, k) in keys.iter().enumerate() {
+            if k.as_ref() == Some(key)
+                && let Some(mut c) = model.row_data(i)
+            {
+                c.image = img.clone();
+                c.has_image = true;
+                model.set_row_data(i, c);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- screens
+
+    pub fn show(&mut self, screen: Screen, remember: bool) {
+        if remember && self.screen != screen && self.screen != Screen::Login {
+            self.history.push(self.screen);
+            if self.history.len() > 30 {
+                self.history.remove(0);
+            }
+        }
+        self.screen = screen;
+        self.generation += 1;
+        if let Some(ui) = self.ui() {
+            ui.set_screen(screen);
+            ui.invoke_focus_root();
+        }
+        self.push_remote_state();
+    }
+
+    pub fn back(&mut self) {
+        match self.history.pop() {
+            Some(prev) => {
+                self.screen = prev;
+                self.generation += 1;
+                if let Some(ui) = self.ui() {
+                    ui.set_screen(prev);
+                    ui.invoke_focus_root();
+                }
+                // Refresh what may have changed (watched state, resume points).
+                match prev {
+                    Screen::Home => self.load_home(),
+                    Screen::Item => self.reload_item(),
+                    _ => {}
+                }
+                self.push_remote_state();
+            }
+            None if self.screen != Screen::Home && self.client.is_some() => self.open_tab(0),
+            None => {}
+        }
+    }
+
+    pub fn set_tabs(&mut self, libraries: Vec<Media>) {
+        let mut tabs = vec![Tab::Home];
+        for l in libraries {
+            // Video libraries only; music belongs to the sister music app.
+            if matches!(l.collection_type.as_str(), "movies" | "tvshows" | "homevideos" | "boxsets" | "musicvideos" | "") {
+                tabs.push(Tab::Library { id: l.id.clone(), name: l.name.clone(), collection_type: l.collection_type.clone() });
+            }
+        }
+        tabs.push(Tab::Search);
+        tabs.push(Tab::Settings);
+        self.tabs = tabs;
+        self.sync_tabs();
+    }
+
+    pub fn sync_tabs(&self) {
+        if let Some(ui) = self.ui() {
+            let t = ui.global::<Tabs>();
+            let labels: Vec<SharedString> = self.tabs.iter().map(|t| t.label().into()).collect();
+            t.set_tabs(ModelRc::new(VecModel::from(labels)));
+            t.set_active(self.active_tab as i32);
+            t.set_focus(self.tab_focus as i32);
+        }
+    }
+
+    pub fn open_tab(&mut self, i: usize) {
+        let Some(tab) = self.tabs.get(i).cloned() else { return };
+        self.active_tab = i;
+        self.tab_focus = i;
+        self.history.clear();
+        self.sync_tabs();
+        match tab {
+            Tab::Home => {
+                self.show(Screen::Home, false);
+                self.home.focus_row = self.home.focus_row.max(0);
+                self.load_home();
+            }
+            Tab::Library { id, name, collection_type } => self.open_library(&id, &name, &collection_type),
+            Tab::Search => self.open_search(),
+            Tab::Settings => {
+                self.show(Screen::Settings, false);
+                self.settings_focus = 0;
+                self.refresh_settings();
+            }
+        }
+    }
+
+    /// Tab bar navigation shared by the screens that show it. Returns true if handled.
+    pub fn tab_nav(&mut self, nav: Nav) -> bool {
+        match nav {
+            Nav::Left => {
+                self.tab_focus = self.tab_focus.saturating_sub(1);
+                self.sync_tabs();
+            }
+            Nav::Right => {
+                self.tab_focus = (self.tab_focus + 1).min(self.tabs.len().saturating_sub(1));
+                self.sync_tabs();
+            }
+            Nav::Select => self.open_tab(self.tab_focus),
+            _ => return false,
+        }
+        true
+    }
+
+    // ---------------------------------------------------------------- input
+
+    pub fn nav(&mut self, nav: Nav) {
+        self.last_activity = Instant::now();
+        match nav {
+            Nav::Fullscreen => return self.toggle_fullscreen(),
+            Nav::Home if self.client.is_some() && self.screen != Screen::Player => return self.open_tab(0),
+            Nav::Search if self.client.is_some() && self.screen != Screen::Player => {
+                if let Some(i) = self.tabs.iter().position(|t| *t == Tab::Search) {
+                    self.open_tab(i);
+                }
+                return;
+            }
+            Nav::Settings if self.client.is_some() => {
+                if let Some(i) = self.tabs.iter().position(|t| *t == Tab::Settings) {
+                    self.open_tab(i);
+                }
+                return;
+            }
+            Nav::PrevTab | Nav::NextTab if !matches!(self.screen, Screen::Player | Screen::Login) => {
+                let n = self.tabs.len();
+                let i = if nav == Nav::PrevTab { (self.active_tab + n - 1) % n } else { (self.active_tab + 1) % n };
+                return self.open_tab(i);
+            }
+            _ => {}
+        }
+        match self.screen {
+            Screen::Login => self.login_nav(nav),
+            Screen::Home => self.home_nav(nav),
+            Screen::Grid => self.grid_nav(nav),
+            Screen::Item => self.item_nav(nav),
+            Screen::Player => self.player_nav(nav),
+            Screen::Settings => self.settings_nav(nav),
+        }
+    }
+
+    /// Text typed on the phone remote goes into whichever text field is in use.
+    pub fn remote_text(&mut self, text: &str) {
+        match self.screen {
+            Screen::Grid if self.grid.search => self.search_text(text.to_string()),
+            Screen::Login => self.login_text(text),
+            _ => {}
+        }
+    }
+
+    pub fn toggle_fullscreen(&mut self) {
+        if let Some(ui) = self.ui() {
+            let full = !ui.window().is_fullscreen();
+            ui.window().set_fullscreen(full);
+            ui.set_is_fullscreen(full);
+        }
+    }
+
+    pub fn notify(&mut self, text: impl Into<String>) {
+        let text: String = text.into();
+        if let Some(ui) = self.ui() {
+            ui.set_notice(text.into());
+        }
+        self.notice_until = Some(Instant::now() + Duration::from_secs(4));
+    }
+
+    /// Called every 250 ms on the UI thread.
+    pub fn tick(&mut self) {
+        if let Some(t) = self.notice_until
+            && Instant::now() >= t
+        {
+            self.notice_until = None;
+            if let Some(ui) = self.ui() {
+                ui.set_notice(SharedString::new());
+            }
+        }
+        self.player_tick();
+        self.search_tick();
+        self.login_tick();
+    }
+
+    pub fn save_settings(&self) {
+        if let Err(e) = self.settings.save() {
+            eprintln!("settings: {e:#}");
+        }
+    }
+
+    pub fn buttons(list: &[(&str, &str, &str)]) -> ModelRc<ButtonVm> {
+        ModelRc::new(VecModel::from(
+            list.iter()
+                .map(|(id, label, icon)| ButtonVm { id: (*id).into(), label: (*label).into(), icon: (*icon).into() })
+                .collect::<Vec<_>>(),
+        ))
+    }
+}
+
+pub fn hostname_or(fallback: &str) -> String {
+    std::fs::read_to_string("/etc/hostname")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+/// "1:02:03" or "2:03".
+pub fn format_time(seconds: f64) -> String {
+    let s = seconds.max(0.0) as u64;
+    let (h, m, s) = (s / 3600, (s / 60) % 60, s % 60);
+    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+}
+
+/// "1 h 42 min" / "22 min".
+pub fn format_runtime(seconds: f64) -> String {
+    let min = (seconds / 60.0).round() as u64;
+    if min >= 60 { format!("{} h {} min", min / 60, min % 60) } else { format!("{min} min") }
+}
+
+/// Image key helper used by `Media`.
+pub fn key(item_id: &str, kind: ImageType, tag: Option<&str>, width: u32) -> ImageKey {
+    ImageKey { item_id: item_id.to_string(), kind, tag: tag.map(str::to_string), width }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_times() {
+        assert_eq!(format_time(0.0), "0:00");
+        assert_eq!(format_time(661.0), "11:01");
+        assert_eq!(format_time(3723.0), "1:02:03");
+        assert_eq!(format_runtime(1320.0), "22 min");
+        assert_eq!(format_runtime(6120.0), "1 h 42 min");
+    }
+}

@@ -1,14 +1,21 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+//! Jellyfin API client for the jf_fe desktop player.
+//!
+//! Built for speed on a TV UI: browse calls take a [`Source`] so the UI can draw the cached copy
+//! from disk instantly ([`Source::Cache`]) and then refresh it ([`Source::Network`]). Only the
+//! fields and image kinds a screen needs are requested, and images are fetched at display size
+//! and cached in memory and on disk.
+//!
+//! All methods are async and runtime-agnostic apart from needing tokio for file I/O; call them
+//! from a background tokio runtime, never from the UI thread.
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+#![warn(missing_docs)]
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+mod cache;
+mod client;
+mod error;
+mod models;
+mod profile;
+
+pub use client::{DeviceInfo, JellyfinClient, Session, Source, auth_header, default_cache_dir, normalize_server_url};
+pub use error::{Error, Result};
+pub use models::*;

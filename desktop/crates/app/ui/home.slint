@@ -1,0 +1,338 @@
+import { Theme } from "theme.slint";
+import { CardVm, RowVm, Card, Backdrop } from "components.slint";
+
+export struct HeroVm {
+    title: string,
+    logo: image,
+    has-logo: bool,
+    meta: string,
+    overview: string,
+    backdrop: image,
+    has-backdrop: bool,
+}
+
+// Top navigation: Home, each library, Search, Settings.
+export component TabBar inherits Rectangle {
+    in property <[string]> tabs;
+    in property <int> active;
+    in property <int> focused: -1;
+    callback hovered(int);
+    callback clicked(int);
+
+    height: 64px * Theme.s;
+    HorizontalLayout {
+        padding-left: Theme.pad - 14px * Theme.s;
+        spacing: 6px * Theme.s;
+        alignment: start;
+        for tab[i] in root.tabs: Rectangle {
+            height: 40px * Theme.s;
+            y: (parent.height - self.height) / 2;
+            width: label.preferred-width + 28px * Theme.s;
+            border-radius: self.height / 2;
+            background: i == root.focused ? Theme.focus : (i == root.active ? #ffffff1c : transparent);
+            animate background { duration: Theme.quick; }
+            label := Text {
+                text: tab;
+                font-size: Theme.fs-body;
+                font-weight: i == root.active || i == root.focused ? 600 : 400;
+                color: i == root.focused ? #0b0d12 : (i == root.active ? Theme.text : Theme.text-dim);
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.clicked(i); }
+                changed has-hover => { if (self.has-hover) { root.hovered(i); } }
+            }
+        }
+    }
+}
+
+// Hero text block for the focused item.
+export component Hero inherits VerticalLayout {
+    in property <HeroVm> hero;
+    spacing: 10px * Theme.s;
+    alignment: start;
+
+    if root.hero.has-logo: Image {
+        source: root.hero.logo;
+        height: 110px * Theme.s;
+        width: 420px * Theme.s;
+        image-fit: contain;
+        horizontal-alignment: left;
+    }
+    if !root.hero.has-logo: Text {
+        text: root.hero.title;
+        font-size: Theme.fs-hero;
+        font-weight: 800;
+        color: Theme.text;
+        wrap: word-wrap;
+        max-width: 760px * Theme.s;
+    }
+    Text {
+        text: root.hero.meta;
+        font-size: Theme.fs-body;
+        color: Theme.text-dim;
+    }
+    Text {
+        text: root.hero.overview;
+        font-size: Theme.fs-body;
+        color: Theme.text-dim;
+        wrap: word-wrap;
+        overflow: elide;
+        max-width: 720px * Theme.s;
+        max-height: 3 * Theme.fs-body * 1.45;
+    }
+}
+
+// Row heights, shared by the row layout and its scrolling.
+export global RowMetrics {
+    out property <length> title-h: 40px * Theme.s;
+    out property <length> text-h: 52px * Theme.s;
+    out property <length> row-gap: 28px * Theme.s;
+    pure public function height(wide: bool) -> length {
+        return self.title-h + (wide ? Theme.wide-h : Theme.poster-h) + self.text-h + self.row-gap;
+    }
+}
+
+export component HomeScreen inherits Rectangle {
+    in property <[RowVm]> rows;
+    in property <int> focus-row;        // -1: tab bar
+    in property <[string]> tabs;
+    in property <int> active-tab;
+    in property <int> focus-tab;
+    in property <HeroVm> hero;
+    in property <bool> loading;
+    in property <string> empty-text;
+
+    callback card-hovered(int, int);
+    callback card-clicked(int, int);
+    callback tab-hovered(int);
+    callback tab-clicked(int);
+    callback wheel(int);   // +1 down, -1 up
+
+    background: Theme.bg;
+
+    Backdrop {
+        source: root.hero.backdrop;
+        has-image: root.hero.has-backdrop;
+    }
+
+    TabBar {
+        y: 12px * Theme.s;
+        tabs: root.tabs;
+        active: root.active-tab;
+        focused: root.focus-row < 0 ? root.focus-tab : -1;
+        hovered(i) => { root.tab-hovered(i); }
+        clicked(i) => { root.tab-clicked(i); }
+    }
+
+    Hero {
+        x: Theme.pad;
+        y: 96px * Theme.s;
+        width: parent.width * 0.6;
+        height: rows-area.y - self.y - 16px * Theme.s;
+        hero: root.hero;
+    }
+
+    rows-area := Rectangle {
+        y: parent.height * 0.46;
+        height: parent.height - self.y;
+        clip: true;
+
+        // The focused row sits at the top of this area; rows above it scroll out.
+        property <length> scroll: root.row-y(max(0, root.focus-row));
+
+        TouchArea {
+            scroll-event(e) => {
+                if (e.delta-y < 0) { root.wheel(1); return accept; }
+                if (e.delta-y > 0) { root.wheel(-1); return accept; }
+                reject
+            }
+        }
+
+        inner := Rectangle {
+            y: -parent.scroll;
+            animate y { duration: Theme.smooth; easing: ease-out; }
+
+            for row[r] in root.rows: Rectangle {
+                property <length> card-w: row.wide ? Theme.wide-w : Theme.poster-w;
+                y: root.row-y(r);
+                height: RowMetrics.height(row.wide);
+                width: rows-area.width;
+                opacity: r < root.focus-row ? 0 : 1;
+                animate opacity { duration: Theme.smooth; }
+
+                Text {
+                    x: Theme.pad;
+                    y: 0;
+                    height: RowMetrics.title-h;
+                    text: row.title;
+                    font-size: Theme.fs-title * 0.8;
+                    font-weight: 700;
+                    color: r == root.focus-row ? Theme.text : Theme.text-dim;
+                    vertical-alignment: center;
+                }
+
+                strip := Rectangle {
+                    y: RowMetrics.title-h + 6px * Theme.s;
+                    x: Theme.pad - max(0, row.scroll-col) * (parent.card-w + Theme.gap);
+                    animate x { duration: Theme.smooth; easing: ease-out; }
+                    for card[c] in row.cards: Card {
+                        x: c * ((row.wide ? Theme.wide-w : Theme.poster-w) + Theme.gap);
+                        y: 0;
+                        card: card;
+                        wide: row.wide;
+                        focused: r == root.focus-row && c == row.focused-col;
+                        hovered => { root.card-hovered(r, c); }
+                        clicked => { root.card-clicked(r, c); }
+                    }
+                }
+            }
+        }
+    }
+
+    // Rows 0..leading-wide-rows are landscape (Continue Watching, Next Up); the rest are posters.
+    in property <int> leading-wide-rows;
+    pure function row-y(r: int) -> length {
+        let w = min(r, root.leading-wide-rows);
+        return w * RowMetrics.height(true) + (r - w) * RowMetrics.height(false);
+    }
+
+    if root.loading && root.rows.length == 0: Text {
+        y: parent.height * 0.6;
+        text: "Loading…";
+        color: Theme.text-faint;
+        font-size: Theme.fs-body;
+        horizontal-alignment: center;
+        width: parent.width;
+    }
+    if !root.loading && root.rows.length == 0 && root.empty-text != "": Text {
+        y: parent.height * 0.6;
+        text: root.empty-text;
+        color: Theme.text-faint;
+        font-size: Theme.fs-body;
+        horizontal-alignment: center;
+        width: parent.width;
+    }
+}
+
+// Grid of posters for a library, a folder or search results.
+export component GridScreen inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <[CardVm]> cards;
+    in property <int> focus-index;      // -1: header (tab bar / search box)
+    in property <[string]> tabs;
+    in property <int> active-tab;
+    in property <int> focus-tab;
+    in property <bool> loading;
+    in property <bool> wide;
+    in property <bool> show-search;
+    in-out property <string> search-text;
+    out property <int> columns: max(1, floor((self.width - 2 * Theme.pad + Theme.gap) / (card-w + Theme.gap)));
+
+    callback card-hovered(int);
+    callback card-clicked(int);
+    callback tab-hovered(int);
+    callback tab-clicked(int);
+    callback search-edited(string);
+    callback search-accepted();
+
+    // Bump to move keyboard focus into the search box.
+    in property <int> search-focus-request;
+    changed search-focus-request => { search-input.focus(); }
+
+    property <length> card-w: root.wide ? Theme.wide-w : Theme.poster-w;
+    property <length> card-h: (root.wide ? Theme.wide-h : Theme.poster-h) + 52px * Theme.s + Theme.gap * 1.5;
+
+    background: Theme.bg;
+
+    TabBar {
+        y: 12px * Theme.s;
+        tabs: root.tabs;
+        active: root.active-tab;
+        focused: root.focus-index < 0 && !root.show-search ? root.focus-tab : -1;
+        hovered(i) => { root.tab-hovered(i); }
+        clicked(i) => { root.tab-clicked(i); }
+    }
+
+    header := HorizontalLayout {
+        x: Theme.pad;
+        y: 84px * Theme.s;
+        width: parent.width - 2 * Theme.pad;
+        height: 60px * Theme.s;
+        spacing: Theme.gap;
+        if !root.show-search: Text {
+            text: root.title;
+            font-size: Theme.fs-title * 1.2;
+            font-weight: 800;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        if !root.show-search: Text {
+            text: root.subtitle;
+            font-size: Theme.fs-body;
+            color: Theme.text-faint;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            visible: root.show-search;
+            height: root.show-search ? 56px * Theme.s : 0;
+            border-radius: self.height / 2;
+            background: Theme.surface-hi;
+            border-width: 2px * Theme.s;
+            border-color: root.focus-index < 0 || search-input.has-focus ? Theme.focus : transparent;
+            HorizontalLayout {
+                padding-left: 24px * Theme.s;
+                padding-right: 24px * Theme.s;
+                spacing: 12px * Theme.s;
+                Text { text: "⌕"; font-size: Theme.fs-title; color: Theme.text-dim; vertical-alignment: center; }
+                search-input := TextInput {
+                    text <=> root.search-text;
+                    font-size: Theme.fs-title * 0.85;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    single-line: true;
+                    edited => { root.search-edited(self.text); }
+                    accepted => { root.search-accepted(); }
+                }
+            }
+            if root.search-text == "": Text {
+                x: 70px * Theme.s;
+                text: "Search movies, shows and episodes";
+                font-size: Theme.fs-title * 0.85;
+                color: Theme.text-faint;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    grid-area := Rectangle {
+        y: header.y + header.height + 20px * Theme.s;
+        height: parent.height - self.y;
+        clip: true;
+
+        property <int> focus-line: max(0, floor(root.focus-index / root.columns));
+        Rectangle {
+            y: 8px * Theme.s - max(0, parent.focus-line - 1) * root.card-h;
+            animate y { duration: Theme.smooth; easing: ease-out; }
+            for card[i] in root.cards: Card {
+                x: Theme.pad + mod(i, root.columns) * (root.card-w + Theme.gap);
+                y: floor(i / root.columns) * root.card-h;
+                card: card;
+                wide: root.wide;
+                focused: i == root.focus-index;
+                hovered => { root.card-hovered(i); }
+                clicked => { root.card-clicked(i); }
+            }
+        }
+    }
+
+    if root.loading && root.cards.length == 0: Text {
+        y: parent.height * 0.45;
+        width: parent.width;
+        horizontal-alignment: center;
+        text: "Loading…";
+        color: Theme.text-faint;
+        font-size: Theme.fs-body;
+    }
+}

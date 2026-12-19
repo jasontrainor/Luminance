@@ -1,0 +1,229 @@
+import { Theme } from "theme.slint";
+import { ButtonVm, FocusButton } from "components.slint";
+
+component Field inherits Rectangle {
+    in property <string> label;
+    in property <bool> focused;
+    in property <bool> password;
+    in property <string> placeholder;
+    in-out property <string> text;
+    callback accepted();
+    callback hovered();
+    callback edited(string);
+    public function take-focus() { input.focus(); }
+    public function select-all() { input.select-all(); }
+
+    height: 84px * Theme.s;
+    VerticalLayout {
+        spacing: 6px * Theme.s;
+        Text { text: root.label; font-size: Theme.fs-small; color: Theme.text-dim; }
+        Rectangle {
+            height: 54px * Theme.s;
+            border-radius: Theme.radius;
+            background: Theme.surface-hi;
+            border-width: 2px * Theme.s;
+            border-color: root.focused || input.has-focus ? Theme.focus : transparent;
+            animate border-color { duration: Theme.quick; }
+            input := TextInput {
+                x: 18px * Theme.s;
+                width: parent.width - 36px * Theme.s;
+                text <=> root.text;
+                input-type: root.password ? InputType.password : InputType.text;
+                font-size: Theme.fs-body * 1.1;
+                color: Theme.text;
+                vertical-alignment: center;
+                single-line: true;
+                accepted => { root.accepted(); }
+                edited => { root.edited(self.text); }
+            }
+            if root.text == "": Text {
+                x: 18px * Theme.s;
+                text: root.placeholder;
+                font-size: Theme.fs-body * 1.1;
+                color: Theme.text-faint;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: MouseCursor.text;
+                clicked => { input.focus(); }
+                changed has-hover => { if (self.has-hover) { root.hovered(); } }
+            }
+        }
+    }
+}
+
+// Stage 0: pick a server. Stage 1: sign in.
+// Focus indices (from Rust):
+//   stage 0: 0..servers-1 = discovered servers, servers = address field, servers+1 = Connect
+//   stage 1: 0..users-1 = users, users = username, users+1 = password, users+2 = Sign in,
+//            users+3 = Change server
+export component LoginScreen inherits Rectangle {
+    in property <int> stage;
+    in property <[ButtonVm]> servers;
+    in property <[ButtonVm]> users;
+    in-out property <string> address;
+    in-out property <string> username;
+    in-out property <string> password;
+    in property <string> server-name;
+    in property <string> quick-code;      // empty: Quick Connect off/unavailable
+    in property <string> status;
+    in property <bool> busy;
+    in property <int> focus-index;
+
+    callback hovered(int);
+    callback activated(int);
+    callback field-accepted(int);
+    callback text-edited();
+
+    // Bump `focus-request` to move keyboard focus into field `focus-field`
+    // (stage 0: address; stage 1: 0 = username, 1 = password).
+    in property <int> focus-request;
+    in property <int> focus-field;
+    changed focus-request => {
+        if (root.stage == 0) {
+            address-field.take-focus();
+        } else if (root.focus-field == 0) {
+            user-field.take-focus();
+        } else {
+            pass-field.take-focus();
+        }
+    }
+
+    background: @radial-gradient(circle, #1b2235 0%, Theme.bg 70%);
+
+    HorizontalLayout {
+        padding: Theme.pad * 1.5;
+        spacing: Theme.pad * 1.5;
+        alignment: center;
+
+        // Left: brand and help text.
+        VerticalLayout {
+            width: 420px * Theme.s;
+            alignment: center;
+            spacing: 14px * Theme.s;
+            Text { text: "jf_fe"; font-size: Theme.fs-hero * 1.4; font-weight: 800; color: Theme.text; }
+            Text {
+                text: root.stage == 0 ? "Connect to your Jellyfin server." : "Sign in to " + root.server-name + ".";
+                font-size: Theme.fs-title * 0.8;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+            if root.stage == 1 && root.quick-code != "": Rectangle {
+                height: 200px * Theme.s;
+                border-radius: Theme.radius * 1.5;
+                background: Theme.surface;
+                VerticalLayout {
+                    padding: 22px * Theme.s;
+                    spacing: 8px * Theme.s;
+                    Text { text: "Quick Connect"; font-size: Theme.fs-small; color: Theme.accent; font-weight: 700; }
+                    Text {
+                        text: root.quick-code;
+                        font-size: 56px * Theme.s;
+                        font-weight: 800;
+                        letter-spacing: 8px * Theme.s;
+                        color: Theme.text;
+                    }
+                    Text {
+                        text: "On a signed-in device, open Jellyfin → your profile → Quick Connect, and enter this code.";
+                        font-size: Theme.fs-small;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            if root.status != "": Text {
+                text: root.status;
+                font-size: Theme.fs-small;
+                color: #ff9c8a;
+                wrap: word-wrap;
+            }
+        }
+
+        // Right: the form.
+        VerticalLayout {
+            width: 520px * Theme.s;
+            alignment: center;
+            spacing: 14px * Theme.s;
+
+            if root.stage == 0 && root.servers.length > 0: Text { text: "Found on your network"; font-size: Theme.fs-small; color: Theme.text-dim; }
+            if root.stage == 0: VerticalLayout {
+                spacing: 10px * Theme.s;
+                for s[i] in root.servers: FocusButton {
+                    text: s.label;
+                    icon: "◉";
+                    focused: root.focus-index == i;
+                    hovered => { root.hovered(i); }
+                    clicked => { root.activated(i); }
+                }
+            }
+            address-field := Field {
+                visible: root.stage == 0;
+                height: root.stage == 0 ? 84px * Theme.s : 0;
+                label: "Server address";
+                placeholder: "http://192.168.1.10:8096";
+                text <=> root.address;
+                focused: root.stage == 0 && root.focus-index == root.servers.length;
+                hovered => { root.hovered(root.servers.length); }
+                accepted => { root.field-accepted(0); }
+                edited => { root.text-edited(); }
+            }
+            if root.stage == 0: FocusButton {
+                text: root.busy ? "Connecting…" : "Connect";
+                primary: true;
+                focused: root.focus-index == root.servers.length + 1;
+                hovered => { root.hovered(root.servers.length + 1); }
+                clicked => { root.activated(root.servers.length + 1); }
+            }
+
+            if root.stage == 1 && root.users.length > 0: HorizontalLayout {
+                spacing: 10px * Theme.s;
+                alignment: start;
+                for u[i] in root.users: FocusButton {
+                    text: u.label;
+                    icon: "👤";
+                    focused: root.focus-index == i;
+                    hovered => { root.hovered(i); }
+                    clicked => { root.activated(i); }
+                }
+            }
+            user-field := Field {
+                visible: root.stage == 1;
+                height: root.stage == 1 ? 84px * Theme.s : 0;
+                label: "Username";
+                text <=> root.username;
+                focused: root.stage == 1 && root.focus-index == root.users.length;
+                hovered => { root.hovered(root.users.length); }
+                accepted => { root.field-accepted(1); }
+                edited => { root.text-edited(); }
+            }
+            pass-field := Field {
+                visible: root.stage == 1;
+                height: root.stage == 1 ? 84px * Theme.s : 0;
+                label: "Password";
+                password: true;
+                text <=> root.password;
+                focused: root.stage == 1 && root.focus-index == root.users.length + 1;
+                hovered => { root.hovered(root.users.length + 1); }
+                accepted => { root.field-accepted(2); }
+                edited => { root.text-edited(); }
+            }
+            if root.stage == 1: HorizontalLayout {
+                spacing: 12px * Theme.s;
+                alignment: start;
+                FocusButton {
+                    text: root.busy ? "Signing in…" : "Sign in";
+                    primary: true;
+                    focused: root.focus-index == root.users.length + 2;
+                    hovered => { root.hovered(root.users.length + 2); }
+                    clicked => { root.activated(root.users.length + 2); }
+                }
+                FocusButton {
+                    text: "Change server";
+                    focused: root.focus-index == root.users.length + 3;
+                    hovered => { root.hovered(root.users.length + 3); }
+                    clicked => { root.activated(root.users.length + 3); }
+                }
+            }
+        }
+    }
+}

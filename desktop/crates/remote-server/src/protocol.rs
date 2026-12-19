@@ -1,0 +1,327 @@
+//! Serde types for every message of the desktop <-> remote protocol, version 1.
+//!
+//! See `protocol/PROTOCOL.md` and `protocol/schema.json` in the repository root; the schema is
+//! the source of truth. Every message is one JSON object in a WebSocket text frame with a
+//! snake_case `"type"` field. Optional fields serialize as `null` and may be missing on input;
+//! unknown fields are ignored.
+
+use serde::{Deserialize, Serialize};
+
+/// Protocol version sent in `welcome` and `/health`.
+pub const PROTO_VERSION: u32 = 1;
+
+/// Every `type` a remote may send. Used to tell `unknown_type` apart from `bad_request`.
+pub const CLIENT_MESSAGE_TYPES: &[&str] = &[
+    "hello",
+    "pair_request",
+    "pair_confirm",
+    "ping",
+    "nav",
+    "text",
+    "playback",
+    "set_volume",
+    "set_mute",
+    "set_audio_preset",
+    "set_audio_track",
+    "set_subtitle_track",
+    "browse",
+    "play_item",
+    "get_state",
+];
+
+/// A message from the remote to the desktop.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ClientMessage {
+    /// First message of every connection.
+    Hello {
+        device_id: String,
+        device_name: String,
+        /// Pair token from an earlier `paired`, if any.
+        #[serde(default)]
+        token: Option<String>,
+    },
+    /// Ask the desktop to show a PIN on the TV.
+    PairRequest,
+    /// The PIN the user typed on the remote.
+    PairConfirm { pin: String },
+    /// Keep-alive; answered by `pong`.
+    Ping,
+    /// D-pad / controller press.
+    Nav { action: NavAction },
+    /// Type text into the focused text field.
+    Text { text: String },
+    /// Transport control.
+    Playback {
+        action: PlaybackAction,
+        /// Seconds, for the seek actions.
+        #[serde(default)]
+        value: Option<f64>,
+    },
+    /// Player volume, 0–100.
+    SetVolume { level: u8 },
+    /// Mute or unmute.
+    SetMute { muted: bool },
+    /// Compressor preset.
+    SetAudioPreset { preset: AudioPresetName },
+    /// Select an audio track (Jellyfin stream index).
+    SetAudioTrack { index: i64 },
+    /// Select a subtitle track (Jellyfin stream index) or `None` for off.
+    SetSubtitleTrack {
+        #[serde(default)]
+        index: Option<i64>,
+    },
+    /// Browse the library; answered by `browse_result` or `error` with the same `request_id`.
+    Browse(BrowseRequest),
+    /// Play an item on the desktop.
+    PlayItem { item_id: String, resume: bool },
+    /// Ask for a `state` message.
+    GetState,
+}
+
+/// A message from the desktop to the remote.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ServerMessage {
+    /// Reply to `hello`.
+    Welcome {
+        /// Always [`PROTO_VERSION`].
+        proto: u32,
+        /// Desktop display name.
+        name: String,
+        /// Whether the hello token was valid.
+        paired: bool,
+    },
+    /// A PIN is now shown on the TV.
+    PairPrompt,
+    /// Pairing succeeded; the remote stores the token.
+    Paired { token: String },
+    /// Current desktop state.
+    State(State),
+    /// Reply to `browse`.
+    BrowseResult {
+        request_id: String,
+        #[serde(flatten)]
+        result: BrowseResult,
+    },
+    /// Something went wrong.
+    Error {
+        code: ErrorCode,
+        message: String,
+        /// Set when the error answers a `browse`.
+        #[serde(default)]
+        request_id: Option<String>,
+    },
+    /// Reply to `ping`.
+    Pong,
+}
+
+impl ServerMessage {
+    /// Shorthand for an `error` message.
+    pub fn error(code: ErrorCode, message: impl Into<String>, request_id: Option<String>) -> Self {
+        ServerMessage::Error {
+            code,
+            message: message.into(),
+            request_id,
+        }
+    }
+}
+
+/// `nav` actions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NavAction {
+    Up,
+    Down,
+    Left,
+    Right,
+    Select,
+    Back,
+    Home,
+    Menu,
+}
+
+/// `playback` actions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaybackAction {
+    PlayPause,
+    Play,
+    Pause,
+    Stop,
+    /// Seek by `value` seconds (may be negative).
+    SeekRelative,
+    /// Seek to `value` seconds.
+    SeekAbsolute,
+    Next,
+    Previous,
+}
+
+/// Audio compressor presets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioPresetName {
+    #[default]
+    Off,
+    Normalize,
+    Night,
+    DialogBoost,
+}
+
+/// Which screen the desktop shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Screen {
+    #[default]
+    Home,
+    Library,
+    Item,
+    Player,
+    Settings,
+    Login,
+}
+
+/// Error codes of the `error` message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    NotPaired,
+    BadPin,
+    /// Too many wrong PINs; a new PIN is shown.
+    PairingLocked,
+    UnknownType,
+    BadRequest,
+    NotFound,
+    /// E.g. not logged in to Jellyfin, or the desktop did not answer in time.
+    Unavailable,
+    Internal,
+}
+
+/// Desktop state, sent as the `state` message.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct State {
+    pub screen: Screen,
+    /// `None` when nothing is playing.
+    pub now_playing: Option<NowPlaying>,
+}
+
+/// What is playing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NowPlaying {
+    pub item_id: String,
+    pub title: String,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+    /// Seconds.
+    pub position: f64,
+    /// Seconds.
+    pub duration: f64,
+    pub paused: bool,
+    /// 0–100.
+    pub volume: u8,
+    pub muted: bool,
+    pub audio_preset: AudioPresetName,
+    pub audio_tracks: Vec<Track>,
+    pub subtitle_tracks: Vec<Track>,
+}
+
+/// An audio or subtitle track.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Track {
+    /// Jellyfin stream index.
+    pub index: i64,
+    pub label: String,
+    pub selected: bool,
+}
+
+/// `browse` `path` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BrowsePath {
+    /// Rows: Continue Watching, Next Up, Latest per library. No `items`.
+    Home,
+    /// The user's libraries as `items`.
+    Views,
+    /// Children of `parent_id`, or a library-wide search with `search` and no `parent_id`.
+    Items,
+}
+
+/// A `browse` request.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BrowseRequest {
+    pub request_id: String,
+    pub path: BrowsePath,
+    #[serde(default)]
+    pub parent_id: Option<String>,
+    #[serde(default)]
+    pub start: Option<u32>,
+    /// 1–200.
+    #[serde(default)]
+    pub limit: Option<u32>,
+    #[serde(default)]
+    pub search: Option<String>,
+}
+
+/// The app's answer to a browse request (the wire `browse_result` without its `request_id`).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct BrowseResult {
+    #[serde(default)]
+    pub rows: Option<Vec<BrowseRow>>,
+    #[serde(default)]
+    pub items: Option<Vec<BrowseItem>>,
+    /// Total number of children, for paging.
+    #[serde(default)]
+    pub total: Option<u64>,
+}
+
+/// A titled row of items (home screen).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BrowseRow {
+    pub title: String,
+    pub items: Vec<BrowseItem>,
+}
+
+/// One library item.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BrowseItem {
+    pub id: String,
+    pub name: String,
+    /// Jellyfin item type: `Movie`, `Series`, `Season`, `Episode`, `CollectionFolder`, ...
+    #[serde(rename = "type")]
+    pub item_type: String,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+    #[serde(default)]
+    pub year: Option<i32>,
+    #[serde(default)]
+    pub runtime_seconds: Option<f64>,
+    #[serde(default)]
+    pub played: Option<bool>,
+    /// 0–1 for partly watched items.
+    #[serde(default)]
+    pub progress: Option<f64>,
+    /// Browse into it rather than play it.
+    pub has_children: bool,
+}
+
+impl BrowseItem {
+    /// An item with only the required fields set.
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        item_type: impl Into<String>,
+        has_children: bool,
+    ) -> Self {
+        BrowseItem {
+            id: id.into(),
+            name: name.into(),
+            item_type: item_type.into(),
+            subtitle: None,
+            year: None,
+            runtime_seconds: None,
+            played: None,
+            progress: None,
+            has_children,
+        }
+    }
+}

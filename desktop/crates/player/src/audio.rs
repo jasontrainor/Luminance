@@ -95,6 +95,22 @@ impl AudioPreset {
         }
     }
 
+    /// Protocol/settings name: off, normalize, night, dialog_boost, custom.
+    pub fn key(&self) -> &'static str {
+        match self {
+            AudioPreset::Off => "off",
+            AudioPreset::Normalize => "normalize",
+            AudioPreset::Night => "night",
+            AudioPreset::DialogBoost => "dialog_boost",
+            AudioPreset::Custom(_) => "custom",
+        }
+    }
+
+    /// Built-in preset by name (see [`AudioPreset::key`]).
+    pub fn from_key(key: &str) -> Option<AudioPreset> {
+        AudioPreset::BUILT_IN.into_iter().find(|p| p.key() == key)
+    }
+
     /// The lavfi graph for this preset, given the playing track's channel layout as mpv
     /// reports it in `audio-params/channels` (e.g. "stereo", "5.1(side)", "fl-fr-fc-lfe-bl-br").
     /// `None` means no filtering.
@@ -197,6 +213,14 @@ fn dialog_downmix(channel_layout: &str) -> Option<String> {
 mod tests {
     use super::*;
     use std::process::Command;
+
+    #[test]
+    fn keys_round_trip() {
+        for p in AudioPreset::BUILT_IN {
+            assert_eq!(AudioPreset::from_key(p.key()), Some(p));
+        }
+        assert_eq!(AudioPreset::from_key("loud"), None);
+    }
 
     #[test]
     fn off_clears_chain() {

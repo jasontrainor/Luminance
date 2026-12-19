@@ -8,6 +8,89 @@ use std::cell::{Cell, RefCell};
 pub use libmpv2::Error as MpvError;
 pub use libmpv2::render;
 
+/// An audio or subtitle track as mpv lists it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Track {
+    /// mpv track id (`aid`/`sid` value).
+    pub id: i64,
+    pub kind: TrackKind,
+    pub title: String,
+    pub lang: String,
+    pub codec: String,
+    pub channels: i64,
+    pub external: bool,
+    pub selected: bool,
+    pub default: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrackKind {
+    Audio,
+    Subtitle,
+}
+
+impl Track {
+    /// "English · AC3 5.1", "Commentary · English", "Track 2".
+    pub fn label(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        if !self.title.is_empty() {
+            parts.push(self.title.clone());
+        }
+        if !self.lang.is_empty() && !self.title.to_lowercase().contains(&self.lang.to_lowercase()) {
+            parts.push(language_name(&self.lang).to_string());
+        }
+        if self.kind == TrackKind::Audio {
+            let ch = match self.channels {
+                0 => String::new(),
+                1 => "Mono".into(),
+                2 => "Stereo".into(),
+                6 => "5.1".into(),
+                8 => "7.1".into(),
+                n => format!("{n} ch"),
+            };
+            let codec = self.codec.to_uppercase();
+            let tech = [codec, ch].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+            if !tech.is_empty() {
+                parts.push(tech);
+            }
+        } else if self.external {
+            parts.push("External".into());
+        }
+        if parts.is_empty() {
+            format!("Track {}", self.id)
+        } else {
+            parts.join(" · ")
+        }
+    }
+}
+
+/// English name for common ISO 639 codes; the code itself otherwise.
+pub fn language_name(code: &str) -> &str {
+    match code {
+        "eng" | "en" => "English",
+        "jpn" | "ja" => "Japanese",
+        "spa" | "es" => "Spanish",
+        "fre" | "fra" | "fr" => "French",
+        "ger" | "deu" | "de" => "German",
+        "ita" | "it" => "Italian",
+        "por" | "pt" => "Portuguese",
+        "rus" | "ru" => "Russian",
+        "chi" | "zho" | "zh" => "Chinese",
+        "kor" | "ko" => "Korean",
+        "dut" | "nld" | "nl" => "Dutch",
+        "swe" | "sv" => "Swedish",
+        "nor" | "no" => "Norwegian",
+        "dan" | "da" => "Danish",
+        "fin" | "fi" => "Finnish",
+        "pol" | "pl" => "Polish",
+        "hin" | "hi" => "Hindi",
+        "ara" | "ar" => "Arabic",
+        "mao" | "mri" | "mi" => "Māori",
+        "und" => "Unknown",
+        other => other,
+    }
+}
+
 /// A snapshot of what the UI shows.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PlaybackState {
@@ -16,6 +99,10 @@ pub struct PlaybackState {
     pub position: f64,
     pub duration: f64,
     pub title: String,
+    pub buffering: bool,
+    pub eof: bool,
+    pub volume: f64,
+    pub muted: bool,
 }
 
 pub struct Player {
@@ -57,7 +144,71 @@ impl Player {
     }
 
     pub fn load(&self, url: &str) -> Result<(), MpvError> {
+        self.load_at(url, 0.0)
+    }
+
+    /// Loads `url` and starts at `start` seconds (0 = beginning).
+    pub fn load_at(&self, url: &str, start: f64) -> Result<(), MpvError> {
+        let start = if start > 0.0 { format!("{start:.3}") } else { "none".into() };
+        self.mpv.set_property("start", start.as_str())?;
         self.mpv.command("loadfile", &[url, "replace"])
+    }
+
+    pub fn set_pause(&self, paused: bool) -> Result<(), MpvError> {
+        self.mpv.set_property("pause", paused)
+    }
+
+    pub fn set_volume(&self, percent: f64) -> Result<(), MpvError> {
+        self.mpv.set_property("volume", percent.clamp(0.0, 130.0))
+    }
+
+    pub fn set_mute(&self, muted: bool) -> Result<(), MpvError> {
+        self.mpv.set_property("mute", muted)
+    }
+
+    /// Selects an audio track by mpv id.
+    pub fn set_audio_track(&self, id: i64) -> Result<(), MpvError> {
+        self.mpv.set_property("aid", id)
+    }
+
+    /// Selects a subtitle track by mpv id, or turns subtitles off.
+    pub fn set_subtitle_track(&self, id: Option<i64>) -> Result<(), MpvError> {
+        match id {
+            Some(id) => self.mpv.set_property("sid", id),
+            None => self.mpv.set_property("sid", "no"),
+        }
+    }
+
+    /// Adds an external subtitle file without selecting it.
+    pub fn add_subtitle(&self, url: &str, title: &str, lang: &str) -> Result<(), MpvError> {
+        self.mpv.command("sub-add", &[url, "auto", title, lang])
+    }
+
+    /// Audio and subtitle tracks of the loaded file.
+    pub fn tracks(&self) -> Vec<Track> {
+        let n = self.mpv.get_property::<i64>("track-list/count").unwrap_or(0);
+        let mut out = Vec::new();
+        for i in 0..n {
+            let get = |k: &str| self.mpv.get_property::<String>(&format!("track-list/{i}/{k}")).unwrap_or_default();
+            let flag = |k: &str| self.mpv.get_property::<bool>(&format!("track-list/{i}/{k}")).unwrap_or(false);
+            let kind = match get("type").as_str() {
+                "audio" => TrackKind::Audio,
+                "sub" => TrackKind::Subtitle,
+                _ => continue,
+            };
+            out.push(Track {
+                id: self.mpv.get_property::<i64>(&format!("track-list/{i}/id")).unwrap_or(0),
+                kind,
+                title: get("title"),
+                lang: get("lang"),
+                codec: get("codec"),
+                channels: self.mpv.get_property::<i64>(&format!("track-list/{i}/demux-channel-count")).unwrap_or(0),
+                external: flag("external"),
+                selected: flag("selected"),
+                default: flag("default"),
+            });
+        }
+        out
     }
 
     pub fn toggle_pause(&self) -> Result<(), MpvError> {
@@ -128,6 +279,11 @@ impl Player {
             position: m.get_property::<f64>("time-pos").unwrap_or(0.0),
             duration: m.get_property::<f64>("duration").unwrap_or(0.0),
             title: m.get_property::<String>("media-title").unwrap_or_default(),
+            buffering: m.get_property::<bool>("paused-for-cache").unwrap_or(false)
+                || (!idle && m.get_property::<bool>("seeking").unwrap_or(false)),
+            eof: m.get_property::<bool>("eof-reached").unwrap_or(false),
+            volume: m.get_property::<f64>("volume").unwrap_or(100.0),
+            muted: m.get_property::<bool>("mute").unwrap_or(false),
         }
     }
 }

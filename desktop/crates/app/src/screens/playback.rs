@@ -1,0 +1,652 @@
+//! Playing an item: Jellyfin playback info -> mpv, progress reporting, skip segments,
+//! track and sound panels, next episode.
+
+use crate::app::{App, format_time};
+use crate::data::Media;
+use crate::nav::Nav;
+use crate::{ChoiceVm, PlayerState, Screen};
+use jellyfin_client::{MediaSegment, PlaybackInfo, PlaybackOptions, PlaybackReport, SegmentType, Source, seconds_to_ticks};
+use player::{AudioPreset, TrackKind};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use std::time::{Duration, Instant};
+
+const REPORT_EVERY: Duration = Duration::from_secs(10);
+const OVERLAY_HIDE_AFTER: Duration = Duration::from_secs(4);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Panel {
+    Audio,
+    Subtitles,
+    Sound,
+}
+
+pub struct PlaybackData {
+    pub media: Media,
+    pub info: Option<PlaybackInfo>,
+    /// Item ids to play after this one (rest of the season).
+    pub queue: Vec<String>,
+    pub start_at: f64,
+    /// The URL was handed to mpv (only once the video output exists).
+    pub sent_to_mpv: bool,
+    pub loaded: bool,
+    pub reported_start: bool,
+    pub subs_added: bool,
+    pub last_report: Instant,
+    pub segments: Vec<MediaSegment>,
+    pub overlay: bool,
+    pub zone: i32,
+    pub index: i32,
+    pub panel: Option<Panel>,
+    pub panel_focus: i32,
+    pub controls: Vec<&'static str>,
+    pub osd_until: Option<Instant>,
+    pub preset_key: String,
+    pub ending: bool,
+}
+
+fn segment_label(kind: SegmentType) -> Option<&'static str> {
+    match kind {
+        SegmentType::Intro => Some("Skip intro"),
+        SegmentType::Recap => Some("Skip recap"),
+        SegmentType::Outro => Some("Skip credits"),
+        SegmentType::Preview => Some("Skip preview"),
+        SegmentType::Commercial => Some("Skip ad"),
+        _ => None,
+    }
+}
+
+pub fn preset_description(p: AudioPreset) -> &'static str {
+    match p {
+        AudioPreset::Off => "Original mix",
+        AudioPreset::Normalize => "Evens out loudness between scenes",
+        AudioPreset::Night => "Loud scenes quieter, quiet voices louder",
+        AudioPreset::DialogBoost => "Clearer voices, quieter effects",
+        AudioPreset::Custom(_) => "Your own settings",
+    }
+}
+
+impl App {
+    /// Starts playing `m` (an episode, movie, video). `resume` continues from the saved
+    /// position. `queue` holds the ids to play next.
+    pub fn play_media(&mut self, m: &Media, resume: bool, queue: Vec<String>) {
+        let Some(client) = self.client.clone() else { return };
+        if let Some(old) = self.playback.take() {
+            self.report_stopped(&old);
+        }
+        let start_at = if resume { m.resume } else { 0.0 };
+        // Sound preset: remembered for the series/movie, else the default.
+        let preset_key = m.series_id.clone().unwrap_or_else(|| m.id.clone());
+        let preset = self
+            .settings
+            .audio_presets
+            .get(&preset_key)
+            .filter(|_| self.settings.remember_audio_preset)
+            .and_then(|k| AudioPreset::from_key(k))
+            .or_else(|| AudioPreset::from_key(&self.settings.default_audio_preset))
+            .unwrap_or_default();
+        if let Err(e) = self.player.set_audio_preset(preset) {
+            eprintln!("audio preset: {e}");
+        }
+        self.playback = Some(PlaybackData {
+            media: m.clone(),
+            info: None,
+            queue,
+            start_at,
+            sent_to_mpv: false,
+            loaded: false,
+            reported_start: false,
+            subs_added: false,
+            last_report: Instant::now(),
+            segments: Vec::new(),
+            overlay: true,
+            zone: 1,
+            index: 0,
+            panel: None,
+            panel_focus: 0,
+            controls: Vec::new(),
+            osd_until: None,
+            preset_key,
+            ending: false,
+        });
+        self.last_activity = Instant::now();
+        if self.screen != Screen::Player {
+            self.show(Screen::Player, true);
+        } else {
+            self.generation += 1;
+        }
+        if let Some(ui) = self.ui() {
+            let p = ui.global::<PlayerState>();
+            p.set_title(m.wide_title().into());
+            p.set_subtitle(if m.is_episode() { m.wide_subtitle() } else { m.meta_line() }.into());
+            p.set_position(start_at as f32);
+            p.set_duration(m.runtime.unwrap_or(0.0) as f32);
+            p.set_buffering(true);
+            p.set_skip_label(SharedString::new());
+            p.set_osd(SharedString::new());
+        }
+        self.sync_player_controls();
+
+        let id = m.id.clone();
+        let opts = PlaybackOptions { start_ticks: Some(seconds_to_ticks(start_at)), ..Default::default() };
+        self.spawn_for_screen(
+            async move {
+                let (info, segments) = tokio::join!(client.playback_info(&id, opts), client.media_segments(&id));
+                (info, segments.unwrap_or_default())
+            },
+            move |app, (info, segments)| {
+                let Some(pb) = app.playback.as_mut() else { return };
+                match info {
+                    Ok(info) => {
+                        pb.segments = segments;
+                        pb.info = Some(info);
+                        app.player_tick();
+                    }
+                    Err(e) => {
+                        app.notify(format!("Can't play: {e}"));
+                        app.playback = None;
+                        app.back();
+                    }
+                }
+            },
+        );
+    }
+
+    fn report(&self, pb: &PlaybackData, kind: u8) {
+        let (Some(client), Some(info)) = (self.client.clone(), pb.info.as_ref()) else { return };
+        let st = self.player.state();
+        let r = PlaybackReport {
+            item_id: pb.media.id.clone(),
+            media_source_id: info.media_source.id.clone(),
+            play_session_id: info.play_session_id.clone(),
+            position_ticks: seconds_to_ticks(st.position),
+            is_paused: st.paused,
+            is_muted: st.muted,
+            volume_level: Some(st.volume.round() as i32),
+            play_method: info.play_method,
+            ..Default::default()
+        };
+        self.rt.spawn(async move {
+            let res = match kind {
+                0 => client.report_start(&r).await,
+                1 => client.report_progress(&r).await,
+                _ => client.report_stopped(&r).await,
+            };
+            if let Err(e) = res {
+                eprintln!("playback report: {e}");
+            }
+        });
+    }
+
+    fn report_stopped(&self, pb: &PlaybackData) {
+        if pb.reported_start {
+            self.report(pb, 2);
+        }
+    }
+
+    /// Stops playback and leaves the player.
+    pub fn stop_playback(&mut self) {
+        if let Some(pb) = self.playback.take() {
+            self.report_stopped(&pb);
+        }
+        let _ = self.player.stop();
+        self.back();
+    }
+
+    fn play_next_in_queue(&mut self) {
+        let Some(pb) = self.playback.take() else { return };
+        self.report_stopped(&pb);
+        let mut queue = pb.queue;
+        if queue.is_empty() {
+            let _ = self.player.stop();
+            return self.back();
+        }
+        let next = queue.remove(0);
+        let Some(client) = self.client.clone() else { return };
+        self.spawn(async move { client.item(&next, Source::Network).await }, move |app, r| match r {
+            Ok(item) => app.play_media(&Media::from(&item), false, queue),
+            Err(e) => {
+                app.notify(format!("Couldn't start the next episode: {e}"));
+                let _ = app.player.stop();
+                app.back();
+            }
+        });
+    }
+
+    pub fn player_tick(&mut self) {
+        if self.screen != Screen::Player {
+            return;
+        }
+        let Some(ui) = self.ui() else { return };
+        let st = self.player.state();
+        let mut need_controls = false;
+        let mut finished = false;
+        let mut report_start = false;
+        let mut report_progress = false;
+        // Hand the URL to mpv once both the stream info and the video output are ready.
+        if self.video_ready.get()
+            && let Some(pb) = self.playback.as_mut()
+            && !pb.sent_to_mpv
+            && let Some(url) = pb.info.as_ref().map(|i| i.url.clone())
+        {
+            pb.sent_to_mpv = true;
+            let start = pb.start_at;
+            if let Err(e) = self.player.load_at(&url, start) {
+                self.notify(format!("Can't play: {e}"));
+            }
+            return;
+        }
+        {
+            let Some(pb) = self.playback.as_mut() else { return };
+            if st.loaded && pb.sent_to_mpv {
+                if !pb.loaded {
+                    pb.loaded = true;
+                    need_controls = true;
+                }
+                if !pb.reported_start && st.position > 0.0 {
+                    pb.reported_start = true;
+                    pb.last_report = Instant::now();
+                    report_start = true;
+                }
+                if pb.reported_start && pb.last_report.elapsed() >= REPORT_EVERY {
+                    pb.last_report = Instant::now();
+                    report_progress = true;
+                }
+                if st.eof && !pb.ending {
+                    pb.ending = true;
+                    finished = true;
+                }
+            }
+            // Overlay auto-hide while playing.
+            if pb.overlay && !st.paused && pb.panel.is_none() && self.last_activity.elapsed() > OVERLAY_HIDE_AFTER {
+                pb.overlay = false;
+            }
+            if let Some(t) = pb.osd_until
+                && Instant::now() >= t
+            {
+                pb.osd_until = None;
+                ui.global::<PlayerState>().set_osd(SharedString::new());
+            }
+        }
+        if report_start {
+            let pb = self.playback.as_ref().unwrap();
+            self.report(pb, 0);
+        }
+        if report_progress {
+            let pb = self.playback.as_ref().unwrap();
+            self.report(pb, 1);
+        }
+        if need_controls {
+            self.add_external_subtitles();
+            self.sync_player_controls();
+        }
+        let _ = self.player.refresh_audio_chain();
+
+        let p = ui.global::<PlayerState>();
+        let pb = self.playback.as_ref().unwrap();
+        p.set_paused(st.paused);
+        p.set_buffering(!pb.loaded || st.buffering);
+        if pb.loaded {
+            p.set_position(st.position as f32);
+            if st.duration > 0.0 {
+                p.set_duration(st.duration as f32);
+            }
+            p.set_position_text(format_time(st.position).into());
+            p.set_duration_text(format_time(st.duration).into());
+            let left = (st.duration - st.position).max(0.0);
+            let ends = chrono_like_clock(left);
+            p.set_ends_at_text(if st.duration > 0.0 { format!("Ends at {ends}") } else { String::new() }.into());
+        }
+        p.set_overlay_visible(pb.overlay);
+        let skip = self.current_segment().and_then(|s| segment_label(s.kind)).unwrap_or("");
+        p.set_skip_label(skip.into());
+        p.set_skip_focused(!pb.overlay && !skip.is_empty());
+        if pb.controls.first() == Some(&"pp") {
+            // Keep the play/pause label in step.
+            self.sync_player_controls();
+        }
+        self.push_remote_state();
+        if finished {
+            self.play_next_in_queue();
+        }
+    }
+
+    fn current_segment(&self) -> Option<&MediaSegment> {
+        let pb = self.playback.as_ref()?;
+        let pos = self.player.state().position;
+        pb.segments
+            .iter()
+            .find(|s| pos >= s.start && pos < s.end - 2.0 && segment_label(s.kind).is_some())
+    }
+
+    fn skip_segment(&mut self) {
+        if let Some(end) = self.current_segment().map(|s| s.end) {
+            let _ = self.player.seek_absolute(end);
+        }
+    }
+
+    fn add_external_subtitles(&mut self) {
+        let (Some(client), Some(pb)) = (self.client.as_ref(), self.playback.as_mut()) else { return };
+        if pb.subs_added {
+            return;
+        }
+        pb.subs_added = true;
+        if let Some(info) = &pb.info {
+            for (_, url, label) in client.external_subtitle_urls(info) {
+                let _ = self.player.add_subtitle(&url, &label, "");
+            }
+        }
+    }
+
+    pub fn sync_player_controls(&mut self) {
+        let paused = self.player.state().paused;
+        let preset = self.player.audio_preset();
+        let Some(pb) = self.playback.as_mut() else { return };
+        let mut list: Vec<(&'static str, String, &'static str)> = vec![
+            ("pp", if paused { "Play".into() } else { "Pause".into() }, if paused { "▶" } else { "❚❚" }),
+            ("back", "10".into(), "↺"),
+            ("fwd", "30".into(), "↻"),
+            ("sound", format!("Sound: {}", preset.label()), "≋"),
+            ("audio", "Audio".into(), "♪"),
+            ("subs", "Subtitles".into(), "▤"),
+        ];
+        if !pb.queue.is_empty() {
+            list.push(("next", "Next episode".into(), "⏭"));
+        }
+        pb.controls = list.iter().map(|(id, ..)| *id).collect();
+        pb.index = pb.index.min(pb.controls.len() as i32 - 1);
+        let (zone, index) = (pb.zone, pb.index);
+        let Some(ui) = self.ui() else { return };
+        let p = ui.global::<PlayerState>();
+        let model = App::buttons(&list.iter().map(|(id, l, i)| (*id, l.as_str(), *i)).collect::<Vec<_>>());
+        p.set_controls(model);
+        p.set_focus_zone(zone);
+        p.set_focus_index(index);
+    }
+
+    fn panel_choices(&self, panel: Panel) -> Vec<ChoiceVm> {
+        match panel {
+            Panel::Sound => {
+                let current = self.player.audio_preset();
+                AudioPreset::BUILT_IN
+                    .iter()
+                    .map(|p| ChoiceVm {
+                        label: p.label().into(),
+                        detail: preset_description(*p).into(),
+                        selected: *p == current,
+                    })
+                    .collect()
+            }
+            Panel::Audio | Panel::Subtitles => {
+                let kind = if panel == Panel::Audio { TrackKind::Audio } else { TrackKind::Subtitle };
+                let tracks: Vec<_> = self.player.tracks().into_iter().filter(|t| t.kind == kind).collect();
+                let mut out = Vec::new();
+                if panel == Panel::Subtitles {
+                    out.push(ChoiceVm { label: "Off".into(), detail: SharedString::new(), selected: !tracks.iter().any(|t| t.selected) });
+                }
+                for t in tracks {
+                    out.push(ChoiceVm { label: t.label().into(), detail: SharedString::new(), selected: t.selected });
+                }
+                out
+            }
+        }
+    }
+
+    fn open_panel(&mut self, panel: Panel) {
+        let choices = self.panel_choices(panel);
+        let focus = choices.iter().position(|c| c.selected).unwrap_or(0) as i32;
+        if let Some(pb) = self.playback.as_mut() {
+            pb.panel = Some(panel);
+            pb.panel_focus = focus;
+            pb.overlay = true;
+        }
+        self.sync_panel();
+    }
+
+    fn sync_panel(&self) {
+        let Some(ui) = self.ui() else { return };
+        let p = ui.global::<PlayerState>();
+        let Some(pb) = self.playback.as_ref() else { return };
+        match pb.panel {
+            Some(panel) => {
+                p.set_panel_title(match panel {
+                    Panel::Sound => "Sound",
+                    Panel::Audio => "Audio track",
+                    Panel::Subtitles => "Subtitles",
+                }.into());
+                p.set_panel_items(ModelRc::new(VecModel::from(self.panel_choices(panel))));
+                p.set_panel_focus(pb.panel_focus);
+                p.set_panel_open(true);
+            }
+            None => p.set_panel_open(false),
+        }
+        p.set_overlay_visible(pb.overlay);
+    }
+
+    fn choose_in_panel(&mut self, i: i32) {
+        let Some(panel) = self.playback.as_ref().and_then(|pb| pb.panel) else { return };
+        match panel {
+            Panel::Sound => {
+                if let Some(p) = AudioPreset::BUILT_IN.get(i as usize).copied() {
+                    self.set_audio_preset(p);
+                }
+            }
+            Panel::Audio => {
+                let tracks: Vec<_> = self.player.tracks().into_iter().filter(|t| t.kind == TrackKind::Audio).collect();
+                if let Some(t) = tracks.get(i as usize) {
+                    let _ = self.player.set_audio_track(t.id);
+                }
+            }
+            Panel::Subtitles => {
+                let tracks: Vec<_> = self.player.tracks().into_iter().filter(|t| t.kind == TrackKind::Subtitle).collect();
+                let id = if i == 0 { None } else { tracks.get(i as usize - 1).map(|t| t.id) };
+                let _ = self.player.set_subtitle_track(id);
+            }
+        }
+        if let Some(pb) = self.playback.as_mut() {
+            pb.panel = None;
+        }
+        self.sync_panel();
+    }
+
+    /// Applies a sound preset now and remembers it for this show/movie.
+    pub fn set_audio_preset(&mut self, p: AudioPreset) {
+        if let Err(e) = self.player.set_audio_preset(p) {
+            return self.notify(format!("Sound: {e}"));
+        }
+        if let Some(pb) = self.playback.as_ref()
+            && self.settings.remember_audio_preset
+        {
+            self.settings.audio_presets.insert(pb.preset_key.clone(), p.key().to_string());
+            self.save_settings();
+        }
+        self.osd(format!("Sound: {}", p.label()));
+        self.sync_player_controls();
+        self.push_remote_state();
+    }
+
+    fn osd(&mut self, text: String) {
+        if let Some(pb) = self.playback.as_mut() {
+            pb.osd_until = Some(Instant::now() + Duration::from_millis(1500));
+        }
+        if let Some(ui) = self.ui() {
+            ui.global::<PlayerState>().set_osd(text.into());
+        }
+    }
+
+    fn seek_by(&mut self, s: f64) {
+        let _ = self.player.seek_relative(s);
+        self.osd(if s < 0.0 { format!("−{} s", -s as i64) } else { format!("+{} s", s as i64) });
+    }
+
+    fn activate_control(&mut self, i: i32) {
+        let Some(id) = self.playback.as_ref().and_then(|pb| pb.controls.get(i as usize).copied()) else { return };
+        match id {
+            "pp" => {
+                let _ = self.player.toggle_pause();
+            }
+            "back" => self.seek_by(-10.0),
+            "fwd" => self.seek_by(30.0),
+            "sound" => self.open_panel(Panel::Sound),
+            "audio" => self.open_panel(Panel::Audio),
+            "subs" => self.open_panel(Panel::Subtitles),
+            "next" => self.play_next_in_queue(),
+            _ => {}
+        }
+        self.sync_player_controls();
+    }
+
+    pub fn player_nav(&mut self, nav: Nav) {
+        let Some(pb) = self.playback.as_mut() else {
+            if nav == Nav::Back {
+                self.back();
+            }
+            return;
+        };
+        // Side panel.
+        if let Some(panel) = pb.panel {
+            let n = self.panel_choices(panel).len() as i32;
+            let pb = self.playback.as_mut().unwrap();
+            match nav {
+                Nav::Up => pb.panel_focus = (pb.panel_focus - 1).max(0),
+                Nav::Down => pb.panel_focus = (pb.panel_focus + 1).min(n - 1),
+                Nav::Select => {
+                    let f = pb.panel_focus;
+                    return self.choose_in_panel(f);
+                }
+                Nav::Back | Nav::Left | Nav::Menu => pb.panel = None,
+                Nav::PlayPause => {
+                    let _ = self.player.toggle_pause();
+                }
+                _ => {}
+            }
+            return self.sync_panel();
+        }
+        match nav {
+            Nav::PlayPause => {
+                let _ = self.player.toggle_pause();
+                pb.overlay = true;
+            }
+            Nav::SeekBack => self.seek_by(-10.0),
+            Nav::SeekForward => self.seek_by(30.0),
+            Nav::Menu => return self.open_panel(Panel::Sound),
+            _ if !pb.overlay => match nav {
+                Nav::Left => self.seek_by(-10.0),
+                Nav::Right => self.seek_by(30.0),
+                Nav::Select => {
+                    if self.current_segment().is_some() {
+                        self.skip_segment();
+                    } else {
+                        let _ = self.player.toggle_pause();
+                        let pb = self.playback.as_mut().unwrap();
+                        pb.overlay = true;
+                    }
+                }
+                Nav::Up | Nav::Down => {
+                    pb.overlay = true;
+                    pb.zone = 1;
+                }
+                Nav::Back => return self.stop_playback(),
+                _ => {}
+            },
+            _ => match (pb.zone, nav) {
+                (0, Nav::Left) => self.seek_by(-10.0),
+                (0, Nav::Right) => self.seek_by(30.0),
+                (0, Nav::Down) => pb.zone = 1,
+                (0, Nav::Select) => {
+                    let _ = self.player.toggle_pause();
+                }
+                (_, Nav::Up) => pb.zone = 0,
+                (_, Nav::Left) => pb.index = (pb.index - 1).max(0),
+                (_, Nav::Right) => pb.index = (pb.index + 1).min(pb.controls.len() as i32 - 1),
+                (_, Nav::Down) => pb.overlay = false,
+                (_, Nav::Select) => {
+                    let i = pb.index;
+                    return self.activate_control(i);
+                }
+                (_, Nav::Back) => pb.overlay = false,
+                _ => {}
+            },
+        }
+        self.sync_player_controls();
+        if let (Some(ui), Some(pb)) = (self.ui(), self.playback.as_ref()) {
+            ui.global::<PlayerState>().set_overlay_visible(pb.overlay);
+        }
+    }
+
+    pub fn player_activity(&mut self) {
+        if let Some(pb) = self.playback.as_mut()
+            && !pb.overlay
+        {
+            pb.overlay = true;
+            if let Some(ui) = self.ui() {
+                ui.global::<PlayerState>().set_overlay_visible(true);
+            }
+        }
+    }
+
+    pub fn player_control_hovered(&mut self, i: i32) {
+        if let Some(pb) = self.playback.as_mut() {
+            pb.zone = 1;
+            pb.index = i;
+        }
+        self.sync_player_controls();
+    }
+
+    pub fn player_control_clicked(&mut self, i: i32) {
+        self.player_control_hovered(i);
+        self.activate_control(i);
+    }
+
+    pub fn player_panel_hovered(&mut self, i: i32) {
+        if let Some(pb) = self.playback.as_mut() {
+            pb.panel_focus = i;
+        }
+        self.sync_panel();
+    }
+
+    pub fn player_panel_clicked(&mut self, i: i32) {
+        self.choose_in_panel(i);
+    }
+
+    pub fn player_seek_to(&mut self, t: f32) {
+        let _ = self.player.seek_absolute(t as f64);
+    }
+
+    pub fn player_skip_clicked(&mut self) {
+        self.skip_segment();
+    }
+}
+
+/// Local wall-clock time `seconds` from now, as "21:45".
+fn chrono_like_clock(seconds: f64) -> String {
+    // Local time via libc-free approach: read the UTC offset from the `date` of now.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let t = now + seconds as i64 + local_offset_seconds();
+    let day = t.rem_euclid(86_400);
+    format!("{:02}:{:02}", day / 3600, (day / 60) % 60)
+}
+
+/// The local UTC offset, read once from /etc/localtime via the TZ database (falls back to 0).
+fn local_offset_seconds() -> i64 {
+    use std::sync::OnceLock;
+    static OFFSET: OnceLock<i64> = OnceLock::new();
+    *OFFSET.get_or_init(|| {
+        std::process::Command::new("date")
+            .arg("+%z")
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|s| {
+                let s = s.trim();
+                let sign = if s.starts_with('-') { -1 } else { 1 };
+                let digits = s.trim_start_matches(['+', '-']);
+                let h: i64 = digits.get(0..2)?.parse().ok()?;
+                let m: i64 = digits.get(2..4)?.parse().ok()?;
+                Some(sign * (h * 3600 + m * 60))
+            })
+            .unwrap_or(0)
+    })
+}

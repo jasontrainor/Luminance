@@ -1,0 +1,344 @@
+//! Item details: backdrop, logo, metadata, actions; for series, seasons and episodes.
+
+use crate::app::{App, format_time};
+use crate::data::Media;
+use crate::images::ImageKey;
+use crate::nav::Nav;
+use crate::{CardVm, DetailVm, ItemState, Screen};
+use jellyfin_client::Source;
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use std::rc::Rc;
+
+#[derive(Default)]
+pub struct ItemData {
+    pub media: Option<Media>,
+    pub buttons: Vec<(&'static str, String, &'static str)>,
+    pub seasons: Vec<Media>,
+    pub active_season: usize,
+    pub episodes: Vec<Media>,
+    pub ep_keys: Vec<Option<ImageKey>>,
+    pub ep_model: Rc<VecModel<CardVm>>,
+    /// 0: buttons, 1: seasons, 2: episodes.
+    pub zone: i32,
+    pub index: i32,
+    backdrop: Option<ImageKey>,
+    logo: Option<ImageKey>,
+}
+
+impl App {
+    pub fn open_item(&mut self, m: &Media) {
+        if m.is_container() {
+            return self.open_folder(m);
+        }
+        self.item = ItemData { ep_model: Rc::new(VecModel::default()), ..Default::default() };
+        self.show(Screen::Item, true);
+        self.set_item_media(m.clone());
+        self.fetch_item(m.id.clone());
+    }
+
+    /// Re-fetch after coming back (watched state and resume point may have changed).
+    pub fn reload_item(&mut self) {
+        if let Some(m) = &self.item.media {
+            let id = m.id.clone();
+            self.fetch_item(id);
+        }
+    }
+
+    fn fetch_item(&mut self, id: String) {
+        let Some(client) = self.client.clone() else { return };
+        let c = client.clone();
+        let id2 = id.clone();
+        self.spawn_for_screen(async move { c.item(&id2, Source::Cache).await }, |app, r| {
+            if let Ok(item) = r {
+                app.set_item_media(Media::from(&item));
+            }
+        });
+        self.spawn_for_screen(async move { client.item(&id, Source::Network).await }, |app, r| match r {
+            Ok(item) => {
+                let m = Media::from(&item);
+                let series = m.is_series();
+                app.set_item_media(m);
+                if series {
+                    app.load_seasons();
+                }
+            }
+            Err(e) => app.notify(format!("Couldn't load details: {e}")),
+        });
+    }
+
+    fn set_item_media(&mut self, m: Media) {
+        let mut buttons: Vec<(&'static str, String, &'static str)> = Vec::new();
+        if m.is_playable() {
+            if m.progress > 0.0 {
+                buttons.push(("resume", format!("Resume from {}", format_time(m.resume)), "▶"));
+                buttons.push(("start", "From start".into(), "↺"));
+            } else {
+                buttons.push(("play", "Play".into(), "▶"));
+            }
+        } else if m.is_series() {
+            buttons.push(("play", "Play".into(), "▶"));
+        }
+        buttons.push(("watched", if m.played { "Watched".into() } else { "Mark watched".into() }, if m.played { "✓" } else { "○" }));
+        buttons.push(("favorite", "Favourite".into(), if m.favorite { "♥" } else { "♡" }));
+        self.item.buttons = buttons;
+        if self.item.zone == 0 && self.item.index >= self.item.buttons.len() as i32 {
+            self.item.index = 0;
+        }
+
+        self.item.backdrop = m.backdrop_key(1920);
+        self.item.logo = m.logo_key(800);
+        let backdrop = self.item.backdrop.clone().and_then(|k| self.image(&k));
+        let logo = self.item.logo.clone().and_then(|k| self.image(&k));
+        let mut cast = Vec::new();
+        if !m.directors.is_empty() {
+            cast.push(format!("Directed by {}", m.directors.join(", ")));
+        }
+        if !m.cast.is_empty() {
+            cast.push(format!("Starring {}", m.cast.join(", ")));
+        }
+        if let Some(ui) = self.ui() {
+            let s = ui.global::<ItemState>();
+            let old = s.get_detail();
+            s.set_detail(DetailVm {
+                title: m.hero_title().into(),
+                has_logo: logo.is_some(),
+                logo: logo.unwrap_or_default(),
+                has_backdrop: backdrop.is_some() || (old.has_backdrop && old.title.as_str() == m.hero_title()),
+                backdrop: backdrop.unwrap_or(old.backdrop),
+                meta: m.meta_line().into(),
+                tagline: m.tagline.clone().into(),
+                overview: m.overview.clone().into(),
+                genres: m.genres.join(" · ").into(),
+                cast: cast.join("   ").into(),
+                is_series: m.is_series(),
+            });
+        }
+        self.item.media = Some(m);
+        self.sync_item();
+    }
+
+    fn load_seasons(&mut self) {
+        let Some(client) = self.client.clone() else { return };
+        let Some(series_id) = self.item.media.as_ref().map(|m| m.id.clone()) else { return };
+        self.spawn_for_screen(async move { client.seasons(&series_id, Source::Network).await }, |app, r| {
+            let Ok(seasons) = r else { return };
+            let keep = app.item.seasons.get(app.item.active_season).map(|s| s.id.clone());
+            app.item.seasons = seasons.iter().map(Media::from).collect();
+            // Open the season the viewer is in: kept selection, else first with unwatched episodes.
+            app.item.active_season = keep
+                .and_then(|id| app.item.seasons.iter().position(|s| s.id == id))
+                .or_else(|| app.item.seasons.iter().position(|s| !s.played))
+                .unwrap_or(0);
+            app.load_episodes();
+            app.sync_item();
+        });
+    }
+
+    fn load_episodes(&mut self) {
+        let Some(client) = self.client.clone() else { return };
+        let Some(series_id) = self.item.media.as_ref().map(|m| m.id.clone()) else { return };
+        let Some(season_id) = self.item.seasons.get(self.item.active_season).map(|s| s.id.clone()) else { return };
+        self.spawn_for_screen(
+            async move { (season_id.clone(), client.episodes(&series_id, Some(&season_id), Source::Network).await) },
+            |app, (season_id, r)| {
+                if app.item.seasons.get(app.item.active_season).map(|s| &s.id) != Some(&season_id) {
+                    return;
+                }
+                let Ok(eps) = r else { return };
+                let keep_focus = app.item.zone == 2;
+                app.item.episodes = eps.iter().map(Media::from).collect();
+                let mut cards = Vec::new();
+                let mut keys = Vec::new();
+                for e in app.item.episodes.clone() {
+                    let (mut c, k) = app.card(&e, true);
+                    // Within a season the show name is redundant: title is the episode.
+                    c.title = format!("{} · {}", e.index.map(|i| format!("E{i}")).unwrap_or_default(), e.name).into();
+                    c.subtitle = e.runtime.map(crate::app::format_runtime).unwrap_or_default().into();
+                    cards.push(c);
+                    keys.push(k);
+                }
+                app.item.ep_model.set_vec(cards);
+                app.item.ep_keys = keys;
+                if !keep_focus {
+                    // Pre-select the first unwatched episode for when focus moves down.
+                    app.item.index = 0;
+                }
+                app.sync_item();
+            },
+        );
+    }
+
+    fn sync_item(&self) {
+        let Some(ui) = self.ui() else { return };
+        let s = ui.global::<ItemState>();
+        s.set_buttons(App::buttons(
+            &self.item.buttons.iter().map(|(id, l, i)| (*id, l.as_str(), *i)).collect::<Vec<_>>(),
+        ));
+        let seasons: Vec<SharedString> = self.item.seasons.iter().map(|s| s.name.clone().into()).collect();
+        s.set_seasons(ModelRc::new(VecModel::from(seasons)));
+        s.set_active_season(self.item.active_season as i32);
+        s.set_episodes(ModelRc::from(self.item.ep_model.clone()));
+        s.set_focus_zone(self.item.zone);
+        s.set_focus_index(self.item.index);
+        let ep = if self.item.zone == 2 { self.item.episodes.get(self.item.index as usize) } else { None };
+        s.set_episode_title(ep.map(|e| format!("{} · {}", e.episode_label.clone().unwrap_or_default(), e.name)).unwrap_or_default().into());
+        s.set_episode_overview(ep.map(|e| e.overview.clone()).unwrap_or_default().into());
+    }
+
+    pub fn item_image_arrived(&mut self, key: &ImageKey, img: &Image) {
+        App::patch_cards(&self.item.ep_model, &self.item.ep_keys, key, img);
+        let Some(ui) = self.ui() else { return };
+        let s = ui.global::<ItemState>();
+        if self.item.backdrop.as_ref() == Some(key) {
+            let mut d = s.get_detail();
+            d.backdrop = img.clone();
+            d.has_backdrop = true;
+            s.set_detail(d);
+        }
+        if self.item.logo.as_ref() == Some(key) {
+            let mut d = s.get_detail();
+            d.logo = img.clone();
+            d.has_logo = true;
+            s.set_detail(d);
+        }
+    }
+
+    pub fn item_nav(&mut self, nav: Nav) {
+        let series = self.item.media.as_ref().is_some_and(|m| m.is_series());
+        let len = |app: &App, zone: i32| -> i32 {
+            match zone {
+                0 => app.item.buttons.len() as i32,
+                1 => app.item.seasons.len() as i32,
+                _ => app.item.episodes.len() as i32,
+            }
+        };
+        match nav {
+            Nav::Left => self.item.index = (self.item.index - 1).max(0),
+            Nav::Right => self.item.index = (self.item.index + 1).min(len(self, self.item.zone) - 1).max(0),
+            Nav::Down if series && self.item.zone < 2 => {
+                let next = self.item.zone + 1;
+                if len(self, next) > 0 {
+                    self.item.zone = next;
+                    self.item.index = match next {
+                        1 => self.item.active_season as i32,
+                        _ => self.item.episodes.iter().position(|e| !e.played).unwrap_or(0) as i32,
+                    };
+                }
+            }
+            Nav::Up if self.item.zone > 0 => {
+                self.item.zone -= 1;
+                self.item.index = if self.item.zone == 1 { self.item.active_season as i32 } else { 0 };
+            }
+            Nav::Select => return self.item_activate(),
+            Nav::PlayPause => {
+                if self.item.zone == 2 {
+                    return self.item_activate();
+                }
+                self.item.zone = 0;
+                self.item.index = 0;
+                return self.item_activate();
+            }
+            Nav::Back => {
+                if self.item.zone > 0 {
+                    self.item.zone = 0;
+                    self.item.index = 0;
+                } else {
+                    return self.back();
+                }
+            }
+            _ => return,
+        }
+        self.sync_item();
+    }
+
+    fn item_activate(&mut self) {
+        let Some(m) = self.item.media.clone() else { return };
+        match self.item.zone {
+            0 => {
+                let Some((id, ..)) = self.item.buttons.get(self.item.index as usize).cloned() else { return };
+                match id {
+                    "resume" => self.play_media(&m, true, Vec::new()),
+                    "play" | "start" if m.is_playable() => self.play_media(&m, false, Vec::new()),
+                    "play" => self.play_series(&m),
+                    "watched" => self.toggle_flag(&m, true),
+                    "favorite" => self.toggle_flag(&m, false),
+                    _ => {}
+                }
+            }
+            1 => {
+                let i = self.item.index as usize;
+                if i != self.item.active_season {
+                    self.item.active_season = i;
+                    self.item.episodes.clear();
+                    self.item.ep_model.set_vec(Vec::new());
+                    self.load_episodes();
+                }
+                self.sync_item();
+            }
+            _ => {
+                let i = self.item.index as usize;
+                if let Some(ep) = self.item.episodes.get(i).cloned() {
+                    let queue = self.item.episodes[i + 1..].iter().map(|e| e.id.clone()).collect();
+                    self.play_media(&ep, true, queue);
+                }
+            }
+        }
+    }
+
+    /// Play a series: resume the in-progress episode, else the first unwatched one.
+    fn play_series(&mut self, series: &Media) {
+        let Some(client) = self.client.clone() else { return };
+        let id = series.id.clone();
+        self.spawn(async move { client.episodes(&id, None, Source::Network).await }, |app, r| {
+            let Ok(eps) = r else { return app.notify("Couldn't load episodes") };
+            let eps: Vec<Media> = eps.iter().map(Media::from).collect();
+            let start = eps
+                .iter()
+                .position(|e| e.progress > 0.0)
+                .or_else(|| eps.iter().position(|e| !e.played))
+                .unwrap_or(0);
+            if let Some(ep) = eps.get(start).cloned() {
+                let queue = eps[start + 1..].iter().map(|e| e.id.clone()).collect();
+                app.play_media(&ep, true, queue);
+            }
+        });
+    }
+
+    fn toggle_flag(&mut self, m: &Media, watched: bool) {
+        let Some(client) = self.client.clone() else { return };
+        let mut updated = m.clone();
+        if watched {
+            updated.played = !m.played;
+            updated.progress = 0.0;
+        } else {
+            updated.favorite = !m.favorite;
+        }
+        let (id, value) = (m.id.clone(), if watched { updated.played } else { updated.favorite });
+        self.set_item_media(updated);
+        self.spawn(
+            async move {
+                if watched { client.set_played(&id, value).await } else { client.set_favorite(&id, value).await }
+            },
+            |app, r| {
+                if let Err(e) = r {
+                    app.notify(format!("Couldn't update: {e}"));
+                }
+                app.reload_item();
+            },
+        );
+    }
+
+    pub fn item_hovered(&mut self, zone: i32, i: i32) {
+        if self.item.zone != zone || self.item.index != i {
+            self.item.zone = zone;
+            self.item.index = i;
+            self.sync_item();
+        }
+    }
+
+    pub fn item_clicked(&mut self, zone: i32, i: i32) {
+        self.item.zone = zone;
+        self.item.index = i;
+        self.item_activate();
+    }
+}

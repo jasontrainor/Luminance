@@ -1,0 +1,173 @@
+import { Theme } from "theme.slint";
+import { CardVm, ButtonVm, Card, FocusButton, Backdrop } from "components.slint";
+import { HeroVm } from "home.slint";
+
+export struct DetailVm {
+    title: string,
+    logo: image,
+    has-logo: bool,
+    backdrop: image,
+    has-backdrop: bool,
+    meta: string,       // "1997 · TV-Y7 · 22 min · ★ 7.4"
+    tagline: string,
+    overview: string,
+    genres: string,
+    cast: string,
+    is-series: bool,
+}
+
+// Zones: 0 = action buttons, 1 = season tabs, 2 = episodes.
+export component ItemScreen inherits Rectangle {
+    in property <DetailVm> detail;
+    in property <[ButtonVm]> buttons;
+    in property <[string]> seasons;
+    in property <int> active-season;
+    in property <[CardVm]> episodes;
+    in property <int> focus-zone;
+    in property <int> focus-index;
+    in property <string> episode-title;
+    in property <string> episode-overview;
+    in property <bool> loading;
+
+    callback button-hovered(int);
+    callback button-clicked(int);
+    callback season-hovered(int);
+    callback season-clicked(int);
+    callback episode-hovered(int);
+    callback episode-clicked(int);
+
+    background: Theme.bg;
+
+    Backdrop {
+        source: root.detail.backdrop;
+        has-image: root.detail.has-backdrop;
+    }
+
+    // Shift everything up when browsing episodes so the strip has room.
+    property <length> shift: root.detail.is-series && root.focus-zone >= 1 ? 150px * Theme.s : 0;
+
+    content := VerticalLayout {
+        x: Theme.pad;
+        y: 70px * Theme.s - root.shift;
+        animate y { duration: Theme.smooth; easing: ease-out; }
+        width: min(parent.width * 0.62, 900px * Theme.s);
+        spacing: 12px * Theme.s;
+        alignment: start;
+
+        if root.detail.has-logo: Image {
+            source: root.detail.logo;
+            height: 130px * Theme.s;
+            width: 460px * Theme.s;
+            image-fit: contain;
+            horizontal-alignment: left;
+        }
+        if !root.detail.has-logo: Text {
+            text: root.detail.title;
+            font-size: Theme.fs-hero * 1.1;
+            font-weight: 800;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        Text { text: root.detail.meta; font-size: Theme.fs-body; color: Theme.text-dim; }
+        if root.detail.tagline != "": Text {
+            text: root.detail.tagline;
+            font-size: Theme.fs-body;
+            font-italic: true;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.detail.overview;
+            font-size: Theme.fs-body;
+            color: Theme.text-dim;
+            wrap: word-wrap;
+            overflow: elide;
+            max-height: 5 * Theme.fs-body * 1.45;
+        }
+        if root.detail.genres != "": Text { text: root.detail.genres; font-size: Theme.fs-small; color: Theme.text-faint; }
+        if root.detail.cast != "": Text {
+            text: root.detail.cast;
+            font-size: Theme.fs-small;
+            color: Theme.text-faint;
+            overflow: elide;
+        }
+
+        Rectangle { height: 10px * Theme.s; }
+
+        HorizontalLayout {
+            spacing: 12px * Theme.s;
+            alignment: start;
+            for b[i] in root.buttons: FocusButton {
+                text: b.label;
+                icon: b.icon;
+                primary: i == 0;
+                focused: root.focus-zone == 0 && root.focus-index == i;
+                hovered => { root.button-hovered(i); }
+                clicked => { root.button-clicked(i); }
+            }
+        }
+    }
+
+    if root.detail.is-series: Rectangle {
+        y: parent.height - self.height;
+        height: 380px * Theme.s;
+
+        // Season tabs.
+        HorizontalLayout {
+            x: Theme.pad - 14px * Theme.s;
+            y: 0;
+            height: 48px * Theme.s;
+            spacing: 6px * Theme.s;
+            alignment: start;
+            for s[i] in root.seasons: Rectangle {
+                width: season-label.preferred-width + 28px * Theme.s;
+                border-radius: self.height / 2;
+                background: root.focus-zone == 1 && root.focus-index == i ? Theme.focus : (i == root.active-season ? #ffffff1c : transparent);
+                animate background { duration: Theme.quick; }
+                season-label := Text {
+                    text: s;
+                    font-size: Theme.fs-body;
+                    font-weight: i == root.active-season ? 600 : 400;
+                    color: root.focus-zone == 1 && root.focus-index == i ? #0b0d12 : (i == root.active-season ? Theme.text : Theme.text-dim);
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.season-clicked(i); }
+                    changed has-hover => { if (self.has-hover) { root.season-hovered(i); } }
+                }
+            }
+        }
+
+        // Episodes strip.
+        property <int> ep-focus: root.focus-zone == 2 ? root.focus-index : 0;
+        Rectangle {
+            y: 64px * Theme.s;
+            x: Theme.pad - max(0, parent.ep-focus - 1) * (Theme.wide-w + Theme.gap);
+            animate x { duration: Theme.smooth; easing: ease-out; }
+            for ep[i] in root.episodes: Card {
+                x: i * (Theme.wide-w + Theme.gap);
+                card: ep;
+                wide: true;
+                focused: root.focus-zone == 2 && root.focus-index == i;
+                hovered => { root.episode-hovered(i); }
+                clicked => { root.episode-clicked(i); }
+            }
+        }
+
+        if root.focus-zone == 2: VerticalLayout {
+            x: Theme.pad;
+            y: 64px * Theme.s + Theme.wide-h + 64px * Theme.s;
+            width: min(parent.width - 2 * Theme.pad, 1000px * Theme.s);
+            spacing: 4px * Theme.s;
+            Text { text: root.episode-title; font-size: Theme.fs-body; font-weight: 600; color: Theme.text; overflow: elide; }
+            Text {
+                text: root.episode-overview;
+                font-size: Theme.fs-small;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+                overflow: elide;
+                max-height: 2 * Theme.fs-small * 1.5;
+            }
+        }
+    }
+}

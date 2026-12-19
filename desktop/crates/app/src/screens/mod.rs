@@ -1,0 +1,8 @@
+//! One module per screen; each adds its own `impl App` block.
+
+pub mod grid;
+pub mod home;
+pub mod item;
+pub mod login;
+pub mod playback;
+pub mod settings;

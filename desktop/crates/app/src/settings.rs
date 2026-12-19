@@ -2,6 +2,7 @@
 
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -20,11 +21,30 @@ pub struct Settings {
     /// Last windowed size in logical pixels, restored on the next windowed start.
     pub window_width: f32,
     pub window_height: f32,
+    /// Sound preset for anything without a remembered one: off, normalize, night, dialog_boost.
+    pub default_audio_preset: String,
+    /// Remember the sound preset per series (and per movie).
+    pub remember_audio_preset: bool,
+    /// Remembered presets, keyed by series id or movie id.
+    pub audio_presets: BTreeMap<String, String>,
+    /// Stable id for this install, sent to Jellyfin as DeviceId.
+    pub device_id: String,
+    /// Let the phone remote connect.
+    pub remote_enabled: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { start_mode: StartMode::Windowed, window_width: 1280.0, window_height: 720.0 }
+        Self {
+            start_mode: StartMode::Windowed,
+            window_width: 1280.0,
+            window_height: 720.0,
+            default_audio_preset: "off".into(),
+            remember_audio_preset: true,
+            audio_presets: BTreeMap::new(),
+            device_id: String::new(),
+            remote_enabled: true,
+        }
     }
 }
 
@@ -43,6 +63,20 @@ impl Settings {
             }),
             Err(_) => Self::default(),
         }
+    }
+
+    /// Loads settings and makes sure a device id exists.
+    pub fn load_or_init() -> Self {
+        let mut s = Self::load();
+        if s.device_id.is_empty() {
+            s.device_id = uuid::Uuid::new_v4().simple().to_string();
+            let _ = s.save();
+        }
+        s
+    }
+
+    pub fn config_dir() -> Option<PathBuf> {
+        dirs::config_dir().map(|d| d.join("jf_fe"))
     }
 
     pub fn save(&self) -> anyhow::Result<()> {

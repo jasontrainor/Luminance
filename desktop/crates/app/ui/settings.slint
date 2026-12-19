@@ -1,0 +1,113 @@
+import { Theme } from "theme.slint";
+import { TabBar } from "home.slint";
+
+export struct SettingVm {
+    label: string,
+    value: string,
+    hint: string,
+    // Section heading shown above this row, empty for none.
+    section: string,
+}
+
+export component SettingsScreen inherits Rectangle {
+    in property <[SettingVm]> items;
+    in property <int> focus-index;       // -1: tab bar
+    in property <[string]> tabs;
+    in property <int> active-tab;
+    in property <int> focus-tab;
+    in property <string> footer;
+
+    callback hovered(int);
+    callback activated(int);
+    callback tab-hovered(int);
+    callback tab-clicked(int);
+
+    background: Theme.bg;
+
+    TabBar {
+        y: 12px * Theme.s;
+        tabs: root.tabs;
+        active: root.active-tab;
+        focused: root.focus-index < 0 ? root.focus-tab : -1;
+        hovered(i) => { root.tab-hovered(i); }
+        clicked(i) => { root.tab-clicked(i); }
+    }
+
+    Text {
+        x: Theme.pad;
+        y: 90px * Theme.s;
+        text: "Settings";
+        font-size: Theme.fs-title * 1.2;
+        font-weight: 800;
+        color: Theme.text;
+    }
+
+    Rectangle {
+        y: 160px * Theme.s;
+        height: parent.height - self.y;
+        clip: true;
+        VerticalLayout {
+            x: Theme.pad;
+            y: 0;
+            width: min(parent.width - 2 * Theme.pad, 900px * Theme.s);
+            spacing: 6px * Theme.s;
+            alignment: start;
+            for item[i] in root.items: VerticalLayout {
+                spacing: 6px * Theme.s;
+                if item.section != "": Text {
+                    text: item.section;
+                    font-size: Theme.fs-small;
+                    font-weight: 700;
+                    color: Theme.accent;
+                    height: 40px * Theme.s;
+                    vertical-alignment: bottom;
+                }
+                Rectangle {
+                    height: (item.hint != "" ? 72px : 56px) * Theme.s;
+                    border-radius: Theme.radius;
+                    background: root.focus-index == i ? Theme.focus : (touch.has-hover ? #ffffff10 : Theme.surface);
+                    animate background { duration: Theme.quick; }
+                    HorizontalLayout {
+                        padding-left: 20px * Theme.s;
+                        padding-right: 20px * Theme.s;
+                        spacing: 16px * Theme.s;
+                        VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: item.label;
+                                font-size: Theme.fs-body;
+                                font-weight: 600;
+                                color: root.focus-index == i ? #0b0d12 : Theme.text;
+                            }
+                            if item.hint != "": Text {
+                                text: item.hint;
+                                font-size: Theme.fs-tiny;
+                                color: root.focus-index == i ? #3a4150 : Theme.text-faint;
+                                overflow: elide;
+                            }
+                        }
+                        Text {
+                            text: item.value;
+                            font-size: Theme.fs-body;
+                            color: root.focus-index == i ? #0b0d12 : Theme.text-dim;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+                    }
+                    touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.activated(i); }
+                        changed has-hover => { if (self.has-hover) { root.hovered(i); } }
+                    }
+                }
+            }
+            Text {
+                text: root.footer;
+                font-size: Theme.fs-tiny;
+                color: Theme.text-faint;
+                height: 50px * Theme.s;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

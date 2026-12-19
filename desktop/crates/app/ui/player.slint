@@ -1,0 +1,216 @@
+import { Theme } from "theme.slint";
+import { ButtonVm, FocusButton } from "components.slint";
+
+export struct ChoiceVm {
+    label: string,
+    detail: string,
+    selected: bool,
+}
+
+// Drawn over mpv's video. The window background stays opaque black; mpv paints first.
+export component PlayerOverlay inherits Rectangle {
+    in property <bool> overlay-visible;
+    in property <bool> paused;
+    in property <bool> buffering;
+    in property <float> position;
+    in property <float> duration;
+    in property <string> position-text;
+    in property <string> duration-text;
+    in property <string> ends-at-text;
+    in property <string> title;
+    in property <string> subtitle;
+    in property <[ButtonVm]> controls;
+    in property <int> focus-zone;        // 0: seek bar, 1: controls, 2: panel
+    in property <int> focus-index;
+    in property <bool> panel-open;
+    in property <string> panel-title;
+    in property <[ChoiceVm]> panel-items;
+    in property <int> panel-focus;
+    in property <string> skip-label;     // "Skip intro" etc.; empty = hidden
+    in property <bool> skip-focused;
+    in property <string> osd;            // short notice, e.g. "Night mode"
+
+    callback control-hovered(int);
+    callback control-clicked(int);
+    callback panel-hovered(int);
+    callback panel-clicked(int);
+    callback seek-to(float);
+    callback skip-clicked();
+
+    background: transparent;
+
+    // Top scrim: title.
+    Rectangle {
+        y: 0;
+        height: 150px * Theme.s;
+        opacity: root.overlay-visible ? 1 : 0;
+        animate opacity { duration: 180ms; }
+        background: @linear-gradient(180deg, #000000c8 0%, #00000000 100%);
+        VerticalLayout {
+            x: Theme.pad;
+            y: 34px * Theme.s;
+            spacing: 4px * Theme.s;
+            Text { text: root.title; color: Theme.text; font-size: Theme.fs-title; font-weight: 700; }
+            Text { text: root.subtitle; color: Theme.text-dim; font-size: Theme.fs-body; }
+        }
+    }
+
+    // Bottom scrim: seek bar and controls.
+    Rectangle {
+        y: parent.height - self.height;
+        height: 230px * Theme.s;
+        opacity: root.overlay-visible ? 1 : 0;
+        animate opacity { duration: 180ms; }
+        background: @linear-gradient(0deg, #000000e6 0%, #00000000 100%);
+
+        VerticalLayout {
+            padding-left: Theme.pad;
+            padding-right: Theme.pad;
+            padding-bottom: 36px * Theme.s;
+            spacing: 18px * Theme.s;
+            alignment: end;
+
+            HorizontalLayout {
+                spacing: 16px * Theme.s;
+                Text { text: root.position-text; color: Theme.text; font-size: Theme.fs-body; vertical-alignment: center; }
+                bar := Rectangle {
+                    height: 28px * Theme.s;
+                    property <bool> hot: root.focus-zone == 0 || seek-touch.has-hover;
+                    Rectangle {
+                        height: parent.hot ? 8px * Theme.s : 5px * Theme.s;
+                        border-radius: self.height / 2;
+                        background: #ffffff38;
+                        animate height { duration: Theme.quick; }
+                        Rectangle {
+                            x: 0;
+                            width: root.duration > 0 ? parent.width * clamp(root.position / root.duration, 0, 1) : 0;
+                            border-radius: parent.border-radius;
+                            background: Theme.accent;
+                        }
+                    }
+                    Rectangle {
+                        property <length> d: parent.hot ? 20px * Theme.s : 0;
+                        width: self.d;
+                        height: self.d;
+                        border-radius: self.d / 2;
+                        x: (root.duration > 0 ? parent.width * clamp(root.position / root.duration, 0, 1) : 0) - self.d / 2;
+                        background: Theme.focus;
+                        animate width, height { duration: Theme.quick; }
+                    }
+                    seek-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if (root.duration > 0) {
+                                root.seek-to(root.duration * clamp(self.mouse-x / self.width, 0, 1));
+                            }
+                        }
+                    }
+                }
+                Text { text: root.duration-text; color: Theme.text-dim; font-size: Theme.fs-body; vertical-alignment: center; }
+            }
+
+            HorizontalLayout {
+                spacing: 12px * Theme.s;
+                alignment: start;
+                for b[i] in root.controls: FocusButton {
+                    text: b.label;
+                    icon: b.icon;
+                    focused: root.focus-zone == 1 && root.focus-index == i;
+                    hovered => { root.control-hovered(i); }
+                    clicked => { root.control-clicked(i); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text { text: root.ends-at-text; color: Theme.text-faint; font-size: Theme.fs-small; vertical-alignment: center; }
+            }
+        }
+    }
+
+    // Skip intro / credits: bottom right, visible even with the overlay hidden.
+    if root.skip-label != "": FocusButton {
+        x: parent.width - self.width - Theme.pad;
+        y: parent.height - (root.overlay-visible ? 290px : 110px) * Theme.s;
+        animate y { duration: 180ms; }
+        text: root.skip-label;
+        icon: "⏭";
+        focused: root.skip-focused;
+        primary: true;
+        clicked => { root.skip-clicked(); }
+    }
+
+    // Side panel: audio tracks, subtitles, sound presets.
+    if root.panel-open: Rectangle {
+        x: parent.width - self.width;
+        width: 440px * Theme.s;
+        background: #10131bf2;
+        VerticalLayout {
+            padding: 32px * Theme.s;
+            spacing: 8px * Theme.s;
+            alignment: start;
+            Text { text: root.panel-title; font-size: Theme.fs-title; font-weight: 700; color: Theme.text; }
+            Rectangle { height: 8px * Theme.s; }
+            for item[i] in root.panel-items: Rectangle {
+                height: (item.detail != "" ? 66px : 50px) * Theme.s;
+                border-radius: Theme.radius;
+                background: root.panel-focus == i ? Theme.focus : (choice-touch.has-hover ? #ffffff14 : transparent);
+                animate background { duration: Theme.quick; }
+                HorizontalLayout {
+                    padding-left: 16px * Theme.s;
+                    padding-right: 16px * Theme.s;
+                    spacing: 12px * Theme.s;
+                    Text {
+                        width: 22px * Theme.s;
+                        text: item.selected ? "✓" : "";
+                        color: root.panel-focus == i ? #0b0d12 : Theme.accent;
+                        font-size: Theme.fs-body;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: item.label;
+                            color: root.panel-focus == i ? #0b0d12 : Theme.text;
+                            font-size: Theme.fs-body;
+                            font-weight: item.selected ? 600 : 400;
+                            overflow: elide;
+                        }
+                        if item.detail != "": Text {
+                            text: item.detail;
+                            color: root.panel-focus == i ? #333a48 : Theme.text-faint;
+                            font-size: Theme.fs-tiny;
+                            overflow: elide;
+                        }
+                    }
+                }
+                choice-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.panel-clicked(i); }
+                    changed has-hover => { if (self.has-hover) { root.panel-hovered(i); } }
+                }
+            }
+        }
+    }
+
+    if root.buffering: Rectangle {
+        width: 64px * Theme.s;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #00000090;
+        Text {
+            text: "◜";
+            color: Theme.text;
+            font-size: 40px * Theme.s;
+            transform-rotation: animation-tick() / 2ms * 1deg;
+        }
+    }
+
+    if root.osd != "": Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 60px * Theme.s;
+        height: 48px * Theme.s;
+        width: osd-text.preferred-width + 40px * Theme.s;
+        border-radius: self.height / 2;
+        background: #000000b0;
+        osd-text := Text { text: root.osd; color: Theme.text; font-size: Theme.fs-body; font-weight: 600; }
+    }
+}

@@ -19,3 +19,5 @@ tokio = { version = "1.54.2", features = ["rt-multi-thread", "sync", "macros", "
 jsonschema = "0.66.1"
 tempfile = "3.27.0"
 tokio-tungstenite = "0.30.0"
+# Ctrl-C handling in examples/mock_desktop.rs.
+tokio = { version = "1.54.2", features = ["signal"] }

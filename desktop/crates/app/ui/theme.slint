@@ -1,0 +1,37 @@
+// Visual constants. Sizes scale with the window (`Theme.s`, set from Rust from the window
+// width), so the UI keeps its proportions from a laptop window up to a TV across the room.
+
+export global Theme {
+    in-out property <float> s: 1.0;
+
+    out property <color> bg: #0b0d12;
+    out property <color> surface: #161a22;
+    out property <color> surface-hi: #222836;
+    out property <color> text: #f4f5f7;
+    out property <color> text-dim: #aab0bc;
+    out property <color> text-faint: #6c7383;
+    out property <color> accent: #7aa2ff;
+    out property <color> accent-2: #b48cff;
+    out property <color> focus: #ffffff;
+    out property <color> progress: #7aa2ff;
+    out property <color> good: #59d49b;
+
+    out property <length> pad: 48px * s;
+    out property <length> gap: 16px * s;
+    out property <length> radius: 10px * s;
+
+    out property <length> fs-hero: 44px * s;
+    out property <length> fs-title: 26px * s;
+    out property <length> fs-body: 17px * s;
+    out property <length> fs-small: 14px * s;
+    out property <length> fs-tiny: 12px * s;
+
+    // Card sizes.
+    out property <length> poster-w: 150px * s;
+    out property <length> poster-h: 225px * s;
+    out property <length> wide-w: 290px * s;
+    out property <length> wide-h: 163px * s;
+
+    out property <duration> quick: 120ms;
+    out property <duration> smooth: 220ms;
+}

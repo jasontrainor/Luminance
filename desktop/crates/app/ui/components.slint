@@ -1,0 +1,222 @@
+import { Theme } from "theme.slint";
+
+export struct CardVm {
+    id: string,
+    title: string,
+    subtitle: string,
+    image: image,
+    has-image: bool,
+    // 0..1 for partly watched, 0 otherwise.
+    progress: float,
+    played: bool,
+    // Count badge (unwatched episodes), empty for none.
+    badge: string,
+}
+
+export struct RowVm {
+    title: string,
+    cards: [CardVm],
+    // Landscape thumbnails (Continue Watching, episodes) instead of posters.
+    wide: bool,
+    // Column the row remembers for when focus comes back to it.
+    focused-col: int,
+    // First visible column (scrolling keeps the focused card on screen).
+    scroll-col: int,
+}
+
+export struct ButtonVm {
+    id: string,
+    label: string,
+    icon: string,
+}
+
+// A focusable pill button. Focus comes from Rust (`focused`), so mouse, keys, gamepad and the
+// remote all show the same highlight.
+export component FocusButton inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> focused;
+    in property <bool> primary;
+    callback clicked();
+    callback hovered();
+
+    height: 52px * Theme.s;
+    min-width: row.preferred-width + 40px * Theme.s;
+    border-radius: self.height / 2;
+    background: root.focused ? Theme.focus : (root.primary ? #ffffff2a : #ffffff14);
+    animate background { duration: Theme.quick; }
+    drop-shadow-blur: root.focused ? 24px * Theme.s : 0;
+    drop-shadow-color: #ffffff40;
+
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 10px * Theme.s;
+        padding-left: 20px * Theme.s;
+        padding-right: 20px * Theme.s;
+        if root.icon != "": Text {
+            text: root.icon;
+            font-size: Theme.fs-body;
+            color: root.focused ? #0b0d12 : Theme.text;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.text;
+            font-size: Theme.fs-body;
+            font-weight: 600;
+            color: root.focused ? #0b0d12 : Theme.text;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { if (self.has-hover) { root.hovered(); } }
+    }
+}
+
+// Poster or landscape card with focus ring, progress bar and badges.
+export component Card inherits Rectangle {
+    in property <CardVm> card;
+    in property <bool> wide;
+    in property <bool> focused;
+    in property <bool> show-text: true;
+    callback clicked();
+    callback hovered();
+
+    width: root.wide ? Theme.wide-w : Theme.poster-w;
+    height: art.height + (root.show-text ? 52px * Theme.s : 0);
+
+    art := Rectangle {
+        y: 0;
+        width: parent.width;
+        height: root.wide ? Theme.wide-h : Theme.poster-h;
+        border-radius: Theme.radius;
+        background: Theme.surface;
+        clip: true;
+
+        if !root.card.has-image: Text {
+            text: root.card.title;
+            color: Theme.text-faint;
+            font-size: Theme.fs-small;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            width: parent.width - 16px * Theme.s;
+        }
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.card.image;
+            image-fit: cover;
+            opacity: root.card.has-image ? 1 : 0;
+            animate opacity { duration: Theme.smooth; }
+        }
+        if root.card.progress > 0: Rectangle {
+            y: parent.height - self.height;
+            height: 5px * Theme.s;
+            background: #00000080;
+            Rectangle {
+                x: 0;
+                width: parent.width * root.card.progress;
+                background: Theme.progress;
+            }
+        }
+        if root.card.played: Rectangle {
+            x: parent.width - self.width - 8px * Theme.s;
+            y: 8px * Theme.s;
+            width: 26px * Theme.s;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Theme.good;
+            Text { text: "✓"; color: #0b0d12; font-size: Theme.fs-small; font-weight: 700; }
+        }
+        if root.card.badge != "": Rectangle {
+            x: parent.width - self.width - 8px * Theme.s;
+            y: 8px * Theme.s;
+            height: 26px * Theme.s;
+            width: max(self.height, badge-text.preferred-width + 14px * Theme.s);
+            border-radius: self.height / 2;
+            background: Theme.accent;
+            badge-text := Text { text: root.card.badge; color: #0b0d12; font-size: Theme.fs-tiny; font-weight: 700; }
+        }
+    }
+
+    // Focus ring drawn outside the art.
+    Rectangle {
+        x: art.x - 4px * Theme.s;
+        y: art.y - 4px * Theme.s;
+        width: art.width + 8px * Theme.s;
+        height: art.height + 8px * Theme.s;
+        border-radius: Theme.radius + 4px * Theme.s;
+        border-width: 3px * Theme.s;
+        border-color: root.focused ? Theme.focus : transparent;
+        animate border-color { duration: Theme.quick; }
+    }
+
+    if root.show-text: VerticalLayout {
+        y: art.height + 8px * Theme.s;
+        height: 46px * Theme.s;
+        spacing: 2px * Theme.s;
+        Text {
+            text: root.card.title;
+            color: root.focused ? Theme.text : Theme.text-dim;
+            font-size: Theme.fs-small;
+            font-weight: root.focused ? 600 : 400;
+            overflow: elide;
+        }
+        Text {
+            text: root.card.subtitle;
+            color: Theme.text-faint;
+            font-size: Theme.fs-tiny;
+            overflow: elide;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { if (self.has-hover) { root.hovered(); } }
+    }
+}
+
+// Full-bleed backdrop with the scrims every screen uses behind its text.
+export component Backdrop inherits Rectangle {
+    in property <image> source;
+    in property <bool> has-image;
+    in property <float> left-scrim: 0.95;
+
+    background: Theme.bg;
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.source;
+        image-fit: cover;
+        opacity: root.has-image ? 1 : 0;
+        animate opacity { duration: 300ms; }
+    }
+    Rectangle {
+        background: @linear-gradient(90deg, Theme.bg.with-alpha(root.left-scrim) 0%, Theme.bg.with-alpha(0.55) 45%, Theme.bg.with-alpha(0.0) 75%);
+    }
+    Rectangle {
+        background: @linear-gradient(0deg, Theme.bg 0%, Theme.bg.with-alpha(0.85) 35%, Theme.bg.with-alpha(0.0) 70%);
+    }
+}
+
+export component Spinner inherits Rectangle {
+    width: 40px * Theme.s;
+    height: self.width;
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: self.width / 2;
+        border-width: 4px * Theme.s;
+        border-color: #ffffff20;
+    }
+    Text {
+        text: "◜";
+        color: Theme.accent;
+        font-size: parent.width;
+        transform-rotation: animation-tick() / 2ms * 1deg;
+    }
+}

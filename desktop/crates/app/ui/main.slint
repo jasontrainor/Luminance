@@ -1,31 +1,130 @@
-// Phase 0 test app UI: the player overlay drawn over mpv's video.
-// The window background is opaque black; mpv paints the video after Slint clears it and
-// before these elements are drawn.
+// Root window. Rust owns all state and focus; this file lays out the screens and turns
+// keyboard input into navigation actions (`nav`). Gamepad and remote input reach the same
+// Rust handler, so every input behaves the same.
 
-component Pill inherits Rectangle {
-    in property <string> text;
-    in property <bool> active;
-    callback clicked();
+import { Theme } from "theme.slint";
+import { CardVm, RowVm, ButtonVm } from "components.slint";
+import { HomeScreen, GridScreen, HeroVm } from "home.slint";
+import { ItemScreen, DetailVm } from "item.slint";
+import { PlayerOverlay, ChoiceVm } from "player.slint";
+import { LoginScreen } from "login.slint";
+import { SettingsScreen, SettingVm } from "settings.slint";
 
-    height: 40px;
-    min-width: label.preferred-width + 32px;
-    border-radius: self.height / 2;
-    background: root.active ? #f2f2f2 : (touch.has-hover ? #ffffff30 : #ffffff1a);
-    animate background { duration: 120ms; }
+export { Theme, CardVm, RowVm, ButtonVm, HeroVm, DetailVm, ChoiceVm, SettingVm }
 
-    label := Text {
-        text: root.text;
-        color: root.active ? #111 : #eee;
-        font-size: 15px;
-        font-weight: root.active ? 600 : 400;
-        vertical-alignment: center;
-        horizontal-alignment: center;
-    }
+export enum Screen { login, home, grid, item, player, settings }
 
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
+export global HomeState {
+    in property <[RowVm]> rows;
+    in property <int> focus-row: 0;
+    in property <int> leading-wide-rows;
+    in property <HeroVm> hero;
+    in property <bool> loading;
+    in property <string> empty-text;
+    callback card-hovered(int, int);
+    callback card-clicked(int, int);
+    callback wheel(int);
+}
+
+export global Tabs {
+    in property <[string]> tabs: ["Home", "Search", "Settings"];
+    in property <int> active: 0;
+    in property <int> focus: 0;
+    callback hovered(int);
+    callback clicked(int);
+}
+
+export global GridState {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <[CardVm]> cards;
+    in property <int> focus-index;
+    in property <bool> loading;
+    in property <bool> wide;
+    in property <bool> show-search;
+    in-out property <string> search-text;
+    in-out property <int> columns: 6;
+    in property <int> search-focus-request;
+    callback card-hovered(int);
+    callback card-clicked(int);
+    callback search-edited(string);
+    callback search-accepted();
+}
+
+export global ItemState {
+    in property <DetailVm> detail;
+    in property <[ButtonVm]> buttons;
+    in property <[string]> seasons;
+    in property <int> active-season;
+    in property <[CardVm]> episodes;
+    in property <int> focus-zone;
+    in property <int> focus-index;
+    in property <string> episode-title;
+    in property <string> episode-overview;
+    in property <bool> loading;
+    callback button-hovered(int);
+    callback button-clicked(int);
+    callback season-hovered(int);
+    callback season-clicked(int);
+    callback episode-hovered(int);
+    callback episode-clicked(int);
+}
+
+export global PlayerState {
+    in property <bool> overlay-visible: true;
+    in property <bool> paused;
+    in property <bool> buffering;
+    in property <float> position;
+    in property <float> duration;
+    in property <string> position-text: "0:00";
+    in property <string> duration-text: "0:00";
+    in property <string> ends-at-text;
+    in property <string> title;
+    in property <string> subtitle;
+    in property <[ButtonVm]> controls;
+    in property <int> focus-zone: 1;
+    in property <int> focus-index;
+    in property <bool> panel-open;
+    in property <string> panel-title;
+    in property <[ChoiceVm]> panel-items;
+    in property <int> panel-focus;
+    in property <string> skip-label;
+    in property <bool> skip-focused;
+    in property <string> osd;
+    callback control-hovered(int);
+    callback control-clicked(int);
+    callback panel-hovered(int);
+    callback panel-clicked(int);
+    callback seek-to(float);
+    callback skip-clicked();
+}
+
+export global LoginState {
+    in property <int> stage;
+    in property <[ButtonVm]> servers;
+    in property <[ButtonVm]> users;
+    in-out property <string> address;
+    in-out property <string> username;
+    in-out property <string> password;
+    in property <string> server-name;
+    in property <string> quick-code;
+    in property <string> status;
+    in property <bool> busy;
+    in property <int> focus-index;
+    in property <int> focus-request;
+    in property <int> focus-field;
+    callback hovered(int);
+    callback activated(int);
+    callback field-accepted(int);
+    callback text-edited();
+}
+
+export global SettingsState {
+    in property <[SettingVm]> items;
+    in property <int> focus-index;
+    in property <string> footer;
+    callback hovered(int);
+    callback activated(int);
 }
 
 export component MainWindow inherits Window {
@@ -33,173 +132,221 @@ export component MainWindow inherits Window {
     background: #000;
     preferred-width: 1280px;
     preferred-height: 720px;
-    min-width: 640px;
-    min-height: 360px;
+    min-width: 800px;
+    min-height: 450px;
+    default-font-size: 16px;
 
-    in property <bool> loaded;
-    in property <bool> paused;
-    in property <float> position;
-    in property <float> duration;
-    in property <string> position-text: "0:00";
-    in property <string> duration-text: "0:00";
-    in property <string> media-title;
-    in property <string> active-filters;
+    in property <Screen> screen: Screen.login;
     in property <bool> is-fullscreen;
-    in property <[string]> presets: ["Off", "Normalize", "Night", "Dialog boost"];
-    in-out property <int> preset-index: 0;
-    in-out property <bool> start-fullscreen;
-    in-out property <bool> overlay-visible: true;
+    in property <string> pairing-pin;      // non-empty: show the pairing card
+    in property <string> notice;           // short toast, bottom right
+    in property <bool> video-visible;      // player screen: don't cover the video
 
-    callback toggle-pause();
-    callback seek-by(float);
-    callback seek-to(float);
-    callback select-preset(int);
-    callback toggle-fullscreen();
-    callback set-start-fullscreen(bool);
-    /// Any mouse or key input: keeps the overlay up.
+    // "up" "down" "left" "right" "select" "back" "home" "menu" "play_pause"
+    // "seek_back" "seek_forward" "fullscreen" "search" "settings"
+    callback nav(string);
+    // Any mouse or key input (keeps the player overlay up).
     callback activity();
+
+    public function focus-root() { keys.focus(); }
+
+    init => { Theme.s = clamp(self.width / 1280px, 0.7, 3.0); }
+    changed width => { Theme.s = clamp(self.width / 1280px, 0.7, 3.0); }
 
     keys := FocusScope {
         key-pressed(event) => {
             root.activity();
-            if (event.text == " " || event.text == "k") { root.toggle-pause(); return accept; }
-            if (event.text == Key.LeftArrow) { root.seek-by(-10); return accept; }
-            if (event.text == Key.RightArrow) { root.seek-by(30); return accept; }
-            if (event.text == Key.F11 || event.text == "f") { root.toggle-fullscreen(); return accept; }
-            if (event.text == Key.Escape && root.is-fullscreen) { root.toggle-fullscreen(); return accept; }
-            if (event.text == "1") { root.select-preset(0); return accept; }
-            if (event.text == "2") { root.select-preset(1); return accept; }
-            if (event.text == "3") { root.select-preset(2); return accept; }
-            if (event.text == "4") { root.select-preset(3); return accept; }
+            if (event.text == Key.UpArrow) { root.nav("up"); return accept; }
+            if (event.text == Key.DownArrow) { root.nav("down"); return accept; }
+            if (event.text == Key.LeftArrow) { root.nav("left"); return accept; }
+            if (event.text == Key.RightArrow) { root.nav("right"); return accept; }
+            if (event.text == Key.Return) { root.nav("select"); return accept; }
+            if (event.text == Key.Escape || event.text == Key.Backspace || event.text == Key.Back) { root.nav("back"); return accept; }
+            if (event.text == Key.Home) { root.nav("home"); return accept; }
+            if (event.text == Key.Menu || event.text == "m") { root.nav("menu"); return accept; }
+            if (event.text == " " || event.text == "k") { root.nav("play_pause"); return accept; }
+            if (event.text == "j") { root.nav("seek_back"); return accept; }
+            if (event.text == "l") { root.nav("seek_forward"); return accept; }
+            if (event.text == Key.F11 || event.text == "f") { root.nav("fullscreen"); return accept; }
+            if (event.text == "/") { root.nav("search"); return accept; }
             reject
         }
 
         TouchArea {
-            mouse-cursor: root.overlay-visible ? default : none;
             changed mouse-x => { root.activity(); }
             changed mouse-y => { root.activity(); }
-            clicked => { root.activity(); }
-            double-clicked => { root.toggle-fullscreen(); }
+            pointer-event(e) => {
+                // Mouse back button.
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.back) { root.nav("back"); }
+            }
+            double-clicked => { if (root.screen == Screen.player) { root.nav("fullscreen"); } }
+            clicked => { if (root.screen == Screen.player) { root.nav("play_pause"); } }
         }
     }
 
-    // Shown when nothing is loaded.
-    if !root.loaded: VerticalLayout {
-        alignment: center;
-        spacing: 8px;
-        Text {
-            text: "jf_fe";
-            color: #fff;
-            font-size: 48px;
-            font-weight: 700;
-            horizontal-alignment: center;
-        }
-        Text {
-            text: "Phase 0 test app: start with a file path or URL as the argument";
-            color: #ffffff99;
-            font-size: 16px;
-            horizontal-alignment: center;
+    if root.screen == Screen.login: LoginScreen {
+        stage: LoginState.stage;
+        servers: LoginState.servers;
+        users: LoginState.users;
+        address <=> LoginState.address;
+        username <=> LoginState.username;
+        password <=> LoginState.password;
+        server-name: LoginState.server-name;
+        quick-code: LoginState.quick-code;
+        status: LoginState.status;
+        busy: LoginState.busy;
+        focus-index: LoginState.focus-index;
+        focus-request: LoginState.focus-request;
+        focus-field: LoginState.focus-field;
+        hovered(i) => { LoginState.hovered(i); }
+        activated(i) => { LoginState.activated(i); }
+        field-accepted(i) => { LoginState.field-accepted(i); }
+        text-edited => { LoginState.text-edited(); }
+    }
+
+    if root.screen == Screen.home: HomeScreen {
+        rows: HomeState.rows;
+        focus-row: HomeState.focus-row;
+        leading-wide-rows: HomeState.leading-wide-rows;
+        hero: HomeState.hero;
+        loading: HomeState.loading;
+        empty-text: HomeState.empty-text;
+        tabs: Tabs.tabs;
+        active-tab: Tabs.active;
+        focus-tab: Tabs.focus;
+        card-hovered(r, c) => { HomeState.card-hovered(r, c); }
+        card-clicked(r, c) => { HomeState.card-clicked(r, c); }
+        wheel(d) => { HomeState.wheel(d); }
+        tab-hovered(i) => { Tabs.hovered(i); }
+        tab-clicked(i) => { Tabs.clicked(i); }
+    }
+
+    if root.screen == Screen.grid: GridScreen {
+        title: GridState.title;
+        subtitle: GridState.subtitle;
+        cards: GridState.cards;
+        focus-index: GridState.focus-index;
+        loading: GridState.loading;
+        wide: GridState.wide;
+        show-search: GridState.show-search;
+        search-text <=> GridState.search-text;
+        search-focus-request: GridState.search-focus-request;
+        tabs: Tabs.tabs;
+        active-tab: Tabs.active;
+        focus-tab: Tabs.focus;
+        changed columns => { GridState.columns = self.columns; }
+        init => { GridState.columns = self.columns; }
+        card-hovered(i) => { GridState.card-hovered(i); }
+        card-clicked(i) => { GridState.card-clicked(i); }
+        tab-hovered(i) => { Tabs.hovered(i); }
+        tab-clicked(i) => { Tabs.clicked(i); }
+        search-edited(t) => { GridState.search-edited(t); }
+        search-accepted => { GridState.search-accepted(); }
+    }
+
+    if root.screen == Screen.item: ItemScreen {
+        detail: ItemState.detail;
+        buttons: ItemState.buttons;
+        seasons: ItemState.seasons;
+        active-season: ItemState.active-season;
+        episodes: ItemState.episodes;
+        focus-zone: ItemState.focus-zone;
+        focus-index: ItemState.focus-index;
+        episode-title: ItemState.episode-title;
+        episode-overview: ItemState.episode-overview;
+        loading: ItemState.loading;
+        button-hovered(i) => { ItemState.button-hovered(i); }
+        button-clicked(i) => { ItemState.button-clicked(i); }
+        season-hovered(i) => { ItemState.season-hovered(i); }
+        season-clicked(i) => { ItemState.season-clicked(i); }
+        episode-hovered(i) => { ItemState.episode-hovered(i); }
+        episode-clicked(i) => { ItemState.episode-clicked(i); }
+    }
+
+    if root.screen == Screen.player: PlayerOverlay {
+        overlay-visible: PlayerState.overlay-visible;
+        paused: PlayerState.paused;
+        buffering: PlayerState.buffering;
+        position: PlayerState.position;
+        duration: PlayerState.duration;
+        position-text: PlayerState.position-text;
+        duration-text: PlayerState.duration-text;
+        ends-at-text: PlayerState.ends-at-text;
+        title: PlayerState.title;
+        subtitle: PlayerState.subtitle;
+        controls: PlayerState.controls;
+        focus-zone: PlayerState.focus-zone;
+        focus-index: PlayerState.focus-index;
+        panel-open: PlayerState.panel-open;
+        panel-title: PlayerState.panel-title;
+        panel-items: PlayerState.panel-items;
+        panel-focus: PlayerState.panel-focus;
+        skip-label: PlayerState.skip-label;
+        skip-focused: PlayerState.skip-focused;
+        osd: PlayerState.osd;
+        control-hovered(i) => { PlayerState.control-hovered(i); }
+        control-clicked(i) => { PlayerState.control-clicked(i); }
+        panel-hovered(i) => { PlayerState.panel-hovered(i); }
+        panel-clicked(i) => { PlayerState.panel-clicked(i); }
+        seek-to(t) => { PlayerState.seek-to(t); }
+        skip-clicked => { PlayerState.skip-clicked(); }
+    }
+
+    if root.screen == Screen.settings: SettingsScreen {
+        items: SettingsState.items;
+        focus-index: SettingsState.focus-index;
+        footer: SettingsState.footer;
+        tabs: Tabs.tabs;
+        active-tab: Tabs.active;
+        focus-tab: Tabs.focus;
+        hovered(i) => { SettingsState.hovered(i); }
+        activated(i) => { SettingsState.activated(i); }
+        tab-hovered(i) => { Tabs.hovered(i); }
+        tab-clicked(i) => { Tabs.clicked(i); }
+    }
+
+    // Pairing card for the phone remote.
+    if root.pairing-pin != "": Rectangle {
+        background: #000000a0;
+        Rectangle {
+            width: 520px * Theme.s;
+            height: 300px * Theme.s;
+            border-radius: Theme.radius * 2;
+            background: Theme.surface;
+            drop-shadow-blur: 40px * Theme.s;
+            drop-shadow-color: #000000c0;
+            VerticalLayout {
+                padding: 36px * Theme.s;
+                spacing: 12px * Theme.s;
+                alignment: center;
+                Text { text: "Pair your remote"; font-size: Theme.fs-title; font-weight: 700; color: Theme.text; horizontal-alignment: center; }
+                Text { text: "Enter this PIN on your phone"; font-size: Theme.fs-body; color: Theme.text-dim; horizontal-alignment: center; }
+                Text {
+                    text: root.pairing-pin;
+                    font-size: 84px * Theme.s;
+                    font-weight: 800;
+                    letter-spacing: 18px * Theme.s;
+                    color: Theme.accent;
+                    horizontal-alignment: center;
+                }
+            }
         }
     }
 
-    // Top scrim: title.
-    Rectangle {
-        y: 0;
-        height: 120px;
-        opacity: root.overlay-visible ? 1 : 0;
-        animate opacity { duration: 150ms; }
-        background: @linear-gradient(180deg, #000000c0 0%, #00000000 100%);
-        Text {
-            x: 32px;
-            y: 24px;
-            text: root.media-title;
-            color: #fff;
-            font-size: 22px;
-            font-weight: 600;
-        }
-    }
-
-    // Bottom scrim: transport, audio presets, window options.
-    Rectangle {
-        y: parent.height - self.height;
-        height: 200px;
-        opacity: root.overlay-visible ? 1 : 0;
-        animate opacity { duration: 150ms; }
-        background: @linear-gradient(0deg, #000000e0 0%, #00000000 100%);
-
-        VerticalLayout {
-            padding-left: 32px;
-            padding-right: 32px;
-            padding-bottom: 24px;
-            spacing: 14px;
-            alignment: end;
-
-            // Seek bar.
-            HorizontalLayout {
-                spacing: 12px;
-                Text { text: root.position-text; color: #ddd; font-size: 14px; vertical-alignment: center; }
-                bar := Rectangle {
-                    height: 20px;
-                    track := Rectangle {
-                        height: seek.has-hover ? 6px : 4px;
-                        border-radius: self.height / 2;
-                        background: #ffffff40;
-                        animate height { duration: 100ms; }
-                        Rectangle {
-                            x: 0;
-                            width: root.duration > 0 ? parent.width * clamp(root.position / root.duration, 0, 1) : 0;
-                            border-radius: parent.border-radius;
-                            background: #fff;
-                        }
-                    }
-                    seek := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            if (root.duration > 0) {
-                                root.seek-to(root.duration * clamp(self.mouse-x / self.width, 0, 1));
-                            }
-                        }
-                    }
-                }
-                Text { text: root.duration-text; color: #ddd; font-size: 14px; vertical-alignment: center; }
-            }
-
-            HorizontalLayout {
-                spacing: 10px;
-                Pill {
-                    text: root.paused ? "▶  Play" : "❚❚  Pause";
-                    clicked => { root.toggle-pause(); }
-                }
-                Pill { text: "−10s"; clicked => { root.seek-by(-10); } }
-                Pill { text: "+30s"; clicked => { root.seek-by(30); } }
-
-                Rectangle { horizontal-stretch: 1; }
-
-                Text { text: "Audio"; color: #ffffff99; font-size: 14px; vertical-alignment: center; }
-                for name[i] in root.presets: Pill {
-                    text: name;
-                    active: i == root.preset-index;
-                    clicked => { root.select-preset(i); }
-                }
-
-                Rectangle { horizontal-stretch: 1; }
-
-                Pill {
-                    text: root.is-fullscreen ? "Exit full screen" : "Full screen";
-                    clicked => { root.toggle-fullscreen(); }
-                }
-                Pill {
-                    text: root.start-fullscreen ? "Starts: full screen" : "Starts: windowed";
-                    clicked => { root.set-start-fullscreen(!root.start-fullscreen); }
-                }
-            }
-
-            Text {
-                text: root.active-filters == "" ? "af: (none)" : "af: " + root.active-filters;
-                color: #ffffff60;
-                font-size: 12px;
-                overflow: elide;
-            }
+    if root.notice != "": Rectangle {
+        x: parent.width - self.width - 32px * Theme.s;
+        y: parent.height - self.height - 32px * Theme.s;
+        height: 52px * Theme.s;
+        width: min(parent.width * 0.6, notice-text.preferred-width + 48px * Theme.s);
+        border-radius: self.height / 2;
+        background: #1d2333f0;
+        drop-shadow-blur: 20px * Theme.s;
+        drop-shadow-color: #00000080;
+        notice-text := Text {
+            text: root.notice;
+            color: Theme.text;
+            font-size: Theme.fs-body;
+            overflow: elide;
         }
     }
 }
