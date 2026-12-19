@@ -191,11 +191,7 @@ impl App {
                 self.osk_open(OskTarget::Password);
             }
             Some(OskTarget::Password) => self.login_field_accepted(2),
-            Some(OskTarget::Search) => {
-                if !self.grid.items.is_empty() {
-                    self.grid_nav(Nav::Down);
-                }
-            }
+            Some(OskTarget::Search) if !self.grid.items.is_empty() => self.grid_nav(Nav::Down),
             None => {}
         }
     }
