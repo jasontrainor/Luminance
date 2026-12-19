@@ -26,6 +26,11 @@ pub enum Panel {
     Sound,
     /// Sliders for the Custom sound preset.
     Custom,
+    /// Speed, timing, aspect, zoom, and links to the lists below.
+    More,
+    Chapters,
+    Versions,
+    Quality,
 }
 
 /// Custom sound rows: (label, step, min, max, unit, what it does).
@@ -120,8 +125,14 @@ impl App {
     /// Plays `m` from `start_at` seconds; `version` picks a media source.
     pub fn play_media_from(&mut self, m: &Media, start_at: f64, queue: Vec<String>, version: Option<String>) {
         let Some(client) = self.client.clone() else { return };
+        // A version or quality change continues the same item with the same settings.
+        let mut same_item = false;
         if let Some(old) = self.playback.take() {
+            same_item = old.media.id == m.id;
             self.report_stopped(&old);
+        }
+        if !same_item {
+            self.reset_per_file_options();
         }
         // Sound preset: remembered for the series/movie, else the default.
         let preset_key = m.series_id.clone().unwrap_or_else(|| m.id.clone());
@@ -598,6 +609,7 @@ impl App {
             ("sound", if preset == AudioPreset::Off { "Original sound".into() } else { preset.label().into() }, "sound"),
             ("audio", "Audio track".into(), "audio"),
             ("subs", "Subtitles".into(), "subs"),
+            ("more", "More: speed, timing, chapters, quality".into(), "tune"),
             if full { ("full", "Exit full screen".into(), "fullscreen-exit") } else { ("full", "Full screen".into(), "fullscreen") },
         ]);
         pb.controls = list.iter().map(|(id, ..)| *id).collect();
@@ -620,6 +632,7 @@ impl App {
 
     fn panel_choices(&self, panel: Panel) -> Vec<ChoiceVm> {
         match panel {
+            Panel::More | Panel::Chapters | Panel::Versions | Panel::Quality => self.more_choices(panel),
             Panel::Sound => {
                 let current = self.player.audio_preset();
                 let mut list: Vec<ChoiceVm> = AudioPreset::BUILT_IN
@@ -676,7 +689,14 @@ impl App {
         }
     }
 
-    fn open_panel(&mut self, panel: Panel) {
+    pub(crate) fn close_panel(&mut self) {
+        if let Some(pb) = self.playback.as_mut() {
+            pb.panel = None;
+        }
+        self.sync_panel();
+    }
+
+    pub(crate) fn open_panel(&mut self, panel: Panel) {
         let choices = self.panel_choices(panel);
         let focus = choices.iter().position(|c| c.selected).unwrap_or(0) as i32;
         if let Some(pb) = self.playback.as_mut() {
@@ -688,7 +708,7 @@ impl App {
         self.reveal_panel();
     }
 
-    fn sync_panel(&self) {
+    pub(crate) fn sync_panel(&self) {
         let Some(ui) = self.ui() else { return };
         let p = ui.global::<PlayerState>();
         let Some(pb) = self.playback.as_ref() else { return };
@@ -699,6 +719,10 @@ impl App {
                     Panel::Custom => "Custom sound",
                     Panel::Audio => "Audio track",
                     Panel::Subtitles => "Subtitles",
+                    Panel::More => "More",
+                    Panel::Chapters => "Chapters",
+                    Panel::Versions => "Version",
+                    Panel::Quality => "Quality",
                 }.into());
                 crate::app::sync_list(p.get_panel_items(), self.panel_choices(panel), |m| p.set_panel_items(m));
                 p.set_panel_focus(pb.panel_focus);
@@ -714,6 +738,7 @@ impl App {
     fn choose_in_panel(&mut self, i: i32) {
         let Some(panel) = self.playback.as_ref().and_then(|pb| pb.panel) else { return };
         match panel {
+            Panel::More | Panel::Chapters | Panel::Versions | Panel::Quality => return self.more_choose(panel, i),
             Panel::Sound => {
                 if let Some(p) = AudioPreset::BUILT_IN.get(i as usize).copied() {
                     self.set_audio_preset(p);
@@ -839,6 +864,7 @@ impl App {
                 self.osd(if muted { "Muted".into() } else { format!("Volume {}%", self.player.state().volume.round() as i64) });
             }
             "full" => self.toggle_fullscreen(),
+            "more" => self.open_panel(Panel::More),
             _ => {}
         }
         self.sync_player_controls();
@@ -869,6 +895,20 @@ impl App {
                 Nav::Left | Nav::Right if panel == Panel::Custom && (pb.panel_focus as usize) < CUSTOM_ROWS.len() => {
                     let f = pb.panel_focus as usize;
                     return self.adjust_custom(f, if nav == Nav::Left { -1.0 } else { 1.0 });
+                }
+                Nav::Left | Nav::Right if panel == Panel::More => {
+                    let f = pb.panel_focus;
+                    if self.more_adjust(f, if nav == Nav::Left { -1 } else { 1 }) {
+                        self.sync_panel();
+                    } else if nav == Nav::Right {
+                        self.more_choose(Panel::More, f);
+                    } else {
+                        self.close_panel();
+                    }
+                    return;
+                }
+                Nav::Back | Nav::Left if App::more_parent(panel).is_some() => {
+                    return self.open_panel(App::more_parent(panel).unwrap());
                 }
                 Nav::Back | Nav::Left | Nav::Menu => pb.panel = None,
                 Nav::PlayPause => {

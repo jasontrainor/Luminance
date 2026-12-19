@@ -6,6 +6,7 @@ pub mod home;
 pub mod item;
 pub mod login;
 pub mod playback;
+pub mod player_more;
 pub mod prefs;
 pub mod settings;
 pub mod upnext;
