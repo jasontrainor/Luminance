@@ -22,6 +22,7 @@ pub enum MoreRow {
     Version,
     Quality,
     FindSubtitles,
+    SendTo,
 }
 
 impl App {
@@ -35,6 +36,7 @@ impl App {
         }
         rows.push(MoreRow::Quality);
         rows.push(MoreRow::FindSubtitles);
+        rows.push(MoreRow::SendTo);
         rows
     }
 
@@ -92,6 +94,7 @@ impl App {
                     }
                     MoreRow::Quality => row("Quality", quality_label(self.settings.playback.max_bitrate_mbps), self.play_method_text(), true),
                     MoreRow::FindSubtitles => row("Find subtitles", String::new(), "Search online and download through your server", true),
+                    MoreRow::SendTo => row("Play on another device", String::new(), "Hand this over to a phone, TV or browser", true),
                 })
                 .collect(),
             Panel::Chapters => {
@@ -197,6 +200,14 @@ impl App {
                     MoreRow::Version => self.open_panel(Panel::Versions),
                     MoreRow::Quality => self.open_panel(Panel::Quality),
                     MoreRow::FindSubtitles => self.open_subtitle_search(),
+                    MoreRow::SendTo => {
+                        let id = self.playback.as_ref().map(|pb| pb.media.id.clone());
+                        let pos = self.player.state().position;
+                        self.close_panel();
+                        if let Some(id) = id {
+                            self.open_send_to(vec![id], pos);
+                        }
+                    }
                     _ => {
                         self.more_adjust(i, 1);
                         self.sync_panel();

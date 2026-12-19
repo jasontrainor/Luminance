@@ -3,7 +3,7 @@
 // Rust handler, so every input behaves the same.
 
 import { Theme } from "theme.slint";
-import { CardVm, RowVm, ButtonVm, ChoiceVm } from "components.slint";
+import { CardVm, RowVm, ButtonVm, ChoiceVm, ChoicePanel } from "components.slint";
 import { HomeScreen, GridScreen, HeroVm } from "home.slint";
 import { ItemScreen, DetailVm, SectionVm } from "item.slint";
 import { PlayerOverlay, ClipVm } from "player.slint";
@@ -171,6 +171,18 @@ export global LoginState {
     callback activated(int);
     callback field-accepted(int);
     callback text-edited();
+}
+
+export global PickerState {
+    in property <bool> open;
+    in property <string> title;
+    in property <string> hint;
+    in property <[ChoiceVm]> items;
+    in property <int> focus;
+    in property <int> reveal;
+    callback hovered(int);
+    callback clicked(int);
+    callback dismissed();
 }
 
 export global SettingsState {
@@ -456,6 +468,24 @@ export component MainWindow inherits Window {
         activated(i) => { SettingsState.activated(i); }
         tab-hovered(i) => { Tabs.hovered(i); }
         tab-clicked(i) => { Tabs.clicked(i); }
+    }
+
+    // Shared picker (add to playlist, play on another device, SyncPlay).
+    if PickerState.open: TouchArea {
+        clicked => { PickerState.dismissed(); }
+        Rectangle { background: #00000070; }
+    }
+    if PickerState.open: ChoicePanel {
+        x: parent.width - self.width;
+        height: parent.height;
+        width: 460px * Theme.s;
+        title: PickerState.title;
+        hint: PickerState.hint;
+        items: PickerState.items;
+        focus-index: PickerState.focus;
+        reveal: PickerState.reveal;
+        hovered(i) => { PickerState.hovered(i); }
+        clicked(i) => { PickerState.clicked(i); }
     }
 
     if OskState.visible: Osk {

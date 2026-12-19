@@ -30,6 +30,9 @@ pub struct ItemData {
 
 impl App {
     pub fn open_item(&mut self, m: &Media) {
+        if m.kind == "Person" {
+            return self.open_person(&m.id, &m.name);
+        }
         if m.is_container() {
             return self.open_folder(m);
         }
@@ -100,6 +103,12 @@ impl App {
         }
         buttons.push(("watched", if m.played { "Watched".into() } else { "Mark watched".into() }, if m.played { "✓" } else { "○" }));
         buttons.push(("favorite", "Favourite".into(), if m.favorite { "♥" } else { "♡" }));
+        if m.is_playable() || m.is_series() {
+            buttons.push(("playlist", "Playlist".into(), "+"));
+        }
+        if m.is_playable() {
+            buttons.push(("send", "Play on…".into(), "⇥"));
+        }
         self.item.buttons = buttons;
         if self.item.zone == 0 && self.item.index >= self.item.buttons.len() as i32 {
             self.item.index = 0;
@@ -301,6 +310,8 @@ impl App {
                     "play" => self.play_series(&m),
                     "watched" => self.toggle_flag(&m, true),
                     "trailer" => self.play_trailer(),
+                    "playlist" => self.open_add_to_playlist(vec![m.id.clone()]),
+                    "send" => self.open_send_to(vec![m.id.clone()], if m.progress > 0.0 { m.resume } else { 0.0 }),
                     "favorite" => self.toggle_flag(&m, false),
                     _ => {}
                 }

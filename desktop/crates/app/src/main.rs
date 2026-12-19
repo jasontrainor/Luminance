@@ -10,9 +10,11 @@ mod images;
 mod mpris;
 mod nav;
 mod osk;
+mod picker;
 mod remote;
 mod screens;
 mod sessions;
+mod syncplay;
 mod settings;
 mod video;
 
@@ -273,6 +275,11 @@ fn wire_callbacks(ui: &MainWindow) {
     let o = ui.global::<OskState>();
     o.on_key_hovered(|r, c| with_app(move |a| a.osk_hovered(r as usize, c as usize)));
     o.on_key_clicked(|r, c| with_app(move |a| a.osk_clicked(r as usize, c as usize)));
+
+    let pk = ui.global::<PickerState>();
+    pk.on_hovered(|i| with_app(move |a| a.picker_hovered(i)));
+    pk.on_clicked(|i| with_app(move |a| a.picker_clicked(i)));
+    pk.on_dismissed(|| with_app(|a| a.close_picker()));
 
     let s = ui.global::<SettingsState>();
     s.on_hovered(|i| with_app(move |a| a.settings_hovered(i)));

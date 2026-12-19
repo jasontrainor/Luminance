@@ -635,12 +635,18 @@ impl JellyfinClient {
 
     /// Search movies, series and episodes by name (`GET /Items?searchTerm=`). Network only.
     pub async fn search(&self, term: &str, limit: u32) -> Result<Vec<Item>> {
+        self.search_types(term, &[], limit).await
+    }
+
+    /// Like [`Self::search`], only for these item types (empty: films, shows and episodes).
+    pub async fn search_types(&self, term: &str, types: &[&str], limit: u32) -> Result<Vec<Item>> {
         let s = self.require_session()?;
+        let types = if types.is_empty() { "Movie,Series,Episode".to_string() } else { types.join(",") };
         let mut q: Query = vec![
             ("userId", s.user_id),
             ("searchTerm", term.into()),
             ("recursive", "true".into()),
-            ("includeItemTypes", "Movie,Series,Episode".into()),
+            ("includeItemTypes", types),
             ("limit", limit.to_string()),
             ("fields", LIST_FIELDS.into()),
             ("enableUserData", "true".into()),

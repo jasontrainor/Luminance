@@ -51,6 +51,9 @@ pub fn with_app(f: impl FnOnce(&mut App) + 'static) {
 pub enum Tab {
     Home,
     Library { id: String, name: String, collection_type: String },
+    Collections,
+    Favourites,
+    Playlists,
     Search,
     Settings,
 }
@@ -60,6 +63,9 @@ impl Tab {
         match self {
             Tab::Home => "Home".into(),
             Tab::Library { name, .. } => name.clone(),
+            Tab::Collections => "Collections".into(),
+            Tab::Favourites => "Favourites".into(),
+            Tab::Playlists => "Playlists".into(),
             Tab::Search => "Search".into(),
             Tab::Settings => "Settings".into(),
         }
@@ -86,6 +92,13 @@ pub struct App {
     pub quick_code: String,
     /// Theme music on item pages.
     pub theme_player: Option<player::ThemePlayer>,
+    /// The shared picker panel, when open.
+    pub picker: Option<crate::picker::Picker>,
+    /// Items waiting for a new playlist's name.
+    pub pending_playlist_items: Vec<String>,
+    pub new_playlist_name: String,
+    /// The server has collections (for the Collections tab).
+    pub has_collections: bool,
     /// Subtitles are lifted above the player controls.
     pub subs_raised: bool,
     /// Seek preview thumbnails for the item playing.
@@ -159,6 +172,10 @@ impl App {
             libraries: Vec::new(),
             quick_code: String::new(),
             theme_player: None,
+            picker: None,
+            pending_playlist_items: Vec::new(),
+            new_playlist_name: String::new(),
+            has_collections: false,
             subs_raised: false,
             trick: Default::default(),
             video_ready,
@@ -350,6 +367,12 @@ impl App {
                 tabs.push(Tab::Library { id: l.id.clone(), name: l.name.clone(), collection_type: l.collection_type.clone() });
             }
         }
+        let has_collection_library = self.libraries.iter().any(|l| l.collection_type == "boxsets");
+        if self.has_collections && !has_collection_library {
+            tabs.push(Tab::Collections);
+        }
+        tabs.push(Tab::Favourites);
+        tabs.push(Tab::Playlists);
         tabs.push(Tab::Search);
         tabs.push(Tab::Settings);
         self.tabs = tabs;
@@ -380,6 +403,9 @@ impl App {
             }
             Tab::Library { id, name, collection_type } => self.open_library(&id, &name, &collection_type),
             Tab::Search => self.open_search(),
+            Tab::Collections => self.open_collections(),
+            Tab::Favourites => self.open_favourites(),
+            Tab::Playlists => self.open_playlists(),
             Tab::Settings => {
                 self.show(Screen::Settings, false);
                 self.settings_ui = Default::default();
@@ -431,6 +457,9 @@ impl App {
                 return self.open_tab(i);
             }
             _ => {}
+        }
+        if self.osk.target.is_none() && self.picker_nav(nav) {
+            return;
         }
         if self.osk_nav(nav) {
             return;

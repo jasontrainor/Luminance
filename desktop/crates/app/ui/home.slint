@@ -384,8 +384,25 @@ export component GridScreen inherits Rectangle {
         }
     }
 
-    grid-area := ScrollArea {
+    // Search: kinds of result.
+    if root.show-search: HorizontalLayout {
+        x: Theme.pad;
         y: header.y + header.height + 12px * Theme.s;
+        height: 52px * Theme.s;
+        spacing: 10px * Theme.s;
+        alignment: start;
+        for t[i] in root.tools: FocusButton {
+            text: t.label;
+            icon: t.icon;
+            primary: t.icon != "";
+            focused: root.focus-index == -2 && root.tool-focus == i;
+            hovered => { root.tool-hovered(i); }
+            clicked => { root.tool-clicked(i); }
+        }
+    }
+
+    grid-area := ScrollArea {
+        y: header.y + header.height + (root.show-search ? 76px : 12px) * Theme.s;
         height: parent.height - self.y;
         property <int> lines: ceil(root.cards.length / root.columns);
         content-height: self.lines * root.card-h + 16px * Theme.s;

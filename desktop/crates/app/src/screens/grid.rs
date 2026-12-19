@@ -47,6 +47,14 @@ pub struct GridData {
     pub visible: (i32, i32),
     /// Bumped on every reload, so pages of an older query are dropped.
     pub query_gen: u64,
+    /// A playlist: keep the server's order (no sort or filters) and offer Play all.
+    pub keep_order: bool,
+    /// Offer Play all (playlists, collections).
+    pub play_all: bool,
+    /// Shown when the list is empty (instead of the usual text).
+    pub empty_text: Option<String>,
+    /// Search: which kind of results ("all", "Movie", "Series", "Episode", "Person").
+    pub search_type: String,
 }
 
 /// `GridData::focus` for the toolbar row.
@@ -78,6 +86,16 @@ impl App {
         self.reload_grid();
     }
 
+    /// A tab showing a fixed query (Favourites, Playlists, Collections).
+    pub fn open_tab_grid(&mut self, title: &str, query: ItemsQuery, empty: &str) {
+        let query = ItemsQuery { start: 0, limit: Some(PAGE), ..query };
+        self.start_grid(title.to_string(), query, false);
+        self.grid.empty_text = Some(empty.to_string());
+        self.show(Screen::Grid, false);
+        self.load_filter_values();
+        self.reload_grid();
+    }
+
     /// A grid of whatever `query` lists (a person's films, favourites, …), from another screen.
     pub fn open_query_grid(&mut self, title: String, query: ItemsQuery) {
         let query = ItemsQuery { start: 0, limit: Some(PAGE), ..query };
@@ -95,6 +113,8 @@ impl App {
             ..Default::default()
         };
         self.start_grid(m.name.clone(), query, false);
+        self.grid.keep_order = m.kind == "Playlist";
+        self.grid.play_all = matches!(m.kind.as_str(), "Playlist" | "BoxSet");
         self.show(Screen::Grid, true);
         self.load_filter_values();
         self.reload_grid();
@@ -131,7 +151,7 @@ impl App {
 
     /// Starts the list over with the current sort and filters.
     fn reload_grid(&mut self) {
-        if !self.grid.search {
+        if !self.grid.search && !self.grid.keep_order {
             self.grid.view.apply(&mut self.grid.query, self.grid.kind);
         }
         self.grid.query_gen += 1;
@@ -253,6 +273,8 @@ impl App {
             if self.grid.searched_for.is_empty() { "" } else { "Nothing found" }
         } else if self.grid.view.active_filters() > 0 {
             "Nothing matches these filters"
+        } else if let Some(t) = &self.grid.empty_text {
+            t.as_str()
         } else {
             "Nothing here yet"
         };
@@ -268,7 +290,19 @@ impl App {
     /// Toolbar buttons: (id, label, icon).
     fn grid_tools(&self) -> Vec<(&'static str, String, &'static str)> {
         if self.grid.search {
-            return Vec::new();
+            // Kinds of result, the chosen one marked.
+            let t = self.grid.search_type.as_str();
+            let mark = |k: &str| if t == k || (k == "all" && t.is_empty()) { "✓" } else { "" };
+            return vec![
+                ("type:all", "All".into(), mark("all")),
+                ("type:Movie", "Films".into(), mark("Movie")),
+                ("type:Series", "Shows".into(), mark("Series")),
+                ("type:Episode", "Episodes".into(), mark("Episode")),
+                ("type:Person", "People".into(), mark("Person")),
+            ];
+        }
+        if self.grid.keep_order {
+            return vec![("playall", "Play all".into(), "▶")];
         }
         let v = &self.grid.view;
         let arrow = if v.descending { "↓" } else { "↑" };
@@ -279,6 +313,9 @@ impl App {
         });
         if v.active_filters() > 0 {
             tools.push(("clear", "Clear".to_string(), "✕"));
+        }
+        if self.grid.play_all {
+            tools.insert(0, ("playall", "Play all".into(), "▶"));
         }
         tools
     }
@@ -476,6 +513,16 @@ impl App {
                 self.grid.tool_focus = 1;
                 self.view_changed();
             }
+            "playall" => {
+                let items = self.grid.items.clone();
+                self.play_all(items);
+            }
+            t if t.starts_with("type:") => {
+                self.grid.search_type = t.trim_start_matches("type:").replace("all", "");
+                self.grid.searched_for = "\u{0}".into(); // search again
+                self.grid.search_edited_at = Some(Instant::now() - SEARCH_DELAY);
+                self.sync_grid(false);
+            }
             _ => {}
         }
     }
@@ -539,13 +586,10 @@ impl App {
         }
         if self.grid.focus < 0 {
             match nav {
-                Nav::Down if !self.grid.search => {
+                Nav::Down => {
                     self.grid.focus = TOOLBAR;
                     self.grid.tool_focus = 0;
-                }
-                Nav::Down if n > 0 => {
-                    self.grid.focus = self.first_visible_card();
-                    self.reveal_grid();
+                    // Out of the search box.
                     if let Some(ui) = self.ui() {
                         ui.invoke_focus_root();
                     }
@@ -586,7 +630,7 @@ impl App {
         match nav {
             Nav::Up => {
                 if f < cols {
-                    self.grid.focus = if self.grid.search { -1 } else { TOOLBAR };
+                    self.grid.focus = TOOLBAR;
                     self.tab_focus = self.active_tab;
                 } else {
                     self.grid.focus = f - cols;
@@ -697,7 +741,17 @@ impl App {
         let Some(client) = self.client.clone() else { return };
         self.grid.loading = true;
         self.sync_grid(false);
-        self.spawn_for_screen(async move { (term.clone(), client.search(&term, 60).await) }, |app, (term, r)| {
+        let kind = self.grid.search_type.clone();
+        self.spawn_for_screen(
+            async move {
+                let r = match kind.as_str() {
+                    "Person" => client.search_people(&term, 60).await,
+                    "" => client.search(&term, 60).await,
+                    k => client.search_types(&term, &[k], 60).await,
+                };
+                (term.clone(), r)
+            },
+            |app, (term, r)| {
             if term != app.grid.searched_for {
                 return;
             }
@@ -710,6 +764,7 @@ impl App {
                 Err(e) => app.notify(format!("Search failed: {e}")),
             }
             app.sync_grid(false);
-        });
+            },
+        );
     }
 }

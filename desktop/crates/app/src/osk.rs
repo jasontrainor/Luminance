@@ -14,6 +14,8 @@ pub enum OskTarget {
     Password,
     /// A Quick Connect code to approve (Settings → Account).
     QuickCode,
+    /// A new playlist's name.
+    PlaylistName,
 }
 
 #[derive(Default)]
@@ -69,6 +71,7 @@ impl App {
             Some(OskTarget::Username) => ui.global::<LoginState>().get_username().into(),
             Some(OskTarget::Password) => ui.global::<LoginState>().get_password().into(),
             Some(OskTarget::QuickCode) => self.quick_code.clone(),
+            Some(OskTarget::PlaylistName) => self.new_playlist_name.clone(),
             None => String::new(),
         }
     }
@@ -81,6 +84,7 @@ impl App {
             Some(OskTarget::Username) => ui.global::<LoginState>().set_username(text.into()),
             Some(OskTarget::Password) => ui.global::<LoginState>().set_password(text.into()),
             Some(OskTarget::QuickCode) => self.quick_code = text,
+            Some(OskTarget::PlaylistName) => self.new_playlist_name = text,
             None => {}
         }
         self.sync_osk();
@@ -118,6 +122,7 @@ impl App {
             Some(OskTarget::Username) => ("Username", text),
             Some(OskTarget::Password) => ("Password", "•".repeat(text.chars().count())),
             Some(OskTarget::QuickCode) => ("Quick Connect code", text),
+            Some(OskTarget::PlaylistName) => ("New playlist's name", text),
             None => ("", String::new()),
         };
         o.set_title(title.into());
@@ -205,6 +210,7 @@ impl App {
             Some(OskTarget::Password) => self.login_field_accepted(2),
             Some(OskTarget::Search) if !self.grid.items.is_empty() => self.grid_nav(Nav::Down),
             Some(OskTarget::QuickCode) => self.approve_quick_connect(),
+            Some(OskTarget::PlaylistName) => self.create_playlist_from_osk(),
             Some(OskTarget::Search) | None => {}
         }
     }

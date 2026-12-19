@@ -276,6 +276,21 @@ class H(BaseHTTPRequestHandler):
                 "Id": iid, "Name": "Default", "Container": "mkv", "Protocol": "File",
                 "SupportsDirectPlay": True, "SupportsDirectStream": True, "SupportsTranscoding": True,
                 "RunTimeTicks": int(RUNTIME * TICKS), "MediaStreams": streams}]})
+        if p == "/Playlists":
+            d = json.loads(body or b"{}")
+            pid = nid("playlist", d.get("Name", ""), uuid.uuid4().hex)
+            add({"Id": pid, "Name": d.get("Name", "Playlist"), "Type": "Playlist", "IsFolder": True,
+                 "MediaType": "Video", "ImageTags": {}, "ChildCount": 0})
+            for i in d.get("Ids", []):
+                CHILDREN.setdefault(pid, []).append(i)
+            print("POST playlist created", d.get("Name"), d.get("Ids"), flush=True)
+            return self.send_json({"Id": pid})
+        m = re.match(r"^/Playlists/([^/]+)/Items$", p)
+        if m:
+            ids = parse_qs(u.query).get("ids", [""])[0].split(",")
+            CHILDREN.setdefault(m.group(1), []).extend(i for i in ids if i)
+            print("POST playlist add", m.group(1), ids, flush=True)
+            return self.no_content()
         if p == "/QuickConnect/Authorize":
             print("POST quick connect approve", parse_qs(u.query).get("code"), flush=True)
             return self.send_json(True)
@@ -367,6 +382,20 @@ class H(BaseHTTPRequestHandler):
             seasons = [season] if season else CHILDREN.get(m.group(1), [])
             eps = [item_by_id(e) for s in seasons for e in CHILDREN.get(s, [])]
             return self.send_json(self.page(eps, q))
+        if p == "/Persons":
+            term = (q.get("searchTerm", [""])[0] or "").lower()
+            people = [dict(v) for v in ITEMS.values() if v["Type"] == "Person" and term in v["Name"].lower()]
+            return self.send_json({"Items": people, "TotalRecordCount": len(people), "StartIndex": 0})
+        if p == "/Sessions":
+            return self.send_json([
+                {"Id": "sess-tv", "DeviceName": "Living room TV", "Client": "Jellyfin Android TV", "DeviceId": "tv-1",
+                 "SupportsRemoteControl": True},
+                {"Id": "sess-web", "DeviceName": "Firefox", "Client": "Jellyfin Web", "DeviceId": "web-1",
+                 "SupportsRemoteControl": True, "NowPlayingItem": {"Id": "x", "Name": "Pond Life"}}])
+        m = re.match(r"^/Playlists/([^/]+)/Items$", p)
+        if m:
+            kids = [item_by_id(i) for i in CHILDREN.get(m.group(1), [])]
+            return self.send_json({"Items": kids, "TotalRecordCount": len(kids), "StartIndex": 0})
         m = re.match(r"^/Items/([^/]+)/(Similar|SpecialFeatures|LocalTrailers|ThemeSongs)$", p)
         if m:
             iid, what = m.group(1), m.group(2)

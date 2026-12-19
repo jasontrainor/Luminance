@@ -378,6 +378,8 @@ impl App {
             l.set_password(SharedString::new());
         }
         self.home = Default::default();
+        self.has_collections = false;
+        self.check_collections();
         self.open_tab(0);
     }
 
