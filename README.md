@@ -1,0 +1,78 @@
+# jf_fe (working name)
+
+A fast Jellyfin player for a PC plugged into a TV, with a companion Android remote.
+Part of a media suite with Resonance (music) and ROMora (retro games).
+
+- **Desktop** (`desktop/`, Rust): Slint UI drawn on the GPU over mpv video. Works with mouse,
+  keyboard, any gamepad, or the phone remote. Linux first.
+- **Remote** (`remote/`, Flutter): Android app that finds the desktop on the LAN, pairs with a
+  PIN, and works as a D-pad, now-playing screen and browser.
+- **Protocol** (`protocol/`): the desktop↔remote WebSocket protocol, as a spec, JSON Schema and
+  examples that both sides test against.
+
+## Features
+
+- **Sound presets** that switch instantly while playing: Normalize, Night (loud scenes quieter,
+  quiet voices louder) and Dialog boost (clearer voices; folds surround to stereo with the centre
+  raised). Remembered per show. Every preset ends in a limiter so nothing clips.
+- Home with Continue Watching, Next Up and Latest per library; library grids; search; series
+  pages with seasons and episodes.
+- Skip intro / recap / credits buttons from Jellyfin media segments.
+- Next episode plays automatically.
+- Direct play of nearly everything (mpv), hardware decoding, progress reported to the server.
+- Quick Connect sign-in (approve from your phone), and server discovery on the LAN.
+- Start in a window or full screen (Settings); F11 / double-click switches for now only.
+- Opens to cached data at once, then refreshes from the server.
+
+## Build and run (desktop)
+
+Needs Rust (1.96+), `libmpv-dev` and a GPU with OpenGL 3.3.
+
+```sh
+cd desktop
+cargo run -p app --release
+```
+
+Controls: arrows / D-pad move, Enter / A select, Esc / Backspace / B back, Space / X play-pause,
+M / Y / Start opens the Sound panel in the player, F11 full screen, `/` search,
+LB / RB switch tabs, LT / RT seek.
+
+Settings live in `~/.config/jf_fe/` (`settings.toml`, `session.json`, `remote-pairings.json`);
+caches in `~/.cache/jf_fe/`.
+
+## Build (remote)
+
+```sh
+cd remote
+flutter build apk --release
+```
+
+## Development
+
+```sh
+cd desktop
+cargo test            # all crates
+cargo clippy --all-targets
+```
+
+A fake Jellyfin server for working without one (any username signs in; it plays the video you
+give it for every item):
+
+```sh
+python3 -I tools/mock_jellyfin.py --video ~/Videos/some.mkv --port 8097
+```
+
+Debug switches for the desktop app:
+
+| Variable | Effect |
+|---|---|
+| `JF_FE_DEBUG=1` | Timing log (startup, home loaded) |
+| `JF_FE_SCRIPT="wait:2 down select text:words"` | Plays navigation actions |
+| `JF_FE_SNAPSHOT=<dir>` / `JF_FE_SNAPSHOT_EVERY=<s>` | Saves window frames as PPM |
+| `JF_FE_MPV_LOG=<file>` | Verbose mpv log |
+| `JF_FE_DEV_LOGIN=1` | Sign in from `~/.config/jf_fe/dev-server.toml` (`url`, `username`, `password` or `api_key`) |
+
+The remote server's protocol can be exercised without the desktop app:
+`cargo run -p remote-server --example mock_desktop`.
+
+See `docs/PLAN.md` for the roadmap.

@@ -139,26 +139,41 @@ Direction (to confirm with mockups before building screens):
 | 5 | Jellyfin sessions | Cast target for the official apps, server remote commands |
 | 6 | Extras | Skip intro/credits, trickplay, music mode, multiple users, phone playback |
 
-## Status
+## Status (2026-12-20, after the first overnight session)
 
-**Phase 0 (in progress, 2026-12-19)**
-- Done: Cargo workspace; `player` crate (audio presets as lavfi graphs; a libmpv wrapper with live
-  `af` switching and channel-layout-aware Dialog boost); `app` test app (mpv rendering under the
-  Slint overlay through the rendering notifier, preset buttons, Start-in setting saved to
-  `~/.config/jf_fe/settings.toml`, windowed size remembered).
-- **Verified on the TV PC (KDE Plasma Wayland, RTX 4080):** video plays under the overlay with
-  NVDEC hardware decoding and 0 dropped frames; presets switch live mid-play (mpv rebuilds the
-  lavfi graph, no errors). Fix found while testing: files must load only after the render context
-  exists, otherwise mpv starts audio-only.
-- Measured loudness on 5 min of a TV episode (EBU R128): Off I -15.2 LUFS / LRA 7.0 LU;
-  Normalize -13.1 / 5.0; Night -15.0 / 3.1 (makeup tuned to 10 dB); Dialog boost -15.4 / 4.0.
-- Not yet tried by a person: hearing the presets, F11/full-screen toggle, Start-in across restarts.
-- Not started: Flutter remote skeleton (Flutter SDK not installed; Android SDK is in
-  `~/Android/Sdk`), `protocol/` schema.
+**Done**
+- Phase 0: workspace, mpv under Slint verified on the TV PC (NVDEC, 0 dropped frames), presets
+  switch live, loudness measured (see git history for the numbers).
+- Phase 1: `jellyfin-client` (password, Quick Connect and API-key sign-in; browse calls with a
+  per-user disk cache; playback info; progress reporting; media segments; image cache).
+  Desktop screens: Login (LAN discovery + Quick Connect), Home (hero + rows), library grid,
+  search, item page (series with seasons/episodes), player, settings.
+- Phase 2 (mostly): presets in the player's Sound panel and remembered per show; default preset
+  setting. Not yet: custom sliders, music loudness normalization.
+- Phase 3 (first pass): one focus system for keyboard, mouse, gamepad (gilrs) and remote.
+- Phase 4: `remote-server` crate (protocol v1, PIN pairing, mDNS, image proxy), wired into the
+  app; Flutter remote app (see `remote/`).
+- Extras: skip intro/credits buttons, next-episode autoplay, start-mode setting.
 
-Debug switches for the test app: `JF_FE_DEBUG=1` (status every second), `JF_FE_DEMO=1` (cycles
-presets every 4 s), `JF_FE_SNAPSHOT=<dir>` (saves window frames as PPM every 5 s),
-`JF_FE_MPV_LOG=<file>` (verbose mpv log).
+**Verified**
+- Against the real server (12.4.0): discovery and Quick Connect code shown.
+- Against `tools/mock_jellyfin.py`: every screen by scripted runs and GPU snapshots; playback
+  start/progress/stop reports; resume; skip intro; Sound panel; search. Cold start shows
+  cached Home in ~30 ms; first frame ~0.5 s.
+- Remote: pairing PIN overlay on the TV with a scripted client.
+
+**Not yet verified (needs the owner)**
+- Signing in to the real server and browsing the real library (no credentials were available).
+  `ApiKey=` query auth on stream URLs is untested against the real server.
+- Gamepad in practice, F11/full-screen on the TV, hearing the presets.
+
+**Next**
+- Name the project (then: app id, window title, mDNS service name, config paths).
+- Custom compressor sliders; music normalization from `NormalizationGain`.
+- On-screen keyboard for controller-only search/login.
+- Trickplay thumbnails while seeking; chapter list.
+- MPRIS (media keys, KDE media controls).
+- Jellyfin Sessions integration (cast target for other apps).
 
 ## Machine prerequisites
 
