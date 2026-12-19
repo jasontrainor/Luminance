@@ -103,6 +103,8 @@ pub struct App {
     pub has_collections: bool,
     /// The server has Live TV (for the tab).
     pub has_live_tv: bool,
+    /// SyncPlay group, while in one.
+    pub syncplay: Option<crate::syncplay::SyncState>,
     /// Subtitles are lifted above the player controls.
     pub subs_raised: bool,
     /// Seek preview thumbnails for the item playing.
@@ -181,6 +183,7 @@ impl App {
             new_playlist_name: String::new(),
             has_collections: false,
             has_live_tv: false,
+            syncplay: None,
             subs_raised: false,
             trick: Default::default(),
             video_ready,
@@ -520,6 +523,7 @@ impl App {
         }
         self.player_tick();
         self.speaker_test_tick();
+        self.syncplay_tick();
         self.search_tick();
         self.login_tick();
     }

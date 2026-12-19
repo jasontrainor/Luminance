@@ -883,7 +883,20 @@ impl App {
         f64::from(self.settings.playback.skip_forward_seconds.max(1))
     }
 
+    /// Play/pause from this app's controls (in a SyncPlay group, the server decides).
+    pub(crate) fn user_toggle_pause(&mut self) {
+        if self.in_syncplay() {
+            self.syncplay_request_toggle();
+        } else {
+            let _ = self.player.toggle_pause();
+        }
+    }
+
     fn seek_by(&mut self, s: f64) {
+        if self.in_syncplay() {
+            let target = self.player.state().position + s;
+            return self.syncplay_request_seek(target);
+        }
         let _ = self.player.seek_relative(s);
         let target = (self.player.state().position + s).max(0.0);
         self.mpris_send(MprisUpdate::Seeked(target));
@@ -894,7 +907,7 @@ impl App {
         let Some(id) = self.playback.as_ref().and_then(|pb| pb.controls.get(i as usize).copied()) else { return };
         match id {
             "pp" => {
-                let _ = self.player.toggle_pause();
+                self.user_toggle_pause();
             }
             "back" => self.seek_by(-self.skip_back_secs()),
             "fwd" => self.seek_by(self.skip_forward_secs()),
@@ -959,7 +972,7 @@ impl App {
                 }
                 Nav::Back | Nav::Left | Nav::Menu => pb.panel = None,
                 Nav::PlayPause => {
-                    let _ = self.player.toggle_pause();
+                    self.user_toggle_pause();
                 }
                 _ => {}
             }
@@ -968,8 +981,8 @@ impl App {
         }
         match nav {
             Nav::PlayPause => {
-                let _ = self.player.toggle_pause();
                 pb.overlay = true;
+                self.user_toggle_pause();
             }
             Nav::SeekBack => self.seek_by(-self.skip_back_secs()),
             Nav::SeekForward => self.seek_by(self.skip_forward_secs()),
@@ -981,7 +994,7 @@ impl App {
                     if self.current_segment().is_some() {
                         self.skip_segment();
                     } else {
-                        let _ = self.player.toggle_pause();
+                        self.user_toggle_pause();
                         let pb = self.playback.as_mut().unwrap();
                         pb.overlay = true;
                     }
@@ -1004,7 +1017,7 @@ impl App {
                 }
                 (0, Nav::Down) => pb.zone = 1,
                 (0, Nav::Select) => {
-                    let _ = self.player.toggle_pause();
+                    self.user_toggle_pause();
                 }
                 (_, Nav::Up) => pb.zone = 0,
                 (_, Nav::Left) => pb.index = (pb.index - 1).max(0),
@@ -1061,6 +1074,9 @@ impl App {
     }
 
     pub fn player_seek_to(&mut self, t: f32) {
+        if self.in_syncplay() {
+            return self.syncplay_request_seek(t as f64);
+        }
         let _ = self.player.seek_absolute(t as f64);
     }
 

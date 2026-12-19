@@ -28,6 +28,11 @@ pub enum SessionCommand {
     Mute(Option<bool>),
     Message(String),
     Text(String),
+    /// SyncPlay: do `command` ("Unpause", "Pause", "Seek", "Stop") at server time `when_ms`
+    /// from `position` seconds.
+    SyncCommand { command: String, when_ms: i64, position: f64, playlist_item_id: String },
+    /// SyncPlay group news: `kind` ("GroupJoined", "UserJoined", "PlayQueue", …) and its data.
+    SyncGroup { kind: String, data: Value },
 }
 
 /// Parses one server message; None for messages we don't act on.
@@ -91,6 +96,22 @@ pub fn parse(text: &str) -> Option<SessionCommand> {
                 }
                 "SendString" => SessionCommand::Text(arg("String")?),
                 _ => return None,
+            })
+        }
+        "SyncPlayCommand" => {
+            let d = data?;
+            Some(SessionCommand::SyncCommand {
+                command: d.get("Command")?.as_str()?.to_string(),
+                when_ms: d.get("When").and_then(Value::as_str).and_then(jellyfin_client::parse_iso_ms).unwrap_or(0),
+                position: d.get("PositionTicks").and_then(Value::as_f64).unwrap_or(0.0) / TICKS,
+                playlist_item_id: d.get("PlaylistItemId").and_then(Value::as_str).unwrap_or_default().to_string(),
+            })
+        }
+        "SyncPlayGroupUpdate" => {
+            let d = data?;
+            Some(SessionCommand::SyncGroup {
+                kind: d.get("Type")?.as_str()?.to_string(),
+                data: d.get("Data").cloned().unwrap_or(Value::Null),
             })
         }
         _ => None,
@@ -197,7 +218,7 @@ impl crate::app::App {
                 );
             }
             SessionCommand::PlayPause if playing => {
-                let _ = self.player.toggle_pause();
+                self.user_toggle_pause();
             }
             SessionCommand::Pause => {
                 let _ = self.player.set_pause(true);
@@ -219,6 +240,10 @@ impl crate::app::App {
             }
             SessionCommand::Message(t) => self.notify(t),
             SessionCommand::Text(t) => self.remote_text(&t),
+            SessionCommand::SyncCommand { command, when_ms, position, playlist_item_id } => {
+                self.syncplay_command(&command, when_ms, position, &playlist_item_id)
+            }
+            SessionCommand::SyncGroup { kind, data } => self.syncplay_group(&kind, &data),
             _ => {}
         }
         self.push_remote_state();

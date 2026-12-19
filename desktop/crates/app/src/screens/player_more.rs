@@ -23,6 +23,7 @@ pub enum MoreRow {
     Quality,
     FindSubtitles,
     SendTo,
+    WatchTogether,
 }
 
 impl App {
@@ -37,6 +38,7 @@ impl App {
         rows.push(MoreRow::Quality);
         rows.push(MoreRow::FindSubtitles);
         rows.push(MoreRow::SendTo);
+        rows.push(MoreRow::WatchTogether);
         rows
     }
 
@@ -95,6 +97,12 @@ impl App {
                     MoreRow::Quality => row("Quality", quality_label(self.settings.playback.max_bitrate_mbps), self.play_method_text(), true),
                     MoreRow::FindSubtitles => row("Find subtitles", String::new(), "Search online and download through your server", true),
                     MoreRow::SendTo => row("Play on another device", String::new(), "Hand this over to a phone, TV or browser", true),
+                    MoreRow::WatchTogether => row(
+                        "Watch together",
+                        self.syncplay.as_ref().map(|s| s.group_name.clone()).unwrap_or_default(),
+                        "SyncPlay: stay in step with friends on other Jellyfin apps",
+                        true,
+                    ),
                 })
                 .collect(),
             Panel::Chapters => {
@@ -200,6 +208,10 @@ impl App {
                     MoreRow::Version => self.open_panel(Panel::Versions),
                     MoreRow::Quality => self.open_panel(Panel::Quality),
                     MoreRow::FindSubtitles => self.open_subtitle_search(),
+                    MoreRow::WatchTogether => {
+                        self.close_panel();
+                        self.open_syncplay();
+                    }
                     MoreRow::SendTo => {
                         let id = self.playback.as_ref().map(|pb| pb.media.id.clone());
                         let pos = self.player.state().position;

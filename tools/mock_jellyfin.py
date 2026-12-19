@@ -34,7 +34,25 @@ CHILDREN = {}  # parent id -> [ids]
 FRAMES = []  # list of (poster_path, backdrop_path, thumb_path)
 VIDEO = None
 CAST_AFTER = None
-DOWNLOADED_SUBS = {}  # item id -> [(language, name)] "downloaded" through remote subtitle search  # seconds after a /socket connect to send a Play command
+DOWNLOADED_SUBS = {}
+SOCKETS = []  # send functions of open /socket connections
+GROUP = {}    # the SyncPlay group, when there is one
+
+
+def push(obj):
+    for send in list(SOCKETS):
+        try:
+            send(obj)
+        except OSError:
+            SOCKETS.remove(send)
+
+
+def sync_cmd(command, ticks):
+    import time
+    when = iso(time.time() + 0.5)
+    push({"MessageType": "SyncPlayCommand", "Data": {"GroupId": GROUP.get("id"), "PlaylistItemId": GROUP.get("entry", ""),
+          "When": when, "PositionTicks": int(ticks), "Command": command, "EmittedAt": iso(time.time())}})
+    print("SYNC push", command, int(ticks) // TICKS, flush=True)  # item id -> [(language, name)] "downloaded" through remote subtitle search  # seconds after a /socket connect to send a Play command
 RUNTIME = 661.0
 
 
@@ -300,6 +318,42 @@ class H(BaseHTTPRequestHandler):
                 "Id": iid, "Name": "Default", "Container": "mkv", "Protocol": "File",
                 "SupportsDirectPlay": True, "SupportsDirectStream": True, "SupportsTranscoding": True,
                 "RunTimeTicks": int(RUNTIME * TICKS), "MediaStreams": streams}]})
+        if p.startswith("/SyncPlay/"):
+            action = p.split("/")[2]
+            d = json.loads(body or b"{}")
+            print("SYNC", action, json.dumps(d)[:120], flush=True)
+            upd = lambda kind, data: push({"MessageType": "SyncPlayGroupUpdate", "Data": {"GroupId": GROUP.get("id"), "Type": kind, "Data": data}})
+            if action in ("New", "Join"):
+                if action == "New":
+                    GROUP.clear()
+                    GROUP.update({"id": uuid.uuid4().hex, "name": d.get("GroupName", "Group"), "playing": False})
+                upd("GroupJoined", {"GroupId": GROUP["id"], "GroupName": GROUP["name"], "State": "Idle", "Participants": ["tester"]})
+                if GROUP.get("item"):
+                    upd("PlayQueue", {"Playlist": [{"ItemId": GROUP["item"], "PlaylistItemId": GROUP["entry"]}],
+                                      "PlayingItemIndex": 0, "StartPositionTicks": GROUP.get("ticks", 0), "IsPlaying": False})
+            elif action == "Leave":
+                upd("GroupLeft", GROUP.get("id"))
+                GROUP.clear()
+            elif action == "SetNewQueue":
+                GROUP.update({"item": d["PlayingQueue"][0], "entry": uuid.uuid4().hex, "ticks": d.get("StartPositionTicks", 0)})
+                upd("PlayQueue", {"Playlist": [{"ItemId": GROUP["item"], "PlaylistItemId": GROUP["entry"]}],
+                                  "PlayingItemIndex": 0, "StartPositionTicks": GROUP["ticks"], "IsPlaying": False})
+            elif action == "Ready":
+                GROUP["ticks"] = d.get("PositionTicks", 0)
+                if not GROUP.get("playing"):
+                    GROUP["playing"] = True
+                    sync_cmd("Unpause", GROUP["ticks"])
+            elif action == "Pause":
+                GROUP["playing"] = False
+                sync_cmd("Pause", GROUP.get("ticks", 0))
+            elif action == "Unpause":
+                GROUP["playing"] = True
+                sync_cmd("Unpause", GROUP.get("ticks", 0))
+            elif action == "Seek":
+                GROUP["ticks"] = d.get("PositionTicks", 0)
+                GROUP["playing"] = False
+                sync_cmd("Seek", GROUP["ticks"])
+            return self.no_content()
         if p == "/Playlists":
             d = json.loads(body or b"{}")
             pid = nid("playlist", d.get("Name", ""), uuid.uuid4().hex)
@@ -406,6 +460,12 @@ class H(BaseHTTPRequestHandler):
             seasons = [season] if season else CHILDREN.get(m.group(1), [])
             eps = [item_by_id(e) for s in seasons for e in CHILDREN.get(s, [])]
             return self.send_json(self.page(eps, q))
+        if p == "/SyncPlay/List":
+            return self.send_json([{"GroupId": GROUP["id"], "GroupName": GROUP["name"], "State": "Playing" if GROUP.get("playing") else "Paused",
+                                    "Participants": ["tester"]}] if GROUP else [])
+        if p == "/GetUtcTime":
+            import time
+            return self.send_json({"RequestReceptionTime": iso(time.time()), "ResponseTransmissionTime": iso(time.time())})
         if p == "/LiveTv/Info":
             return self.send_json({"IsEnabled": True, "Services": [{"Name": "Mock tuner"}]})
         if p == "/LiveTv/Channels":
@@ -529,6 +589,7 @@ class H(BaseHTTPRequestHandler):
             self.wfile.flush()
 
         send({"MessageType": "ForceKeepAlive", "Data": 60})
+        SOCKETS.append(send)
         if CAST_AFTER is not None:
             time.sleep(CAST_AFTER)
             ep = next(v for v in ITEMS.values() if v["Type"] == "Episode" and v["IndexNumber"] == 1 and v["ParentIndexNumber"] == 1)
