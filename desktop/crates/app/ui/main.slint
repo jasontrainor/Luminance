@@ -6,12 +6,12 @@ import { Theme } from "theme.slint";
 import { CardVm, RowVm, ButtonVm, ChoiceVm, ChoicePanel } from "components.slint";
 import { HomeScreen, GridScreen, HeroVm } from "home.slint";
 import { ItemScreen, DetailVm, SectionVm } from "item.slint";
-import { PlayerOverlay, ClipVm } from "player.slint";
+import { PlayerOverlay, ClipVm, MeterVm } from "player.slint";
 import { LoginScreen } from "login.slint";
 import { SettingsScreen, SettingVm, SpeakerDiagram, SpeakerVm, SubtitlePreview, SubPreviewVm } from "settings.slint";
 import { Osk, KeyVm, KeyRowVm } from "osk.slint";
 
-export { Theme, CardVm, RowVm, ButtonVm, HeroVm, DetailVm, ChoiceVm, SettingVm, KeyVm, KeyRowVm, SpeakerVm, SubPreviewVm, ClipVm, SectionVm }
+export { Theme, CardVm, RowVm, ButtonVm, HeroVm, DetailVm, ChoiceVm, SettingVm, KeyVm, KeyRowVm, SpeakerVm, SubPreviewVm, ClipVm, MeterVm, SectionVm }
 
 export global OskState {
     in property <bool> visible;
@@ -154,6 +154,7 @@ export global PlayerState {
     in property <bool> preview-ready;
     in property <image> preview-image;
     in property <ClipVm> preview-clip;
+    in property <MeterVm> meter;
     callback preview-at(float);
 }
 
@@ -430,6 +431,7 @@ export component MainWindow inherits Window {
         skip-label: PlayerState.skip-label;
         skip-focused: PlayerState.skip-focused;
         osd: PlayerState.osd;
+        meter: PlayerState.meter;
         control-hovered(i) => { PlayerState.control-hovered(i); }
         control-clicked(i) => { PlayerState.control-clicked(i); }
         panel-hovered(i) => { PlayerState.panel-hovered(i); }

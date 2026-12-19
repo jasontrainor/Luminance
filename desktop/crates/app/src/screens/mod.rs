@@ -9,6 +9,7 @@ pub mod item;
 pub mod item_extra;
 pub mod livetv;
 pub mod login;
+pub mod loudness;
 pub mod playback;
 pub mod player_more;
 pub mod prefs;

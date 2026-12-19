@@ -74,12 +74,24 @@ pub struct AudioSettings {
     pub channels: String,
     /// Formats sent untouched to an AV receiver or soundbar: ac3, eac3, dts, dts-hd, truehd.
     pub passthrough: Vec<String>,
+    /// Learn how loud each show is and start the next episode at an even level.
+    pub level_shows: bool,
 }
 
 impl Default for AudioSettings {
     fn default() -> Self {
-        Self { device: "auto".into(), channels: "auto".into(), passthrough: Vec::new() }
+        Self { device: "auto".into(), channels: "auto".into(), passthrough: Vec::new(), level_shows: true }
     }
+}
+
+/// How loud a show (or film) turned out, learned while it played.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct LearnedLoudness {
+    /// Integrated loudness of the original sound, in LUFS.
+    pub lufs: f32,
+    /// Episodes it was learned from.
+    pub plays: u32,
 }
 
 /// Preferred languages and how subtitles look.
@@ -191,6 +203,8 @@ pub struct Settings {
     pub remember_volume: bool,
     /// Remembered volumes (mpv percent), keyed by series id or movie id.
     pub volumes: BTreeMap<String, f64>,
+    /// Learned loudness, keyed by series id or movie id.
+    pub loudness: BTreeMap<String, LearnedLoudness>,
     /// Stable id for this install, sent to Jellyfin as DeviceId.
     pub device_id: String,
     /// Let the phone remote connect.
@@ -221,6 +235,7 @@ impl Default for Settings {
             audio_presets: BTreeMap::new(),
             remember_volume: true,
             volumes: BTreeMap::new(),
+            loudness: BTreeMap::new(),
             device_id: String::new(),
             remote_enabled: true,
             custom_sound: CustomSound::default(),

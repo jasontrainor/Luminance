@@ -315,6 +315,8 @@ export component ChoicePanel inherits Rectangle {
     in property <int> reveal;
     callback hovered(int);
     callback clicked(int);
+    // Room kept free at the bottom for something drawn over the panel (the sound meter).
+    in property <length> footer-height: 0px;
 
     width: 440px * Theme.s;
     background: #10131bf4;
@@ -346,7 +348,7 @@ export component ChoicePanel inherits Rectangle {
 
     list := ScrollArea {
         y: hint-text.y + (root.hint != "" ? hint-text.height : 0px) + 14px * Theme.s;
-        height: parent.height - self.y - 12px * Theme.s;
+        height: parent.height - self.y - 12px * Theme.s - root.footer-height;
         content-height: col.preferred-height;
         col := VerticalLayout {
             width: list.width;

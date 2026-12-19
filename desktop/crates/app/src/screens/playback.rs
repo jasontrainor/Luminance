@@ -93,6 +93,8 @@ pub struct PlaybackData {
     pub upnext_cancelled: bool,
     /// Start times of segments already skipped automatically.
     pub auto_skipped: Vec<f64>,
+    /// Loudness readings, for learning the show's level and the Sound panel's meter.
+    pub loudness: crate::screens::loudness::LoudnessLog,
 }
 
 fn segment_label(kind: SegmentType) -> Option<&'static str> {
@@ -165,6 +167,8 @@ impl App {
             .and_then(|k| self.preset_from_key(k))
             .or_else(|| self.preset_from_key(&self.settings.default_audio_preset))
             .unwrap_or_default();
+        // Levelling first, so the chain is built once.
+        let _ = self.player.set_level_gain(self.show_level_gain(&preset_key));
         if let Err(e) = self.player.set_audio_preset(preset) {
             eprintln!("audio preset: {e}");
         }
@@ -195,6 +199,7 @@ impl App {
             prompt: None,
             upnext_cancelled: false,
             auto_skipped: Vec::new(),
+            loudness: Default::default(),
         });
         self.last_activity = Instant::now();
         if self.screen != Screen::Player {
@@ -280,10 +285,11 @@ impl App {
         });
     }
 
-    fn report_stopped(&self, pb: &PlaybackData) {
+    fn report_stopped(&mut self, pb: &PlaybackData) {
         if pb.reported_start {
             self.report(pb, 2);
         }
+        self.learn_loudness(pb);
         // Keeps a volume set during playback.
         if self.settings.volumes.contains_key(&pb.preset_key) {
             self.save_settings();
@@ -523,6 +529,7 @@ impl App {
         }
         self.mpris_status(!st.paused, st.position);
         let _ = self.player.refresh_audio_chain();
+        self.loudness_tick(&st);
 
         let p = ui.global::<PlayerState>();
         let pb = self.playback.as_ref().unwrap();
@@ -766,6 +773,7 @@ impl App {
             }
             None => p.set_panel_open(false),
         }
+        self.sync_meter();
         p.set_overlay_visible(pb.overlay);
         // Only one thing looks focused: the panel while it's open.
         p.set_focus_zone(if pb.panel.is_some() { 2 } else { pb.zone });

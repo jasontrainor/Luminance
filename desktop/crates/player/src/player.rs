@@ -122,11 +122,26 @@ pub struct PlaybackState {
     pub muted: bool,
 }
 
+/// Loudness readings of the meters around the sound processing, in LUFS.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Loudness {
+    /// Original sound: momentary (400 ms) and short-term (3 s).
+    pub in_momentary: f32,
+    pub in_short: f32,
+    /// After levelling and the preset.
+    pub out_momentary: f32,
+    pub out_short: f32,
+}
+
 pub struct Player {
     mpv: &'static Mpv,
     preset: Cell<AudioPreset>,
+    /// The show's levelling gain in dB, applied before the preset.
+    gain_db: Cell<f32>,
     /// Layout the current `af` chain was built for, so a track change can rebuild it.
     applied_layout: RefCell<String>,
+    /// When the chain was last rebuilt (the meters start over).
+    chain_built: Cell<std::time::Instant>,
 }
 
 impl Player {
@@ -156,7 +171,9 @@ impl Player {
         Ok(Self {
             mpv: Box::leak(Box::new(mpv)),
             preset: Cell::new(AudioPreset::Off),
+            gain_db: Cell::new(0.0),
             applied_layout: RefCell::new(String::new()),
+            chain_built: Cell::new(std::time::Instant::now()),
         })
     }
 
@@ -260,6 +277,20 @@ impl Player {
         self.apply_audio_chain(&self.channel_layout())
     }
 
+    /// The levelling gain in effect, in dB.
+    pub fn level_gain(&self) -> f32 {
+        self.gain_db.get()
+    }
+
+    /// Sets the levelling gain (dB, before the preset). Applies at once.
+    pub fn set_level_gain(&self, db: f32) -> Result<(), MpvError> {
+        if (self.gain_db.get() - db).abs() < 0.05 {
+            return Ok(());
+        }
+        self.gain_db.set(db);
+        self.apply_audio_chain(&self.channel_layout())
+    }
+
     /// Call periodically (or on audio track change): rebuilds the chain when the track's
     /// channel layout differs from the one it was built for.
     pub fn refresh_audio_chain(&self) -> Result<(), MpvError> {
@@ -270,21 +301,52 @@ impl Player {
         Ok(())
     }
 
+    /// Time since the meters started over (a new chain, a new file).
+    pub fn meter_age(&self) -> std::time::Duration {
+        self.chain_built.get().elapsed()
+    }
+
+    /// Current meter readings, if audio is flowing through them.
+    pub fn loudness(&self) -> Option<Loudness> {
+        let read = |label: &str, key: &str| -> Option<f32> {
+            self.mpv
+                .get_property::<String>(&format!("af-metadata/{label}/by-key/lavfi.r128.{key}"))
+                .ok()?
+                .trim()
+                .parse()
+                .ok()
+        };
+        use crate::audio::{METER_IN, METER_OUT};
+        Some(Loudness {
+            in_momentary: read(METER_IN, "M")?,
+            in_short: read(METER_IN, "S")?,
+            out_momentary: read(METER_OUT, "M").unwrap_or(-120.0),
+            out_short: read(METER_OUT, "S").unwrap_or(-120.0),
+        })
+    }
+
     /// The af chain in effect, as mpv reports it.
     pub fn active_audio_filters(&self) -> String {
         self.mpv.get_property::<String>("af").unwrap_or_default()
     }
 
+    /// The decoded layout, or "spdif" while a format goes to the receiver untouched
+    /// (filters can't touch it then).
     fn channel_layout(&self) -> String {
+        let format = self.mpv.get_property::<String>("audio-params/format").unwrap_or_default();
+        if format.starts_with("spdif") {
+            return "spdif".into();
+        }
         self.mpv
             .get_property::<String>("audio-params/channels")
             .unwrap_or_else(|_| "stereo".into())
     }
 
     fn apply_audio_chain(&self, layout: &str) -> Result<(), MpvError> {
-        let af = self.preset.get().mpv_af(layout);
+        let af = if layout == "spdif" { String::new() } else { self.preset.get().metered_af(layout, self.gain_db.get()) };
         self.mpv.set_property("af", af.as_str())?;
         *self.applied_layout.borrow_mut() = layout.to_string();
+        self.chain_built.set(std::time::Instant::now());
         Ok(())
     }
 
@@ -364,9 +426,50 @@ mod tests {
         for preset in AudioPreset::BUILT_IN {
             p.set_audio_preset(preset).unwrap_or_else(|e| panic!("{preset:?}: {e}"));
             let active = p.active_audio_filters();
-            assert_eq!(active.is_empty(), preset == AudioPreset::Off, "{preset:?}: {active}");
+            assert!(active.contains("luminance-in"), "{preset:?}: {active}");
+            assert_eq!(active.contains("luminance-fx"), preset != AudioPreset::Off, "{preset:?}: {active}");
         }
+        p.set_level_gain(4.0).unwrap();
+        assert!(p.active_audio_filters().contains("volume"));
         assert!(!p.state().loaded);
+    }
+
+    /// Plays a generated tone with no audio device and reads the meters: proves mpv passes
+    /// ebur128's readings through `af-metadata`.
+    #[test]
+    fn meters_report_loudness() {
+        let dir = std::env::temp_dir().join(format!("lum-meter-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wav = dir.join("tone.wav");
+        let ok = std::process::Command::new("ffmpeg")
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=8", "-ac", "2"])
+            .arg(&wav)
+            .status()
+            .is_ok_and(|s| s.success());
+        if !ok {
+            eprintln!("ffmpeg not installed; skipping");
+            return;
+        }
+        let p = Player::new().expect("libmpv init");
+        p.set("ao", "null").unwrap();
+        p.set("vo", "null").unwrap();
+        p.set_audio_preset(AudioPreset::Night).unwrap();
+        p.load(wav.to_str().unwrap()).unwrap();
+        let start = std::time::Instant::now();
+        let mut got = None;
+        while start.elapsed() < std::time::Duration::from_secs(10) {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let _ = p.refresh_audio_chain();
+            if let Some(l) = p.loudness().filter(|l| l.in_short > -60.0) {
+                got = Some(l);
+                break;
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        let l = got.expect("no meter readings");
+        // ffmpeg's sine is at 1/8 scale: about -21.7 LUFS. Night's makeup gain raises it.
+        assert!((l.in_short + 21.7).abs() < 1.0, "{l:?}");
+        assert!(l.out_short > l.in_short + 3.0, "{l:?}");
     }
 
     /// Every option the app's settings set must be accepted by mpv, or the setting would

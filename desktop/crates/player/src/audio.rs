@@ -145,6 +145,79 @@ impl AudioPreset {
             None => String::new(),
         }
     }
+
+    /// The full `af` chain: a loudness meter on the original sound, the show's levelling gain,
+    /// this preset, and a second meter on what comes out. The meters pass audio through
+    /// untouched; mpv reports their readings as `af-metadata/<label>`.
+    pub fn metered_af(&self, channel_layout: &str, gain_db: f32) -> String {
+        let mut stages: Vec<String> = Vec::new();
+        if gain_db.abs() >= 0.1 {
+            stages.push(format!("volume={gain_db:.1}dB"));
+        }
+        match self.filter_graph(channel_layout) {
+            Some(graph) => stages.push(graph),
+            // Raising the level can clip without a limiter after it.
+            None if gain_db >= 0.1 => stages.push(LIMITER.to_string()),
+            None => {}
+        }
+        let mut chain = format!("@{METER_IN}:lavfi=[{METER}]");
+        if !stages.is_empty() {
+            let _ = write!(chain, ",@luminance-fx:lavfi=[{}]", stages.join(","));
+        }
+        let _ = write!(chain, ",@{METER_OUT}:lavfi=[{METER}]");
+        chain
+    }
+}
+
+/// EBU R128 loudness meter that only reports, as frame metadata (`lavfi.r128.M`, `.S`, …).
+const METER: &str = "ebur128=metadata=1:framelog=quiet";
+/// mpv filter labels of the meters before and after processing.
+pub const METER_IN: &str = "luminance-in";
+pub const METER_OUT: &str = "luminance-out";
+
+/// Loudness the levelling aims for, in LUFS: between broadcast TV (-24) and loud streaming mixes (-16).
+pub const LEVEL_TARGET_LUFS: f32 = -20.0;
+/// Most the levelling raises or lowers a show, in dB.
+pub const LEVEL_MAX_DB: f32 = 10.0;
+
+/// The gain that brings a show measured at `lufs` to the target, rounded to half a dB.
+pub fn level_gain(lufs: f32) -> f32 {
+    ((LEVEL_TARGET_LUFS - lufs).clamp(-LEVEL_MAX_DB, LEVEL_MAX_DB) * 2.0).round() / 2.0
+}
+
+/// Mean loudness of short-term readings (LUFS), the way EBU R128 gates them: readings below
+/// -70 are silence, then anything 10 LU below the first mean is left out. None with too
+/// few readings to say.
+pub fn integrated_loudness(short_term: &[f32]) -> Option<f32> {
+    let audible: Vec<f32> = short_term.iter().copied().filter(|v| *v > -70.0).collect();
+    if audible.len() < 10 {
+        return None;
+    }
+    let ungated = energy_mean(&audible);
+    let gated: Vec<f32> = audible.into_iter().filter(|v| *v > ungated - 10.0).collect();
+    Some(energy_mean(&gated))
+}
+
+/// Loudness range (LU) of short-term readings: the spread between the quieter 10% and the
+/// loudest 5%, after gating out silence and anything 20 LU below the mean (EBU Tech 3342).
+pub fn loudness_range(short_term: &[f32]) -> Option<f32> {
+    let audible: Vec<f32> = short_term.iter().copied().filter(|v| *v > -70.0).collect();
+    if audible.len() < 10 {
+        return None;
+    }
+    let mean = energy_mean(&audible);
+    let mut gated: Vec<f32> = audible.into_iter().filter(|v| *v > mean - 20.0).collect();
+    if gated.len() < 10 {
+        return None;
+    }
+    gated.sort_by(f32::total_cmp);
+    let at = |q: f32| gated[((gated.len() - 1) as f32 * q).round() as usize];
+    Some(at(0.95) - at(0.10))
+}
+
+fn energy_mean(lufs: &[f32]) -> f32 {
+    let sum: f64 = lufs.iter().map(|v| 10f64.powf(f64::from(*v) / 10.0)).sum();
+    (10.0 * (sum / lufs.len() as f64).log10()) as f32
 }
 
 /// Speaker names (ffmpeg spelling, upper case) for an mpv channel layout string.
@@ -260,6 +333,35 @@ mod tests {
         );
     }
 
+    #[test]
+    fn metered_chain_has_meters_gain_and_limiter() {
+        let off = AudioPreset::Off.metered_af("stereo", 0.0);
+        assert_eq!(off.matches("ebur128").count(), 2);
+        assert!(!off.contains("volume="));
+        let raised = AudioPreset::Off.metered_af("stereo", 3.5);
+        assert!(raised.contains("volume=3.5dB,alimiter"), "{raised}");
+        let night = AudioPreset::Night.metered_af("5.1", -2.0);
+        assert!(night.contains("volume=-2.0dB,acompressor"), "{night}");
+    }
+
+    #[test]
+    fn loudness_maths() {
+        assert_eq!(integrated_loudness(&[-20.0; 5]), None);
+        let steady = [-23.0f32; 40];
+        assert!((integrated_loudness(&steady).unwrap() + 23.0).abs() < 0.01);
+        // Silence and very quiet stretches don't drag the mean down.
+        let mut mixed = vec![-23.0f32; 40];
+        mixed.extend([-80.0; 20]);
+        mixed.extend([-45.0; 20]);
+        assert!((integrated_loudness(&mixed).unwrap() + 23.0).abs() < 0.01);
+        let spread: Vec<f32> = (0..100).map(|i| -30.0 + i as f32 * 0.1).collect();
+        let lra = loudness_range(&spread).unwrap();
+        assert!((lra - 8.5).abs() < 0.2, "{lra}");
+        assert_eq!(level_gain(-26.0), 6.0);
+        assert_eq!(level_gain(-50.0), LEVEL_MAX_DB);
+        assert_eq!(level_gain(-16.3), -3.5);
+    }
+
     /// Runs each graph through ffmpeg on generated silence, writing to the null muxer:
     /// proves ffmpeg accepts the filter syntax for each layout. No audio device is used.
     #[test]
@@ -286,5 +388,13 @@ mod tests {
                 );
             }
         }
+        // The meter and gain stages too, as one plain lavfi graph.
+        let graph = format!("{METER},volume=3.0dB,{LIMITER},{METER}");
+        let out = Command::new("ffmpeg")
+            .args(["-hide_banner", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=channel_layout=5.1"])
+            .args(["-t", "0.5", "-af", &graph, "-f", "null", "-"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     }
 }

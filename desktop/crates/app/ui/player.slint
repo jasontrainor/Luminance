@@ -42,6 +42,58 @@ component SoundPill inherits Rectangle {
 
 export struct ClipVm { x: int, y: int, w: int, h: int }
 
+// The Sound panel's meter: loudness of the original sound and of what comes out (0..1 bars),
+// with the loudness range before and after and the show's levelling.
+export struct MeterVm {
+    visible: bool,
+    in-level: float,
+    out-level: float,
+    in-text: string,
+    out-text: string,
+    range: string,
+    level: string,
+}
+
+component MeterBar inherits Rectangle {
+    in property <string> label;
+    in property <float> level;
+    in property <string> value;
+    in property <color> fill;
+    height: 22px * Theme.s;
+    Text {
+        x: 0;
+        width: 74px * Theme.s;
+        text: root.label;
+        color: Theme.text-dim;
+        font-size: Theme.fs-tiny;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        x: 78px * Theme.s;
+        width: parent.width - 78px * Theme.s - 58px * Theme.s;
+        height: 8px * Theme.s;
+        border-radius: self.height / 2;
+        background: #ffffff1c;
+        Rectangle {
+            x: 0;
+            width: parent.width * clamp(root.level, 0, 1);
+            height: parent.height;
+            border-radius: parent.border-radius;
+            background: root.fill;
+            animate width { duration: 240ms; easing: ease-out; }
+        }
+    }
+    Text {
+        x: parent.width - 52px * Theme.s;
+        width: 52px * Theme.s;
+        text: root.value;
+        color: Theme.text-dim;
+        font-size: Theme.fs-tiny;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
 // Drawn over mpv's video. The window background stays opaque black; mpv paints first.
 export component PlayerOverlay inherits Rectangle {
     in property <bool> overlay-visible;
@@ -70,6 +122,7 @@ export component PlayerOverlay inherits Rectangle {
     in property <string> skip-label;     // "Skip intro" etc.; empty = hidden
     in property <bool> skip-focused;
     in property <string> osd;            // short notice, e.g. "Volume 80%"
+    in property <MeterVm> meter;
 
     callback control-hovered(int);
     callback control-clicked(int);
@@ -415,8 +468,44 @@ export component PlayerOverlay inherits Rectangle {
         items: root.panel-items;
         focus-index: root.panel-focus;
         reveal: root.panel-reveal;
+        footer-height: root.meter.visible ? 150px * Theme.s : 0px;
         hovered(i) => { root.panel-hovered(i); }
         clicked(i) => { root.panel-clicked(i); }
+    }
+    if root.panel-open && root.meter.visible: Rectangle {
+        x: parent.width - 440px * Theme.s;
+        y: parent.height - self.height;
+        width: 440px * Theme.s;
+        height: 150px * Theme.s;
+        background: #0c0e15;
+        Rectangle { y: 0; height: 1px; background: #ffffff14; }
+        VerticalLayout {
+            padding-left: 32px * Theme.s;
+            padding-right: 32px * Theme.s;
+            padding-top: 14px * Theme.s;
+            padding-bottom: 14px * Theme.s;
+            spacing: 4px * Theme.s;
+            Text {
+                text: "Sound now · loudness in LUFS";
+                color: Theme.text-faint;
+                font-size: Theme.fs-tiny;
+                font-weight: 600;
+            }
+            MeterBar { label: "Original"; level: root.meter.in-level; value: root.meter.in-text; fill: #8a93a6; }
+            MeterBar { label: "You hear"; level: root.meter.out-level; value: root.meter.out-text; fill: Theme.accent; }
+            Text {
+                text: root.meter.range;
+                color: Theme.text-dim;
+                font-size: Theme.fs-tiny;
+                overflow: elide;
+            }
+            Text {
+                text: root.meter.level;
+                color: Theme.text-faint;
+                font-size: Theme.fs-tiny;
+                overflow: elide;
+            }
+        }
     }
 
     if root.buffering: Rectangle {

@@ -206,6 +206,15 @@ impl App {
                         format!("{} shows and movies remembered", self.settings.audio_presets.len()),
                     ),
                     Row::toggle(
+                        Id::Key("level-shows"),
+                        "Level each show",
+                        self.settings.audio.level_shows,
+                        format!(
+                            "Learns how loud each show is while it plays, and starts the next episode at an even level · {} learned",
+                            self.settings.loudness.len()
+                        ),
+                    ),
+                    Row::toggle(
                         Id::RememberVolume,
                         "Remember volume per show",
                         self.settings.remember_volume,

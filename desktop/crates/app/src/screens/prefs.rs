@@ -436,6 +436,7 @@ impl App {
                 }
             }
             ("smooth", _) => self.settings.video.smooth_motion = on,
+            ("level-shows", _) => self.settings.audio.level_shows = on,
             ("sub-override", _) => self.settings.subtitles.override_styled = on,
             ("autoplay", _) => self.settings.playback.autoplay_next = on,
             ("theme-music", _) => self.settings.theme_music = on,
