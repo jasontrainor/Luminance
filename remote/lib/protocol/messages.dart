@@ -751,11 +751,16 @@ class ItemDetails {
   final List<Person> people;
   final List<ExternalLink> links;
 
-  /// Actors and guest stars, in billing order.
-  List<Person> get cast => people.where((p) => p.isCast).toList();
+  /// The item's own actors and guest stars, in billing order.
+  List<Person> get cast =>
+      people.where((p) => p.isCast && !p.showCast).toList();
+
+  /// On an episode: the show's regular cast.
+  List<Person> get showCast => people.where((p) => p.showCast).toList();
 
   /// Directors, writers and the rest of the crew.
-  List<Person> get crew => people.where((p) => !p.isCast).toList();
+  List<Person> get crew =>
+      people.where((p) => !p.isCast && !p.showCast).toList();
 
   factory ItemDetails.fromJson(Json j) => ItemDetails(
     id: _req<String>(j, 'id'),
@@ -799,6 +804,7 @@ class Person {
     required this.kind,
     required this.hasImage,
     this.role,
+    this.showCast = false,
   });
   final String id;
   final String name;
@@ -808,6 +814,9 @@ class Person {
   final String kind;
   final bool hasImage;
 
+  /// One of the show's regular cast, on an episode that doesn't list them itself.
+  final bool showCast;
+
   bool get isCast => kind == 'Actor' || kind == 'GuestStar';
 
   factory Person.fromJson(Json j) => Person(
@@ -816,6 +825,7 @@ class Person {
     role: j['role'] as String?,
     kind: _req<String>(j, 'kind'),
     hasImage: _req<bool>(j, 'has_image'),
+    showCast: (j['show_cast'] as bool?) ?? false,
   );
 
   Json toJson() => {
@@ -824,6 +834,7 @@ class Person {
     'role': role,
     'kind': kind,
     'has_image': hasImage,
+    if (showCast) 'show_cast': true,
   };
 }
 

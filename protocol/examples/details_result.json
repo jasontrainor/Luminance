@@ -27,7 +27,8 @@
         "name": "Nick Bakay",
         "role": "Norbert",
         "kind": "Actor",
-        "has_image": false
+        "has_image": false,
+        "show_cast": true
       },
       {
         "id": "d1",
@@ -42,7 +43,7 @@
         "url": "https://www.imdb.com/title/tt0627531"
       },
       {
-        "name": "IMDb \u00b7 show",
+        "name": "IMDb · show",
         "url": "https://www.imdb.com/title/tt0115108"
       }
     ]

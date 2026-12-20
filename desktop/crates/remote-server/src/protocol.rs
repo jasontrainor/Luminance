@@ -352,8 +352,8 @@ impl BrowseItem {
     }
 }
 
-/// An item's details for `details_result`. For an episode, `people` holds the show's cast
-/// then the episode's guest stars and crew, and `links` the episode's then the show's.
+/// An item's details for `details_result`. For an episode, `people` holds the episode's cast
+/// and crew, then the show's regular cast (`show_cast`), and `links` the episode's then the show's.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Details {
     pub id: String,
@@ -394,6 +394,9 @@ pub struct DetailsPerson {
     pub kind: String,
     /// Whether Jellyfin has a photo.
     pub has_image: bool,
+    /// On an episode: one of the show's regular cast, not listed for the episode itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub show_cast: bool,
 }
 
 /// A page about the item elsewhere (IMDb, TMDB, ...).

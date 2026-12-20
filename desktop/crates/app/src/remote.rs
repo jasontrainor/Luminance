@@ -64,20 +64,22 @@ async fn answer_details(client: Option<JellyfinClient>, item_id: String) -> Resu
         _ => None,
     };
     let mut people: Vec<DetailsPerson> = Vec::new();
-    let mut add = |p: &jellyfin_client::Person| {
+    let mut add = |p: &jellyfin_client::Person, show_cast: bool| {
         let (Some(id), Some(name), Some(kind)) = (p.id.clone(), p.name.clone(), p.kind.clone()) else { return };
-        if people.iter().any(|q| q.id == id && q.kind == kind) {
+        // The show's regulars only when the episode doesn't list them already.
+        if people.iter().any(|q| q.id == id && (show_cast || q.kind == kind)) {
             return;
         }
         let role = p.role.clone().filter(|r| !r.trim().is_empty());
-        people.push(DetailsPerson { id, name, role, kind, has_image: p.primary_image_tag.is_some() });
+        people.push(DetailsPerson { id, name, role, kind, has_image: p.primary_image_tag.is_some(), show_cast });
     };
     let is_cast = |p: &&jellyfin_client::Person| matches!(p.kind.as_deref(), Some("Actor" | "GuestStar"));
+    // The episode's own cast and crew first, then the show's regular cast.
+    item.people.iter().filter(is_cast).for_each(|p| add(p, false));
+    item.people.iter().filter(|p| !is_cast(p)).for_each(|p| add(p, false));
     if let Some(series) = &series {
-        series.people.iter().filter(|p| p.kind.as_deref() == Some("Actor")).for_each(&mut add);
+        series.people.iter().filter(|p| p.kind.as_deref() == Some("Actor")).for_each(|p| add(p, true));
     }
-    item.people.iter().filter(is_cast).for_each(&mut add);
-    item.people.iter().filter(|p| !is_cast(p)).for_each(&mut add);
     let mut links = item_links(&item, "");
     if let Some(series) = &series {
         links.extend(item_links(series, " · show"));

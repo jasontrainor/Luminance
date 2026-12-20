@@ -313,7 +313,9 @@ void main() {
     await settle();
     expect(desktop.ofType('details').last['item_id'], isNotEmpty);
     expect(find.text('ABOUT THIS EPISODE'), findsOneWidget);
+    expect(find.text('IN THIS EPISODE'), findsOneWidget);
     expect(find.text('Richard Steven Horvitz'), findsOneWidget);
+    expect(find.text('SHOW CAST'), findsOneWidget);
     expect(find.text('Directed by Mitch Schauer'), findsOneWidget);
     await shot('13_details');
     await tester.tap(find.text('IMDb'));

@@ -838,6 +838,9 @@
                   },
                   "has_image": {
                     "type": "boolean"
+                  },
+                  "show_cast": {
+                    "type": "boolean"
                   }
                 }
               }

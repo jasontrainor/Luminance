@@ -223,6 +223,7 @@ impl Library {
             role: role.map(Into::into),
             kind: kind.into(),
             has_image: false,
+            show_cast: false,
         };
         Ok(Details {
             id: node.item.id.clone(),

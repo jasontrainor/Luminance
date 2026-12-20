@@ -104,10 +104,10 @@ The desktop sends `state` on connect, whenever something in it changes, and at m
 second for position changes while playing.
 
 `details_result` `item`: `{id, name, type, overview?, year?, premiere_date?, official_rating?,
-community_rating?, genres, people, links}`. A person is `{id, name, role?, kind, has_image}`
+community_rating?, genres, people, links}`. A person is `{id, name, role?, kind, has_image, show_cast?}`
 (`kind`: `Actor`, `GuestStar`, `Director`, `Writer`, ...); with `has_image` their photo is
 `/image/<id>?type=Primary`. A link is `{name, url}` (IMDb, TMDB, ...). For an episode, `people`
-holds the show's cast, then the episode's guest stars and crew, and `links` the episode's pages
+holds the episode's cast and crew, then the show's regular cast (`show_cast: true`), and `links` the episode's pages
 then the show's (named with `· show`).
 
 ## Error codes

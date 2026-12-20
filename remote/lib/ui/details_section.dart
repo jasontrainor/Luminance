@@ -142,24 +142,17 @@ class _Details extends StatelessWidget {
           const SizedBox(height: 10),
           _Overview(text: d.overview!),
         ],
-        if (cast.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          const _Label('Cast'),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 148,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: cast.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (context, i) => _CastCard(p: cast[i]),
-            ),
+        if (cast.isNotEmpty)
+          _CastRow(
+            title: d.type == 'Episode' ? 'In this episode' : 'Cast',
+            people: cast,
           ),
-        ],
         for (final line in crewLines) ...[
           const SizedBox(height: 6),
           Text(line, style: const TextStyle(color: Palette.textDim)),
         ],
+        if (d.showCast.isNotEmpty)
+          _CastRow(title: 'Show cast', people: d.showCast),
         if (d.links.isNotEmpty) ...[
           const SizedBox(height: 16),
           Wrap(
@@ -240,6 +233,32 @@ class _OverviewState extends State<_Overview> {
         style: const TextStyle(height: 1.4),
       ),
     ),
+  );
+}
+
+/// A titled, sideways-scrolling row of cast photos.
+class _CastRow extends StatelessWidget {
+  const _CastRow({required this.title, required this.people});
+  final String title;
+  final List<Person> people;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 20),
+      _Label(title),
+      const SizedBox(height: 10),
+      SizedBox(
+        height: 148,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: people.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 12),
+          itemBuilder: (context, i) => _CastCard(p: people[i]),
+        ),
+      ),
+    ],
   );
 }
 
