@@ -49,7 +49,8 @@ class FakeDesktop {
   Future<void> start({int port = 0}) async {
     _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
     _server!.listen((req) async {
-      if (req.uri.path != '/ws' || !WebSocketTransformer.isUpgradeRequest(req)) {
+      if (req.uri.path != '/ws' ||
+          !WebSocketTransformer.isUpgradeRequest(req)) {
         req.response.statusCode = 404;
         await req.response.close();
         return;
@@ -58,73 +59,92 @@ class FakeDesktop {
       connections++;
       socket = ws;
       var paired = false;
-      ws.listen((data) {
-        final m = jsonDecode(data as String) as Map<String, dynamic>;
-        received.add(m);
-        _rx.add(m);
-        if (silent) return;
-        switch (m['type']) {
-          case 'hello':
-            final t = m['token'];
-            paired = t is String && tokens.contains(t);
-            send(ws, {'type': 'welcome', 'proto': 1, 'name': name, 'paired': paired});
-            if (paired) send(ws, stateMsg);
-          case 'pair_request':
-            _tries = 0;
-            send(ws, {'type': 'pair_prompt'});
-          case 'pair_confirm':
-            if (m['pin'] == pin) {
-              final token = 'tok${++_tokenSeq}-abcdefghijklmnopqrstuvwxyz0123';
-              tokens.add(token);
-              paired = true;
-              send(ws, {'type': 'paired', 'token': token});
-              send(ws, stateMsg);
-            } else if (++_tries >= maxTries) {
+      ws.listen(
+        (data) {
+          final m = jsonDecode(data as String) as Map<String, dynamic>;
+          received.add(m);
+          _rx.add(m);
+          if (silent) return;
+          switch (m['type']) {
+            case 'hello':
+              final t = m['token'];
+              paired = t is String && tokens.contains(t);
+              send(ws, {
+                'type': 'welcome',
+                'proto': 1,
+                'name': name,
+                'paired': paired,
+              });
+              if (paired) send(ws, stateMsg);
+            case 'pair_request':
               _tries = 0;
-              send(ws, {
-                'type': 'error',
-                'code': 'pairing_locked',
-                'message': 'Too many tries, new PIN shown',
-                'request_id': null,
-              });
-            } else {
-              send(ws, {
-                'type': 'error',
-                'code': 'bad_pin',
-                'message': 'Wrong PIN, ${maxTries - _tries} tries left',
-                'request_id': null,
-              });
-            }
-          case 'ping':
-            send(ws, {'type': 'pong'});
-          case 'get_state':
-            if (paired) send(ws, stateMsg);
-          case 'browse':
-            if (!paired) {
-              send(ws, {'type': 'error', 'code': 'not_paired', 'message': '', 'request_id': m['request_id']});
-            } else if (autoBrowse && onBrowse != null) {
-              send(ws, {
-                'type': 'browse_result',
-                'request_id': m['request_id'],
-                ...onBrowse!(m),
-              });
-            } else if (autoBrowse) {
-              send(ws, {
-                'type': 'browse_result',
-                'request_id': m['request_id'],
-                'items': [
-                  {'id': 'i-${m['path']}', 'name': 'Item', 'type': 'Movie', 'has_children': false},
-                ],
-                'rows': null,
-                'total': 1,
-              });
-            }
-          default:
-            break;
-        }
-      }, onDone: () {
-        if (identical(socket, ws)) socket = null;
-      });
+              send(ws, {'type': 'pair_prompt'});
+            case 'pair_confirm':
+              if (m['pin'] == pin) {
+                final token =
+                    'tok${++_tokenSeq}-abcdefghijklmnopqrstuvwxyz0123';
+                tokens.add(token);
+                paired = true;
+                send(ws, {'type': 'paired', 'token': token});
+                send(ws, stateMsg);
+              } else if (++_tries >= maxTries) {
+                _tries = 0;
+                send(ws, {
+                  'type': 'error',
+                  'code': 'pairing_locked',
+                  'message': 'Too many tries, new PIN shown',
+                  'request_id': null,
+                });
+              } else {
+                send(ws, {
+                  'type': 'error',
+                  'code': 'bad_pin',
+                  'message': 'Wrong PIN, ${maxTries - _tries} tries left',
+                  'request_id': null,
+                });
+              }
+            case 'ping':
+              send(ws, {'type': 'pong'});
+            case 'get_state':
+              if (paired) send(ws, stateMsg);
+            case 'browse':
+              if (!paired) {
+                send(ws, {
+                  'type': 'error',
+                  'code': 'not_paired',
+                  'message': '',
+                  'request_id': m['request_id'],
+                });
+              } else if (autoBrowse && onBrowse != null) {
+                send(ws, {
+                  'type': 'browse_result',
+                  'request_id': m['request_id'],
+                  ...onBrowse!(m),
+                });
+              } else if (autoBrowse) {
+                send(ws, {
+                  'type': 'browse_result',
+                  'request_id': m['request_id'],
+                  'items': [
+                    {
+                      'id': 'i-${m['path']}',
+                      'name': 'Item',
+                      'type': 'Movie',
+                      'has_children': false,
+                    },
+                  ],
+                  'rows': null,
+                  'total': 1,
+                });
+              }
+            default:
+              break;
+          }
+        },
+        onDone: () {
+          if (identical(socket, ws)) socket = null;
+        },
+      );
     });
   }
 
@@ -145,8 +165,9 @@ class FakeDesktop {
     _server = null;
   }
 
-  Future<Map<String, dynamic>> next(String type) =>
-      frames.firstWhere((m) => m['type'] == type).timeout(const Duration(seconds: 5));
+  Future<Map<String, dynamic>> next(String type) => frames
+      .firstWhere((m) => m['type'] == type)
+      .timeout(const Duration(seconds: 5));
 
   Iterable<Map<String, dynamic>> ofType(String type) =>
       received.where((m) => m['type'] == type);

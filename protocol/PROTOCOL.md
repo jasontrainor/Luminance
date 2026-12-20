@@ -46,7 +46,7 @@ remote                                     desktop
 | type | fields | meaning |
 |---|---|---|
 | `nav` | `action`: `up` `down` `left` `right` `select` `back` `home` `menu` | Same as a D-pad/controller press |
-| `text` | `text` | Types text into the focused text field (search) |
+| `text` | `text`, `submit?` (bool) | Replaces the text of the field in use (search, sign-in, names, codes); `submit` accepts it, like Enter |
 | `playback` | `action`: `play_pause` `play` `pause` `stop` `seek_relative` `seek_absolute` `next` `previous`; `value` (seconds, for seeks) | Transport control |
 | `set_volume` | `level` 0–100 | Player volume |
 | `set_mute` | `muted` | |
@@ -78,10 +78,14 @@ A row: `{title, items}`.
 | `welcome` | `proto` (1), `name`, `paired` |
 | `pair_prompt` | — |
 | `paired` | `token` |
-| `state` | `screen` (`home` `library` `item` `player` `settings` `login`), `now_playing` (object or `null`) |
+| `state` | `screen` (`home` `library` `item` `player` `settings` `login`), `now_playing` (object or `null`), `text_field` (object or `null`, may be missing) |
 | `browse_result` | as above |
 | `error` | `code`, `message`, `request_id?` |
 | `pong` | — |
+
+`text_field`, while a text field is in use on the desktop (its on-screen keyboard is open,
+or the search box): `{"label": "Search", "text": "beav", "secret": false}`. The remote can
+open the phone's keyboard for it; `secret` fields (passwords) should be typed hidden.
 
 `now_playing`:
 ```json

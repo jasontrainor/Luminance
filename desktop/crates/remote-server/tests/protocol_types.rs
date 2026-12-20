@@ -177,6 +177,7 @@ fn constructed_messages_match_the_schema() {
         ClientMessage::Ping,
         ClientMessage::Text {
             text: "beavers".into(),
+            submit: false,
         },
         ClientMessage::SetVolume { level: 100 },
         ClientMessage::SetMute { muted: false },
@@ -268,6 +269,7 @@ fn constructed_messages_match_the_schema() {
         ServerMessage::State(State {
             screen: Screen::Player,
             now_playing: Some(sample_now_playing()),
+            text_field: Some(remote_server::TextField { label: "Search".into(), text: "beav".into(), secret: false }),
         }),
         ServerMessage::BrowseResult {
             request_id: "r".into(),
@@ -300,6 +302,7 @@ fn constructed_messages_match_the_schema() {
         server.push(ServerMessage::State(State {
             screen,
             now_playing: None,
+            text_field: None,
         }));
     }
     for code in [

@@ -590,7 +590,8 @@ class RemoteClient extends ChangeNotifier {
   // ------------------------------------------------------------ commands
 
   bool nav(NavAction a) => send(Nav(a));
-  bool text(String t) => send(TextInput(t));
+  bool text(String t, {bool submit = false}) =>
+      send(TextInput(t, submit: submit));
   bool playback(PlaybackAction a, [double? value]) =>
       send(Playback(a, value: value));
   bool playItem(String itemId, {required bool resume}) =>
@@ -652,7 +653,11 @@ class RemoteClient extends ChangeNotifier {
     final s = state.value;
     final np = s?.nowPlaying;
     if (s == null || np == null) return;
-    state.value = DesktopState(screen: s.screen, nowPlaying: f(np));
+    state.value = DesktopState(
+      screen: s.screen,
+      nowPlaying: f(np),
+      textField: s.textField,
+    );
   }
 
   // ------------------------------------------------------------ images

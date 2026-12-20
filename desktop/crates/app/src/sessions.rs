@@ -239,7 +239,7 @@ impl crate::app::App {
                 let _ = self.player.set_mute(muted);
             }
             SessionCommand::Message(t) => self.notify(t),
-            SessionCommand::Text(t) => self.remote_text(&t),
+            SessionCommand::Text(t) => self.remote_text(&t, false),
             SessionCommand::SyncCommand { command, when_ms, position, playlist_item_id } => {
                 self.syncplay_command(&command, when_ms, position, &playlist_item_id)
             }

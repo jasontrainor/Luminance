@@ -317,6 +317,10 @@
         },
         "text": {
           "type": "string"
+        },
+        "submit": {
+          "type": "boolean",
+          "description": "Enter: accept the field (default false)"
         }
       }
     },
@@ -582,6 +586,17 @@
         },
         "now_playing": {
           "$ref": "#/$defs/now_playing"
+        },
+        "text_field": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/text_field"
+            }
+          ],
+          "description": "The text field in use on the desktop, if any"
         }
       }
     },
@@ -681,6 +696,25 @@
       "properties": {
         "type": {
           "const": "pong"
+        }
+      }
+    },
+    "text_field": {
+      "type": "object",
+      "required": [
+        "label",
+        "text",
+        "secret"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "secret": {
+          "type": "boolean"
         }
       }
     }

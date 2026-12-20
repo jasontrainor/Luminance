@@ -28,6 +28,17 @@ pub struct OskData {
 
 const SPECIAL: [&str; 4] = ["⇧", "Space", "⌫", "Done"];
 
+fn osk_title(target: OskTarget) -> &'static str {
+    match target {
+        OskTarget::Search => "Search",
+        OskTarget::Address => "Server address",
+        OskTarget::Username => "Username",
+        OskTarget::Password => "Password",
+        OskTarget::QuickCode => "Quick Connect code",
+        OskTarget::PlaylistName => "New playlist's name",
+    }
+}
+
 fn layout(shift: bool) -> Vec<Vec<(String, i32)>> {
     let letters = ["1234567890", "qwertyuiop", "asdfghjkl.", "zxcvbnm:/-"];
     let mut rows: Vec<Vec<(String, i32)>> = letters
@@ -46,6 +57,8 @@ impl App {
     pub fn osk_open(&mut self, target: OskTarget) {
         self.osk = OskData { target: Some(target), row: 1, col: 0, shift: false };
         self.sync_osk();
+        // The phone can type into it.
+        self.push_remote_state();
     }
 
     pub fn osk_close(&mut self) {
@@ -54,6 +67,13 @@ impl App {
         if let Some(ui) = self.ui() {
             ui.invoke_focus_root();
         }
+        self.push_remote_state();
+    }
+
+    /// The field the keyboard types into: (what it's for, its text, typed hidden).
+    pub(crate) fn osk_field(&self) -> Option<(&'static str, String, bool)> {
+        let target = self.osk.target?;
+        Some((osk_title(target), self.osk_text(), target == OskTarget::Password))
     }
 
     /// Physical typing changed the text: update the preview.
@@ -76,7 +96,7 @@ impl App {
         }
     }
 
-    fn osk_set_text(&mut self, text: String) {
+    pub(crate) fn osk_set_text(&mut self, text: String) {
         let Some(ui) = self.ui() else { return };
         match self.osk.target {
             Some(OskTarget::Search) => self.search_text(text),
@@ -88,6 +108,7 @@ impl App {
             None => {}
         }
         self.sync_osk();
+        self.push_remote_state();
     }
 
     fn sync_osk(&self) {
@@ -116,16 +137,10 @@ impl App {
         o.set_focus_row(self.osk.row as i32);
         o.set_focus_col(self.osk.col as i32);
         let text = self.osk_text();
-        let (title, preview) = match self.osk.target {
-            Some(OskTarget::Search) => ("Search", text),
-            Some(OskTarget::Address) => ("Server address", text),
-            Some(OskTarget::Username) => ("Username", text),
-            Some(OskTarget::Password) => ("Password", "•".repeat(text.chars().count())),
-            Some(OskTarget::QuickCode) => ("Quick Connect code", text),
-            Some(OskTarget::PlaylistName) => ("New playlist's name", text),
-            None => ("", String::new()),
-        };
-        o.set_title(title.into());
+        let Some(target) = self.osk.target else { return };
+        let preview = if target == OskTarget::Password { "•".repeat(text.chars().count()) } else { text };
+        let phone = if self.remote.as_ref().is_some_and(|r| !r.paired_devices().is_empty()) { " · or type on your phone" } else { "" };
+        o.set_title(format!("{}{phone}", osk_title(target)).into());
         o.set_preview(preview.into());
     }
 
@@ -198,7 +213,7 @@ impl App {
     }
 
     /// Closes the keyboard and moves on, like pressing Enter in the field.
-    fn osk_done(&mut self) {
+    pub(crate) fn osk_done(&mut self) {
         let target = self.osk.target;
         self.osk_close();
         match target {

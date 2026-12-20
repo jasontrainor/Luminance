@@ -49,8 +49,12 @@ pub enum ClientMessage {
     Ping,
     /// D-pad / controller press.
     Nav { action: NavAction },
-    /// Type text into the focused text field.
-    Text { text: String },
+    /// Replace the text of the field in use; `submit` accepts it, like Enter.
+    Text {
+        text: String,
+        #[serde(default)]
+        submit: bool,
+    },
     /// Transport control.
     Playback {
         action: PlaybackAction,
@@ -203,6 +207,20 @@ pub struct State {
     pub screen: Screen,
     /// `None` when nothing is playing.
     pub now_playing: Option<NowPlaying>,
+    /// The text field in use on the desktop, so the phone can offer its keyboard.
+    #[serde(default)]
+    pub text_field: Option<TextField>,
+}
+
+/// A text field in use on the desktop.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct TextField {
+    /// What it's for: "Search", "Password", "New playlist's name".
+    pub label: String,
+    /// Its text now.
+    pub text: String,
+    /// Type it hidden (passwords).
+    pub secret: bool,
 }
 
 /// What is playing.

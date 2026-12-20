@@ -317,7 +317,10 @@ sealed class Message {
         'pair_confirm' => PairConfirm(pin: _req<String>(j, 'pin')),
         'ping' => const Ping(),
         'nav' => Nav(NavAction.fromWire(_req<String>(j, 'action'))),
-        'text' => TextInput(_req<String>(j, 'text')),
+        'text' => TextInput(
+          _req<String>(j, 'text'),
+          submit: j['submit'] as bool? ?? false,
+        ),
         'playback' => Playback(
           PlaybackAction.fromWire(_req<String>(j, 'action')),
           value: _optNum(j, 'value'),
@@ -417,14 +420,40 @@ class Nav extends Message {
   Json toJson() => {'type': type, 'action': action.wire};
 }
 
-/// The `text` message (named TextInput to avoid clashing with Flutter's Text).
+/// The `text` message (named TextInput to avoid clashing with Flutter's Text):
+/// replaces the text of the field in use; [submit] accepts it, like Enter.
 class TextInput extends Message {
-  const TextInput(this.text);
+  const TextInput(this.text, {this.submit = false});
   final String text;
+  final bool submit;
   @override
   String get type => 'text';
   @override
-  Json toJson() => {'type': type, 'text': text};
+  Json toJson() => {'type': type, 'text': text, 'submit': submit};
+}
+
+/// A text field in use on the desktop (`state.text_field`).
+class TextFieldState {
+  const TextFieldState({
+    required this.label,
+    required this.text,
+    required this.secret,
+  });
+
+  /// What it's for: "Search", "Password", "New playlist's name".
+  final String label;
+  final String text;
+
+  /// Type it hidden (passwords).
+  final bool secret;
+
+  factory TextFieldState.fromJson(Json j) => TextFieldState(
+    label: _req<String>(j, 'label'),
+    text: _req<String>(j, 'text'),
+    secret: j['secret'] as bool? ?? false,
+  );
+
+  Json toJson() => {'label': label, 'text': text, 'secret': secret};
 }
 
 class Playback extends Message {
@@ -593,17 +622,22 @@ class Paired extends Message {
 
 /// The `state` message.
 class DesktopState extends Message {
-  const DesktopState({required this.screen, this.nowPlaying});
+  const DesktopState({required this.screen, this.nowPlaying, this.textField});
 
   /// One of [Screens]; kept as a string so new screens don't break the remote.
   final String screen;
   final NowPlaying? nowPlaying;
 
+  /// The text field in use on the desktop, if any (older desktops leave it out).
+  final TextFieldState? textField;
+
   factory DesktopState.fromJson(Json j) {
     final np = j['now_playing'];
+    final tf = j['text_field'];
     return DesktopState(
       screen: _req<String>(j, 'screen'),
       nowPlaying: np == null ? null : NowPlaying.fromJson(np as Json),
+      textField: tf == null ? null : TextFieldState.fromJson(tf as Json),
     );
   }
 
@@ -614,6 +648,7 @@ class DesktopState extends Message {
     'type': type,
     'screen': screen,
     'now_playing': nowPlaying?.toJson(),
+    'text_field': textField?.toJson(),
   };
 }
 

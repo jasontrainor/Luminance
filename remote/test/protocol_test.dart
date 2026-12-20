@@ -48,24 +48,32 @@ Object? normalize(Object? v) {
 }
 
 void main() {
-  final files = examplesDir
-      .listSync()
-      .whereType<File>()
-      .where((f) => f.path.endsWith('.json'))
-      .toList()
-    ..sort((a, b) => a.path.compareTo(b.path));
+  final files =
+      examplesDir
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.json'))
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
 
   test('examples directory is found', () {
-    expect(files, isNotEmpty, reason: 'no examples in ${examplesDir.absolute.path}');
+    expect(
+      files,
+      isNotEmpty,
+      reason: 'no examples in ${examplesDir.absolute.path}',
+    );
   });
 
   test('every message type in schema.json has an example and a Dart class', () {
-    final schema = jsonDecode(schemaFile.readAsStringSync()) as Map<String, dynamic>;
+    final schema =
+        jsonDecode(schemaFile.readAsStringSync()) as Map<String, dynamic>;
     final refs = (schema['oneOf'] as List)
         .map((e) => (e as Map)[r'$ref'] as String)
         .map((r) => r.split('/').last)
         .toSet();
-    final names = files.map((f) => f.uri.pathSegments.last.replaceAll('.json', '')).toSet();
+    final names = files
+        .map((f) => f.uri.pathSegments.last.replaceAll('.json', ''))
+        .toSet();
     expect(names, containsAll(refs));
     expect(expectedClass.keys.toSet(), equals(refs));
   });
@@ -76,8 +84,11 @@ void main() {
       final raw = jsonDecode(f.readAsStringSync());
       final msg = Message.fromJson(raw);
       expect(msg.type, type);
-      expect(msg.runtimeType, expectedClass[type],
-          reason: '$type parsed as ${msg.runtimeType}');
+      expect(
+        msg.runtimeType,
+        expectedClass[type],
+        reason: '$type parsed as ${msg.runtimeType}',
+      );
       final out = jsonDecode(jsonEncode(msg.toJson()));
       expect(normalize(out), equals(normalize(raw)));
       // And parsing our own output gives the same again.
@@ -88,9 +99,9 @@ void main() {
 
   group('parsing details', () {
     test('state example fields', () {
-      final s = Message.fromJson(jsonDecode(
-              File('${examplesDir.path}/state.json').readAsStringSync()))
-          as DesktopState;
+      final s = Message.fromJson(
+        jsonDecode(File('${examplesDir.path}/state.json').readAsStringSync()),
+      ) as DesktopState;
       final np = s.nowPlaying!;
       expect(s.screen, Screens.player);
       expect(np.audioPreset, AudioPreset.night);
@@ -100,8 +111,11 @@ void main() {
     });
 
     test('state with null now_playing', () {
-      final s = Message.fromJson({'type': 'state', 'screen': 'home', 'now_playing': null})
-          as DesktopState;
+      final s = Message.fromJson({
+        'type': 'state',
+        'screen': 'home',
+        'now_playing': null,
+      }) as DesktopState;
       expect(s.nowPlaying, isNull);
     });
 
@@ -134,20 +148,31 @@ void main() {
     });
 
     test('malformed known message throws ProtocolException', () {
-      expect(() => Message.fromJson({'type': 'paired'}),
-          throwsA(isA<ProtocolException>()));
-      expect(() => Message.fromJson({'type': 'nav', 'action': 'sideways'}),
-          throwsA(isA<ProtocolException>()));
+      expect(
+        () => Message.fromJson({'type': 'paired'}),
+        throwsA(isA<ProtocolException>()),
+      );
+      expect(
+        () => Message.fromJson({'type': 'nav', 'action': 'sideways'}),
+        throwsA(isA<ProtocolException>()),
+      );
       expect(() => Message.fromJson([1]), throwsA(isA<ProtocolException>()));
     });
 
     test('outgoing messages serialise as the schema expects', () {
-      expect(const Playback(PlaybackAction.seekAbsolute, value: 90).toJson(),
-          {'type': 'playback', 'action': 'seek_absolute', 'value': 90.0});
-      expect(const SetSubtitleTrack(null).toJson(),
-          {'type': 'set_subtitle_track', 'index': null});
-      expect(const SetAudioPreset(AudioPreset.dialogBoost).toJson()['preset'],
-          'dialog_boost');
+      expect(const Playback(PlaybackAction.seekAbsolute, value: 90).toJson(), {
+        'type': 'playback',
+        'action': 'seek_absolute',
+        'value': 90.0,
+      });
+      expect(const SetSubtitleTrack(null).toJson(), {
+        'type': 'set_subtitle_track',
+        'index': null,
+      });
+      expect(
+        const SetAudioPreset(AudioPreset.dialogBoost).toJson()['preset'],
+        'dialog_boost',
+      );
     });
   });
 
@@ -172,12 +197,21 @@ void main() {
       expect((e.host, e.port), ('10.0.0.5', 47800));
     });
     test('scoped link-local IPv6 (from Android NSD) gives a valid URI', () {
-      const e = DesktopEndpoint(host: 'fe80::26f1:506f:370b:b088%wlan0', port: 47811);
-      expect(e.wsUri.toString(), 'ws://[fe80::26f1:506f:370b:b088%25wlan0]:47811/ws');
+      const e = DesktopEndpoint(
+        host: 'fe80::26f1:506f:370b:b088%wlan0',
+        port: 47811,
+      );
+      expect(
+        e.wsUri.toString(),
+        'ws://[fe80::26f1:506f:370b:b088%25wlan0]:47811/ws',
+      );
       expect(e.wsUri.port, 47811);
       expect(e.isLinkLocal, isTrue);
       expect(e.displayAddress, isNull);
-      expect(const DesktopEndpoint(host: '10.0.0.2').displayAddress, '10.0.0.2:47800');
+      expect(
+        const DesktopEndpoint(host: '10.0.0.2').displayAddress,
+        '10.0.0.2:47800',
+      );
     });
     test('garbage is rejected', () {
       expect(DesktopEndpoint.parse(''), isNull);

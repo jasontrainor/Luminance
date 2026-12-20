@@ -700,7 +700,7 @@ impl Connection {
             ClientMessage::GetState => return self.push_state(true).await,
             ClientMessage::Browse(request) => return self.on_browse(request).await,
             ClientMessage::Nav { action } => RemoteCommand::Nav(action),
-            ClientMessage::Text { text } => RemoteCommand::Text(text),
+            ClientMessage::Text { text, submit } => RemoteCommand::Text { text, submit },
             ClientMessage::Playback { action, value } => {
                 let is_seek = matches!(
                     action,

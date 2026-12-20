@@ -153,7 +153,7 @@ fn run_script(script: &str) {
         if let Some(text) = word.strip_prefix("text:") {
             at += Duration::from_millis(400);
             let text = text.replace('_', " ");
-            slint::Timer::single_shot(at, move || with_app(move |a| a.remote_text(&text)));
+            slint::Timer::single_shot(at, move || with_app(move |a| a.remote_text(&text, false)));
             continue;
         }
         let Some(n) = Nav::parse(word) else {

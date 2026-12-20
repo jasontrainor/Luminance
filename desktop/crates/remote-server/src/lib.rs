@@ -22,7 +22,7 @@ use tokio::sync::{mpsc, oneshot};
 
 pub use protocol::{
     AudioPresetName, BrowseItem, BrowsePath, BrowseRequest, BrowseResult, BrowseRow, ErrorCode,
-    NavAction, NowPlaying, PlaybackAction, Screen, State, Track,
+    NavAction, NowPlaying, PlaybackAction, Screen, State, TextField, Track,
 };
 pub use store::{PairedDevice, generate_instance_id};
 
@@ -84,8 +84,8 @@ pub fn default_display_name() -> String {
 pub enum RemoteCommand {
     /// D-pad / controller press.
     Nav(NavAction),
-    /// Type text into the focused text field.
-    Text(String),
+    /// Replace the text of the field in use; `submit` accepts it, like Enter.
+    Text { text: String, submit: bool },
     /// Transport control. `value` (seconds) is always set for the two seek actions.
     Playback {
         action: PlaybackAction,

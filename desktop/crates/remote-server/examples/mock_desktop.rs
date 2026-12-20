@@ -442,12 +442,30 @@ fn now_playing_for(item: &BrowseItem, resume: bool, prev: Option<&NowPlaying>) -
 }
 
 fn apply(cmd: &RemoteCommand, state: &mut State, lib: &Library) {
+    // Select on the library screen opens a search box (to try typing from the phone); text
+    // fills it, and submit or Back closes it.
+    if let RemoteCommand::Text { text, submit } = cmd {
+        state.text_field = if *submit {
+            None
+        } else {
+            Some(remote_server::TextField { label: "Search".into(), text: text.clone(), secret: false })
+        };
+        return;
+    }
     if let RemoteCommand::Nav(action) = cmd {
+        if *action == NavAction::Select && state.screen == Screen::Library {
+            state.text_field = Some(remote_server::TextField { label: "Search".into(), text: String::new(), secret: false });
+            return;
+        }
+        if *action == NavAction::Back && state.text_field.take().is_some() {
+            return;
+        }
         state.screen = match action {
             NavAction::Home => Screen::Home,
             NavAction::Back if state.screen == Screen::Player => Screen::Item,
             NavAction::Back => Screen::Home,
             NavAction::Menu => Screen::Settings,
+            NavAction::Left | NavAction::Right if state.screen == Screen::Home => Screen::Library,
             _ => state.screen,
         };
         return;
@@ -508,7 +526,7 @@ fn apply(cmd: &RemoteCommand, state: &mut State, lib: &Library) {
                 t.selected = Some(t.index) == *i;
             }
         }
-        RemoteCommand::Text(_) | RemoteCommand::Nav(_) | RemoteCommand::PlayItem { .. } => {}
+        RemoteCommand::Text { .. } | RemoteCommand::Nav(_) | RemoteCommand::PlayItem { .. } => {}
     }
 }
 
@@ -559,6 +577,7 @@ async fn main() {
     let mut state = State {
         screen: Screen::Player,
         now_playing: Some(now_playing_for(&first, true, None)),
+        text_field: None,
     };
     handle.set_state(state.clone());
 

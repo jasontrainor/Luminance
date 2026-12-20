@@ -234,7 +234,7 @@ impl App {
                 NavAction::Home => Nav::Home,
                 NavAction::Menu => Nav::Menu,
             }),
-            RemoteCommand::Text(t) => self.remote_text(&t),
+            RemoteCommand::Text { text, submit } => self.remote_text(&text, submit),
             RemoteCommand::Playback { action, value } => {
                 let p = self.player.clone();
                 let playing = self.playback.is_some();
@@ -350,6 +350,7 @@ impl App {
                 subtitle_tracks: list(TrackKind::Subtitle),
             }
         });
-        remote.set_state(State { screen, now_playing });
+        let text_field = self.remote_text_field();
+        remote.set_state(State { screen, now_playing, text_field });
     }
 }

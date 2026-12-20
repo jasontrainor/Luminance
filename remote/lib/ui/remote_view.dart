@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../connection/remote_client.dart';
 import '../protocol/messages.dart';
 import 'app_scope.dart';
+import 'keyboard_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -62,7 +63,7 @@ class RemoteView extends StatelessWidget {
                       icon: Icons.keyboard_rounded,
                       label: 'Type',
                       size: 58,
-                      onTap: () => _openKeyboard(context, client),
+                      onTap: () => openKeyboard(context, client),
                     ),
                   ],
                 ),
@@ -135,90 +136,6 @@ class RemoteView extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-Future<void> _openKeyboard(BuildContext context, RemoteClient client) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    builder: (context) => Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom + 16,
-        left: 20,
-        right: 20,
-      ),
-      child: _KeyboardSheet(client: client),
-    ),
-  );
-}
-
-class _KeyboardSheet extends StatefulWidget {
-  const _KeyboardSheet({required this.client});
-  final RemoteClient client;
-
-  @override
-  State<_KeyboardSheet> createState() => _KeyboardSheetState();
-}
-
-class _KeyboardSheetState extends State<_KeyboardSheet> {
-  final _c = TextEditingController();
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  void _send() {
-    final t = _c.text;
-    if (t.isEmpty) return;
-    HapticFeedback.lightImpact();
-    widget.client.text(t);
-    Navigator.pop(context);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Type on the TV',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'Goes into the focused text field, such as search.',
-          style: TextStyle(color: Palette.textDim),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _c,
-                autofocus: true,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => _send(),
-                decoration: const InputDecoration(
-                  hintText: 'Search text',
-                  prefixIcon: Icon(Icons.search_rounded),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            IconButton.filled(
-              onPressed: _send,
-              iconSize: 26,
-              padding: const EdgeInsets.all(14),
-              icon: const Icon(Icons.send_rounded),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }

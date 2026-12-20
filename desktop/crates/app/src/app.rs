@@ -498,12 +498,48 @@ impl App {
         }
     }
 
-    /// Text typed on the phone remote goes into whichever text field is in use.
-    pub fn remote_text(&mut self, text: &str) {
+    /// Text typed on the phone remote goes into whichever text field is in use; `submit`
+    /// accepts it, like Enter or the keyboard's Done.
+    pub fn remote_text(&mut self, text: &str, submit: bool) {
+        if self.osk.target.is_some() {
+            self.osk_set_text(text.to_string());
+            if submit {
+                self.osk_done();
+            }
+            return;
+        }
         match self.screen {
-            Screen::Grid if self.grid.search => self.search_text(text.to_string()),
-            Screen::Login => self.login_text(text),
+            Screen::Grid if self.grid.search => {
+                self.search_text(text.to_string());
+                if submit && !self.grid.items.is_empty() {
+                    self.grid_nav(Nav::Down);
+                }
+            }
+            Screen::Login => {
+                self.login_text(text);
+                if submit && self.login.stage == 0 {
+                    self.login_field_accepted(0);
+                }
+            }
             _ => {}
+        }
+        self.push_remote_state();
+    }
+
+    /// The text field in use, for the phone to offer its keyboard.
+    pub fn remote_text_field(&self) -> Option<remote_server::TextField> {
+        if let Some((label, text, secret)) = self.osk_field() {
+            return Some(remote_server::TextField { label: label.into(), text, secret });
+        }
+        match self.screen {
+            Screen::Grid if self.grid.search => {
+                Some(remote_server::TextField { label: "Search".into(), text: self.grid.search_text.clone(), secret: false })
+            }
+            Screen::Login if self.login.stage == 0 => {
+                let text = self.ui().map(|ui| ui.global::<crate::LoginState>().get_address().to_string()).unwrap_or_default();
+                Some(remote_server::TextField { label: "Server address".into(), text, secret: false })
+            }
+            _ => None,
         }
     }
 

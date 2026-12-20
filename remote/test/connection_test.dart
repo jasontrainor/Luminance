@@ -10,8 +10,11 @@ import 'package:luminance_remote/protocol/messages.dart';
 
 import 'fake_desktop.dart';
 
-Future<void> waitFor(bool Function() cond,
-    {Duration timeout = const Duration(seconds: 5), String? reason}) async {
+Future<void> waitFor(
+  bool Function() cond, {
+  Duration timeout = const Duration(seconds: 5),
+  String? reason,
+}) async {
   final end = DateTime.now().add(timeout);
   while (!cond()) {
     if (DateTime.now().isAfter(end)) {
@@ -31,17 +34,16 @@ void main() {
     Duration ping = const Duration(seconds: 15),
     Duration silence = const Duration(seconds: 45),
     Duration connect = const Duration(seconds: 2),
-  }) =>
-      RemoteClient(
-        store: store,
-        deviceName: 'Test Phone',
-        pingInterval: ping,
-        silenceTimeout: silence,
-        backoffBase: const Duration(milliseconds: 20),
-        backoffMax: const Duration(milliseconds: 100),
-        connectTimeout: connect,
-        requestTimeout: const Duration(seconds: 2),
-      );
+  }) => RemoteClient(
+    store: store,
+    deviceName: 'Test Phone',
+    pingInterval: ping,
+    silenceTimeout: silence,
+    backoffBase: const Duration(milliseconds: 20),
+    backoffMax: const Duration(milliseconds: 100),
+    connectTimeout: connect,
+    requestTimeout: const Duration(seconds: 2),
+  );
 
   setUp(() async {
     desktop = FakeDesktop();
@@ -56,43 +58,52 @@ void main() {
     await desktop.stop();
   });
 
-  test('hello -> welcome(unpaired) starts pairing; bad_pin then good PIN pairs', () async {
-    await client.connect(ep);
-    await waitFor(() => client.pairingStep == PairingStep.enterPin,
-        reason: 'pair_prompt');
+  test(
+    'hello -> welcome(unpaired) starts pairing; bad_pin then good PIN pairs',
+    () async {
+      await client.connect(ep);
+      await waitFor(
+        () => client.pairingStep == PairingStep.enterPin,
+        reason: 'pair_prompt',
+      );
 
-    final hello = desktop.ofType('hello').single;
-    expect(hello['device_id'], 'dev-1');
-    expect(hello['device_name'], 'Test Phone');
-    expect(hello['token'], isNull);
-    expect(client.phase, ConnectionPhase.pairing);
-    expect(client.desktopName, 'Test TV');
-    expect(desktop.ofType('pair_request'), hasLength(1));
+      final hello = desktop.ofType('hello').single;
+      expect(hello['device_id'], 'dev-1');
+      expect(hello['device_name'], 'Test Phone');
+      expect(hello['token'], isNull);
+      expect(client.phase, ConnectionPhase.pairing);
+      expect(client.desktopName, 'Test TV');
+      expect(desktop.ofType('pair_request'), hasLength(1));
 
-    // Commands are refused before pairing.
-    expect(client.nav(NavAction.up), isFalse);
+      // Commands are refused before pairing.
+      expect(client.nav(NavAction.up), isFalse);
 
-    client.confirmPin('0000');
-    expect(client.pairingStep, PairingStep.checking);
-    await waitFor(() => client.pairingError != null, reason: 'bad_pin');
-    expect(client.pairingError, contains('Wrong PIN'));
-    expect(client.pairingStep, PairingStep.enterPin);
-    expect(client.pairingLocked, isFalse);
+      client.confirmPin('0000');
+      expect(client.pairingStep, PairingStep.checking);
+      await waitFor(() => client.pairingError != null, reason: 'bad_pin');
+      expect(client.pairingError, contains('Wrong PIN'));
+      expect(client.pairingStep, PairingStep.enterPin);
+      expect(client.pairingLocked, isFalse);
 
-    client.confirmPin('1234');
-    await waitFor(() => client.isConnected, reason: 'paired');
-    expect(client.pairingError, isNull);
-    final token = await store.token(ep);
-    expect(token, startsWith('tok1-'));
-    expect(client.token, token);
-    // Token is findable by address too (manual entry later).
-    expect(await store.token(DesktopEndpoint(host: '127.0.0.1', port: desktop.port)),
-        token);
+      client.confirmPin('1234');
+      await waitFor(() => client.isConnected, reason: 'paired');
+      expect(client.pairingError, isNull);
+      final token = await store.token(ep);
+      expect(token, startsWith('tok1-'));
+      expect(client.token, token);
+      // Token is findable by address too (manual entry later).
+      expect(
+        await store.token(
+          DesktopEndpoint(host: '127.0.0.1', port: desktop.port),
+        ),
+        token,
+      );
 
-    await waitFor(() => client.state.value != null, reason: 'state');
-    expect(client.state.value!.screen, 'home');
-    expect(store.last, ep);
-  });
+      await waitFor(() => client.state.value != null, reason: 'state');
+      expect(client.state.value!.screen, 'home');
+      expect(store.last, ep);
+    },
+  );
 
   test('too many wrong PINs gives pairing_locked', () async {
     await desktop.stop();
@@ -109,14 +120,17 @@ void main() {
     expect(client.pairingError, contains('Too many'));
   });
 
-  test('stored token: hello carries it and welcome(paired) connects directly', () async {
-    desktop.tokens.add('secret-token');
-    await store.saveToken(ep, 'secret-token');
-    await client.connect(ep);
-    await waitFor(() => client.isConnected);
-    expect(desktop.ofType('hello').single['token'], 'secret-token');
-    expect(desktop.ofType('pair_request'), isEmpty);
-  });
+  test(
+    'stored token: hello carries it and welcome(paired) connects directly',
+    () async {
+      desktop.tokens.add('secret-token');
+      await store.saveToken(ep, 'secret-token');
+      await client.connect(ep);
+      await waitFor(() => client.isConnected);
+      expect(desktop.ofType('hello').single['token'], 'secret-token');
+      expect(desktop.ofType('pair_request'), isEmpty);
+    },
+  );
 
   test('revoked token is cleared and pairing starts', () async {
     await store.saveToken(ep, 'old-token');
@@ -135,8 +149,10 @@ void main() {
     final phases = <ConnectionPhase>[];
     client.addListener(() => phases.add(client.phase));
     await desktop.dropConnection();
-    await waitFor(() => desktop.connections == 2 && client.isConnected,
-        reason: 'reconnect');
+    await waitFor(
+      () => desktop.connections == 2 && client.isConnected,
+      reason: 'reconnect',
+    );
     expect(phases, contains(ConnectionPhase.reconnecting));
     final hellos = desktop.ofType('hello').toList();
     expect(hellos, hasLength(2));
@@ -150,7 +166,10 @@ void main() {
     final port = desktop.port;
     await desktop.stop();
     await client.connect(ep);
-    await waitFor(() => client.reconnectAttempt >= 3, reason: 'several failures');
+    await waitFor(
+      () => client.reconnectAttempt >= 3,
+      reason: 'several failures',
+    );
     expect(client.phase, ConnectionPhase.reconnecting);
     expect(client.lastError, isNotNull);
 
@@ -180,7 +199,7 @@ void main() {
         'muted': false,
         'audio_preset': 'normalize',
         'audio_tracks': [
-          {'index': 1, 'label': 'English', 'selected': true}
+          {'index': 1, 'label': 'English', 'selected': true},
         ],
         'subtitle_tracks': [],
       },
@@ -205,7 +224,11 @@ void main() {
 
     client.seekAbsolute(100);
     final seek = await desktop.next('playback');
-    expect(seek, {'type': 'playback', 'action': 'seek_absolute', 'value': 100.0});
+    expect(seek, {
+      'type': 'playback',
+      'action': 'seek_absolute',
+      'value': 100.0,
+    });
 
     desktop.push({'type': 'state', 'screen': 'home', 'now_playing': null});
     await waitFor(() => client.state.value?.nowPlaying == null);
@@ -219,12 +242,23 @@ void main() {
     await waitFor(() => client.isConnected);
 
     final fHome = client.browse(BrowsePath.home);
-    final fItems = client.browse(BrowsePath.items, parentId: 'lib1', start: 0, limit: 50);
+    final fItems = client.browse(
+      BrowsePath.items,
+      parentId: 'lib1',
+      start: 0,
+      limit: 50,
+    );
     final fBad = client.browse(BrowsePath.items, parentId: 'missing');
     final badCheck = expectLater(
-        fBad,
-        throwsA(isA<RemoteRequestException>()
-            .having((e) => e.error.code, 'code', 'not_found')));
+      fBad,
+      throwsA(
+        isA<RemoteRequestException>().having(
+          (e) => e.error.code,
+          'code',
+          'not_found',
+        ),
+      ),
+    );
     await waitFor(() => desktop.ofType('browse').length == 3);
     final reqs = desktop.ofType('browse').toList();
     final ids = reqs.map((r) => r['request_id']).toSet();
@@ -243,7 +277,13 @@ void main() {
       'type': 'browse_result',
       'request_id': reqs[1]['request_id'],
       'items': [
-        {'id': 'e1', 'name': 'Ep 1', 'type': 'Episode', 'has_children': false, 'progress': 0.5},
+        {
+          'id': 'e1',
+          'name': 'Ep 1',
+          'type': 'Episode',
+          'has_children': false,
+          'progress': 0.5,
+        },
       ],
       'total': 1,
     });
@@ -251,7 +291,7 @@ void main() {
       'type': 'browse_result',
       'request_id': reqs[0]['request_id'],
       'rows': [
-        {'title': 'Continue Watching', 'items': []}
+        {'title': 'Continue Watching', 'items': []},
       ],
     });
 
@@ -279,8 +319,10 @@ void main() {
   });
 
   test('browse before connecting fails fast', () async {
-    await expectLater(client.browse(BrowsePath.home),
-        throwsA(isA<NotConnectedException>()));
+    await expectLater(
+      client.browse(BrowsePath.home),
+      throwsA(isA<NotConnectedException>()),
+    );
   });
 
   test('pings on the interval; reconnects after silence', () async {
@@ -299,8 +341,11 @@ void main() {
 
     // The desktop goes quiet (no pongs): the remote gives up and reconnects.
     desktop.silent = true;
-    await waitFor(() => desktop.connections >= 2,
-        timeout: const Duration(seconds: 3), reason: 'reconnect after silence');
+    await waitFor(
+      () => desktop.connections >= 2,
+      timeout: const Duration(seconds: 3),
+      reason: 'reconnect after silence',
+    );
     desktop.silent = false;
     // The hello on the second socket went unanswered; the handshake timeout
     // drops it and the next attempt succeeds.
@@ -337,7 +382,12 @@ void main() {
     await store.saveToken(ep, 't');
     await client.connect(ep);
     await waitFor(() => client.isConnected);
-    desktop.push({'type': 'error', 'code': 'not_paired', 'message': 'Revoked', 'request_id': null});
+    desktop.push({
+      'type': 'error',
+      'code': 'not_paired',
+      'message': 'Revoked',
+      'request_id': null,
+    });
     await waitFor(() => client.pairingStep == PairingStep.enterPin);
     expect(await store.token(ep), isNull);
   });
@@ -348,7 +398,12 @@ void main() {
     await client.connect(ep);
     await waitFor(() => client.isConnected);
     final f = client.errors.first.timeout(const Duration(seconds: 2));
-    desktop.push({'type': 'error', 'code': 'unavailable', 'message': 'Not logged in', 'request_id': null});
+    desktop.push({
+      'type': 'error',
+      'code': 'unavailable',
+      'message': 'Not logged in',
+      'request_id': null,
+    });
     final e = await f;
     expect(e.code, ErrorCodes.unavailable);
   });
@@ -358,27 +413,60 @@ void main() {
     await store.saveToken(ep, 'tok');
     await client.connect(ep);
     await waitFor(() => client.isConnected);
-    final url = Uri.parse(client.imageUrl('abc', type: 'Backdrop', width: 480)!);
+    final url = Uri.parse(
+      client.imageUrl('abc', type: 'Backdrop', width: 480)!,
+    );
     expect(url.path, '/image/abc');
-    expect(url.queryParameters, {'type': 'Backdrop', 'w': '480', 'token': 'tok'});
-    expect(client.imageCacheKey('abc', type: 'Backdrop', width: 480), isNot(contains('tok')));
+    expect(url.queryParameters, {
+      'type': 'Backdrop',
+      'w': '480',
+      'token': 'tok',
+    });
+    expect(
+      client.imageCacheKey('abc', type: 'Backdrop', width: 480),
+      isNot(contains('tok')),
+    );
   });
 
-  test('rediscovered address (same desktop id) is used while reconnecting', () async {
-    desktop.tokens.add('t');
-    await store.saveToken(const DesktopEndpoint(host: 'x', id: 'desk-1'), 't');
-    // Remembered address is dead (port 1); discovery then finds it elsewhere.
-    await client.connect(const DesktopEndpoint(host: '127.0.0.1', port: 1, id: 'desk-1', name: 'TV'));
-    await waitFor(() => client.phase == ConnectionPhase.reconnecting);
-    client.updateAddress(DesktopEndpoint(host: '127.0.0.1', port: desktop.port, id: 'other'));
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(client.isConnected, isFalse, reason: 'a different desktop id is ignored');
-    client.updateAddress(DesktopEndpoint(host: '127.0.0.1', port: desktop.port, id: 'desk-1'));
-    await waitFor(() => client.isConnected, reason: 'connected at new address');
-    expect(client.endpoint!.port, desktop.port);
-    expect(store.last!.port, desktop.port);
-    expect(desktop.ofType('hello').single['token'], 't');
-  });
+  test(
+    'rediscovered address (same desktop id) is used while reconnecting',
+    () async {
+      desktop.tokens.add('t');
+      await store.saveToken(
+        const DesktopEndpoint(host: 'x', id: 'desk-1'),
+        't',
+      );
+      // Remembered address is dead (port 1); discovery then finds it elsewhere.
+      await client.connect(
+        const DesktopEndpoint(
+          host: '127.0.0.1',
+          port: 1,
+          id: 'desk-1',
+          name: 'TV',
+        ),
+      );
+      await waitFor(() => client.phase == ConnectionPhase.reconnecting);
+      client.updateAddress(
+        DesktopEndpoint(host: '127.0.0.1', port: desktop.port, id: 'other'),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(
+        client.isConnected,
+        isFalse,
+        reason: 'a different desktop id is ignored',
+      );
+      client.updateAddress(
+        DesktopEndpoint(host: '127.0.0.1', port: desktop.port, id: 'desk-1'),
+      );
+      await waitFor(
+        () => client.isConnected,
+        reason: 'connected at new address',
+      );
+      expect(client.endpoint!.port, desktop.port);
+      expect(store.last!.port, desktop.port);
+      expect(desktop.ofType('hello').single['token'], 't');
+    },
+  );
 
   test('connect timeout to an unreachable host goes to reconnecting', () async {
     // Nothing listens here (port 1 on loopback is refused immediately).

@@ -10,6 +10,7 @@ import '../connection/remote_client.dart';
 import '../platform.dart';
 import 'app_scope.dart';
 import 'browse_view.dart';
+import 'keyboard_sheet.dart';
 import 'now_playing.dart';
 import 'pairing_view.dart';
 import 'remote_view.dart';
@@ -114,93 +115,96 @@ class _ShellState extends State<Shell> {
         if (!didPop) _onPop();
       },
       child: ErrorListener(
-        child: Scaffold(
-          body: SafeArea(
-            bottom: false,
-            child: ListenableBuilder(
+        child: TypingWatcher(
+          client: client,
+          child: Scaffold(
+            body: SafeArea(
+              bottom: false,
+              child: ListenableBuilder(
+                listenable: client,
+                builder: (context, _) {
+                  final Widget body;
+                  if (client.phase == ConnectionPhase.pairing) {
+                    body = const PairingView(key: ValueKey('pair'));
+                  } else if (client.phase == ConnectionPhase.connecting ||
+                      (client.phase == ConnectionPhase.reconnecting &&
+                          client.token == null &&
+                          client.state.value == null)) {
+                    body = _Connecting(
+                      key: const ValueKey('connecting'),
+                      client: client,
+                    );
+                  } else {
+                    body = KeyedSubtree(
+                      key: const ValueKey('main'),
+                      child: Column(
+                        children: [
+                          const UpdateBanner(),
+                          _ReconnectBanner(client: client),
+                          Expanded(
+                            child: IndexedStack(
+                              index: _tab,
+                              children: [
+                                const RemoteView(),
+                                Navigator(
+                                  key: _browseNav,
+                                  onGenerateRoute: (_) => MaterialPageRoute(
+                                    builder: (_) => const BrowseHome(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const NowPlayingBar(),
+                        ],
+                      ),
+                    );
+                  }
+                  return Column(
+                    children: [
+                      _Header(client: client),
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          child: body,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            bottomNavigationBar: ListenableBuilder(
               listenable: client,
               builder: (context, _) {
-                final Widget body;
-                if (client.phase == ConnectionPhase.pairing) {
-                  body = const PairingView(key: ValueKey('pair'));
-                } else if (client.phase == ConnectionPhase.connecting ||
-                    (client.phase == ConnectionPhase.reconnecting &&
-                        client.token == null &&
-                        client.state.value == null)) {
-                  body = _Connecting(
-                    key: const ValueKey('connecting'),
-                    client: client,
-                  );
-                } else {
-                  body = KeyedSubtree(
-                    key: const ValueKey('main'),
-                    child: Column(
-                      children: [
-                        const UpdateBanner(),
-                        _ReconnectBanner(client: client),
-                        Expanded(
-                          child: IndexedStack(
-                            index: _tab,
-                            children: [
-                              const RemoteView(),
-                              Navigator(
-                                key: _browseNav,
-                                onGenerateRoute: (_) => MaterialPageRoute(
-                                  builder: (_) => const BrowseHome(),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const NowPlayingBar(),
-                      ],
-                    ),
-                  );
+                if (client.phase == ConnectionPhase.pairing ||
+                    client.phase == ConnectionPhase.connecting) {
+                  return const SizedBox.shrink();
                 }
-                return Column(
-                  children: [
-                    _Header(client: client),
-                    Expanded(
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
-                        child: body,
-                      ),
+                return NavigationBar(
+                  selectedIndex: _tab,
+                  onDestinationSelected: (i) {
+                    HapticFeedback.selectionClick();
+                    if (i == _tab && i == 1) {
+                      _browseNav.currentState?.popUntil((r) => r.isFirst);
+                    }
+                    setState(() => _tab = i);
+                  },
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.gamepad_outlined),
+                      selectedIcon: Icon(Icons.gamepad_rounded),
+                      label: 'Remote',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.video_library_outlined),
+                      selectedIcon: Icon(Icons.video_library_rounded),
+                      label: 'Browse',
                     ),
                   ],
                 );
               },
             ),
-          ),
-          bottomNavigationBar: ListenableBuilder(
-            listenable: client,
-            builder: (context, _) {
-              if (client.phase == ConnectionPhase.pairing ||
-                  client.phase == ConnectionPhase.connecting) {
-                return const SizedBox.shrink();
-              }
-              return NavigationBar(
-                selectedIndex: _tab,
-                onDestinationSelected: (i) {
-                  HapticFeedback.selectionClick();
-                  if (i == _tab && i == 1) {
-                    _browseNav.currentState?.popUntil((r) => r.isFirst);
-                  }
-                  setState(() => _tab = i);
-                },
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.gamepad_outlined),
-                    selectedIcon: Icon(Icons.gamepad_rounded),
-                    label: 'Remote',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.video_library_outlined),
-                    selectedIcon: Icon(Icons.video_library_rounded),
-                    label: 'Browse',
-                  ),
-                ],
-              );
-            },
           ),
         ),
       ),

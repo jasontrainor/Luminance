@@ -19,35 +19,50 @@ import 'package:material_ui/material_ui.dart';
 import 'fake_desktop.dart';
 
 Future<void> loadFonts() async {
-  final dir = '${Platform.environment['FLUTTER_ROOT'] ?? '${Platform.environment['HOME']}/Android/flutter'}'
+  final dir =
+      '${Platform.environment['FLUTTER_ROOT'] ?? '${Platform.environment['HOME']}/Android/flutter'}'
       '/bin/cache/artifacts/material_fonts';
   Future<void> load(String family, List<String> files) async {
     final loader = FontLoader(family);
     for (final f in files) {
       final file = File('$dir/$f');
       if (!file.existsSync()) return;
-      loader.addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
+      loader.addFont(
+        Future.value(ByteData.sublistView(file.readAsBytesSync())),
+      );
     }
     await loader.load();
   }
 
-  await load('Roboto', ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf', 'Roboto-Black.ttf']);
+  await load('Roboto', [
+    'Roboto-Regular.ttf',
+    'Roboto-Medium.ttf',
+    'Roboto-Bold.ttf',
+    'Roboto-Black.ttf',
+  ]);
   await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
 }
 
-Map<String, dynamic> item(String id, String name, String type,
-        {bool children = false, String? subtitle, int? year, double? progress, bool? played}) =>
-    {
-      'id': id,
-      'name': name,
-      'type': type,
-      'subtitle': subtitle,
-      'year': year,
-      'runtime_seconds': 661.0,
-      'played': played,
-      'progress': progress,
-      'has_children': children,
-    };
+Map<String, dynamic> item(
+  String id,
+  String name,
+  String type, {
+  bool children = false,
+  String? subtitle,
+  int? year,
+  double? progress,
+  bool? played,
+}) => {
+  'id': id,
+  'name': name,
+  'type': type,
+  'subtitle': subtitle,
+  'year': year,
+  'runtime_seconds': 661.0,
+  'played': played,
+  'progress': progress,
+  'has_children': children,
+};
 
 Map<String, dynamic> browse(Map<String, dynamic> req) {
   switch (req['path']) {
@@ -66,8 +81,13 @@ Map<String, dynamic> browse(Map<String, dynamic> req) {
           {
             'title': 'Continue Watching',
             'items': [
-              item('e1', 'Born to Be Beavers', 'Episode',
-                  subtitle: 'The Angry Beavers · S1E1', progress: 0.25),
+              item(
+                'e1',
+                'Born to Be Beavers',
+                'Episode',
+                subtitle: 'The Angry Beavers · S1E1',
+                progress: 0.25,
+              ),
               item('m4', 'Arrival', 'Movie', year: 2016, progress: 0.4),
             ],
           },
@@ -75,7 +95,13 @@ Map<String, dynamic> browse(Map<String, dynamic> req) {
             'title': 'Latest Movies',
             'items': [
               for (var i = 0; i < 8; i++)
-                item('m$i', 'Movie number $i with a long title', 'Movie', year: 1990 + i, played: i == 1),
+                item(
+                  'm$i',
+                  'Movie number $i with a long title',
+                  'Movie',
+                  year: 1990 + i,
+                  played: i == 1,
+                ),
             ],
           },
         ],
@@ -83,7 +109,8 @@ Map<String, dynamic> browse(Map<String, dynamic> req) {
     default:
       return {
         'items': [
-          for (var i = 0; i < 12; i++) item('c$i', 'Child $i', 'Movie', year: 2000 + i),
+          for (var i = 0; i < 12; i++)
+            item('c$i', 'Child $i', 'Movie', year: 2000 + i),
         ],
         'total': 12,
       };
@@ -104,8 +131,9 @@ void main() {
     Future<void> shot(String name) async {
       await tester.pump(const Duration(milliseconds: 400));
       if (shotDir == null) return;
-      final boundary =
-          tester.renderObject<RenderRepaintBoundary>(find.byKey(boundaryKey));
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(boundaryKey),
+      );
       final bytes = await tester.runAsync(() async {
         final img = await boundary.toImage(pixelRatio: 1.5);
         return img.toByteData(format: ui.ImageByteFormat.png);
@@ -115,9 +143,13 @@ void main() {
 
     Future<void> settle([int ms = 150]) async {
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: ms)));
+      await tester.runAsync(
+        () => Future<void>.delayed(Duration(milliseconds: ms)),
+      );
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: ms)));
+      await tester.runAsync(
+        () => Future<void>.delayed(Duration(milliseconds: ms)),
+      );
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
     }
@@ -156,16 +188,21 @@ void main() {
       settings: settings,
     );
 
-    await tester.pumpWidget(RepaintBoundary(
-      key: boundaryKey,
-      child: AppScope(services: services, child: const JfRemoteApp()),
-    ));
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundaryKey,
+        child: AppScope(services: services, child: const JfRemoteApp()),
+      ),
+    );
     await settle();
     expect(find.text('Choose the TV to control'), findsOneWidget);
     await shot('1_connect');
 
-    await tester.runAsync(() => services.client
-        .connect(DesktopEndpoint(host: '127.0.0.1', port: desktop.port, id: 'd1')));
+    await tester.runAsync(
+      () => services.client.connect(
+        DesktopEndpoint(host: '127.0.0.1', port: desktop.port, id: 'd1'),
+      ),
+    );
     await settle(300);
     expect(services.client.pairingStep, PairingStep.enterPin);
     expect(find.text('Pair with Living room PC'), findsOneWidget);
@@ -195,6 +232,29 @@ void main() {
     await tester.tap(find.text('OK'));
     await settle();
     expect(desktop.ofType('nav').last['action'], 'select');
+
+    // A text field opens on the TV: the phone's keyboard opens by itself,
+    // typing goes across as you type, and it closes when the TV's does.
+    desktop.push({
+      ...desktop.stateMsg,
+      'text_field': {'label': 'Search', 'text': 'be', 'secret': false},
+    });
+    await settle();
+    expect(
+      find.text('Shows on the TV as you type. Enter accepts it.'),
+      findsOneWidget,
+    );
+    await shot('4b_keyboard');
+    await tester.enterText(find.byType(TextField), 'beavers');
+    await settle(300);
+    expect(desktop.ofType('text').last['text'], 'beavers');
+    expect(desktop.ofType('text').last['submit'], false);
+    desktop.push({...desktop.stateMsg, 'text_field': null});
+    await settle();
+    expect(
+      find.text('Shows on the TV as you type. Enter accepts it.'),
+      findsNothing,
+    );
 
     settings.setTouchpad(true);
     await settle();

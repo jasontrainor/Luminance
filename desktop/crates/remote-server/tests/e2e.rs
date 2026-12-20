@@ -11,6 +11,7 @@ use tokio::time::Instant;
 
 fn playing_state(position: f64) -> State {
     State {
+        text_field: None,
         screen: Screen::Player,
         now_playing: Some(NowPlaying {
             item_id: "ep1".into(),
@@ -308,8 +309,12 @@ async fn commands_arrive_as_events() {
         (
             ClientMessage::Text {
                 text: "beavers".into(),
+                submit: true,
             },
-            RemoteCommand::Text("beavers".into()),
+            RemoteCommand::Text {
+                text: "beavers".into(),
+                submit: true,
+            },
         ),
         (
             ClientMessage::Playback {
