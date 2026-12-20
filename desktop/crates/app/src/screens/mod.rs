@@ -8,6 +8,7 @@ pub mod grid;
 pub mod home;
 pub mod item;
 pub mod item_extra;
+pub mod item_info;
 pub mod livetv;
 pub mod lipsync;
 pub mod login;

@@ -406,6 +406,15 @@ impl App {
         }
     }
 
+    /// The play button on a card: plays it (resuming) without opening its page.
+    pub fn home_card_play(&mut self, r: usize, c: usize) {
+        if let Some(m) = self.home.rows.get(r).and_then(|row| row.items.get(c)).cloned()
+            && m.is_playable()
+        {
+            self.play_media(&m, true, Vec::new());
+        }
+    }
+
     pub fn home_wheel(&mut self, delta: i32) {
         if delta > 0 {
             self.home_nav(Nav::Down);

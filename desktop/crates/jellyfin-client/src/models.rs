@@ -193,6 +193,14 @@ pub struct MediaStream {
     pub bit_rate: Option<i64>,
     /// "SDR", "HDR10", "DOVI", ...
     pub video_range_type: Option<String>,
+    /// Codec profile, e.g. "Main 10", "High".
+    pub profile: Option<String>,
+    /// Bits per sample, e.g. 10.
+    pub bit_depth: Option<i32>,
+    /// Frames per second.
+    pub real_frame_rate: Option<f32>,
+    /// Audio sample rate in Hz.
+    pub sample_rate: Option<i32>,
 }
 
 impl MediaStream {
@@ -231,6 +239,8 @@ pub struct MediaSource {
     pub name: Option<String>,
     /// Container, e.g. "mkv" or "mov,mp4,m4a".
     pub container: Option<String>,
+    /// Where the file is on the server.
+    pub path: Option<String>,
     /// File size in bytes.
     pub size: Option<i64>,
     /// Total bitrate.

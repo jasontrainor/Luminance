@@ -11,6 +11,8 @@ export struct CardVm {
     played: bool,
     // Count badge (unwatched episodes), empty for none.
     badge: string,
+    // Shows a play button over the picture while the mouse is on the card.
+    playable: bool,
 }
 
 export struct RowVm {
@@ -83,6 +85,8 @@ export component Card inherits Rectangle {
     in property <bool> show-text: true;
     callback clicked();
     callback hovered();
+    // The round play button in the middle of the picture (playable cards, mouse only).
+    callback play-clicked();
 
     width: root.wide ? Theme.wide-w : Theme.poster-w;
     height: art.height + (root.show-text ? 52px * Theme.s : 0);
@@ -173,9 +177,38 @@ export component Card inherits Rectangle {
         }
     }
 
-    TouchArea {
+    card-touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => { if (self.has-hover) { root.hovered(); } }
+    }
+
+    if root.card.playable && (card-touch.has-hover || play-touch.has-hover): Rectangle {
+        x: art.x + (art.width - self.width) / 2;
+        y: art.y + (art.height - self.height) / 2;
+        width: (root.wide ? 64px : 58px) * Theme.s;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: play-touch.has-hover ? Theme.accent : #0b0d12c0;
+        border-width: 2px * Theme.s;
+        border-color: play-touch.has-hover ? transparent : #ffffffb0;
+        animate background { duration: Theme.quick; }
+        Text {
+            // A touch right of centre, so the triangle looks centred.
+            x: (parent.width - self.width) / 2 + 2px * Theme.s;
+            text: "▶";
+            color: play-touch.has-hover ? #0b0d12 : #ffffff;
+            font-size: parent.width * 0.4;
+        }
+    }
+    // Always there (invisible) so moving onto it keeps the button showing.
+    play-touch := TouchArea {
+        x: art.x + (art.width - self.width) / 2;
+        y: art.y + (art.height - self.height) / 2;
+        width: root.card.playable ? (root.wide ? 64px : 58px) * Theme.s : 0;
+        height: self.width;
+        mouse-cursor: pointer;
+        clicked => { root.play-clicked(); }
         changed has-hover => { if (self.has-hover) { root.hovered(); } }
     }
 }
@@ -439,6 +472,7 @@ export component Icon inherits Path {
         root.name == "fullscreen" ? "M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" :
         root.name == "fullscreen-exit" ? "M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" :
         root.name == "back" ? "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" :
+        root.name == "close" ? "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" :
         root.name == "tune" ? "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z" :
         "";
 }

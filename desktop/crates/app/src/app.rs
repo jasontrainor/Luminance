@@ -91,6 +91,8 @@ pub struct App {
     pub autoplay_streak: u32,
     /// Set while the next item of a queue starts: the series of the one before it, if any.
     pub queued_after: Option<Option<String>>,
+    /// Item pages to go back to (an episode opened from its show's page).
+    pub item_stack: Vec<crate::screens::item::ItemReturn>,
     pub sub_search: crate::screens::player_more::SubSearch,
     /// The user's libraries, as last fetched.
     pub libraries: Vec<Media>,
@@ -188,6 +190,7 @@ impl App {
             refresh_switched: None,
             autoplay_streak: 0,
             queued_after: None,
+            item_stack: Vec::new(),
             sub_search: Default::default(),
             libraries: Vec::new(),
             quick_code: String::new(),
@@ -324,6 +327,7 @@ impl App {
                 progress: m.progress,
                 played: m.played && !m.is_folder,
                 badge: m.unplayed.filter(|n| *n > 0).map(|n| n.to_string()).unwrap_or_default().into(),
+                playable: m.is_playable(),
             },
             key,
         )
@@ -353,6 +357,7 @@ impl App {
         }
         if screen != Screen::Item {
             self.stop_theme_music();
+            self.close_item_info();
         }
         if remember && self.screen != screen && self.screen != Screen::Login {
             self.history.push(self.screen);
@@ -370,6 +375,9 @@ impl App {
     }
 
     pub fn back(&mut self) {
+        if self.screen == Screen::Item && self.item_back() {
+            return;
+        }
         match self.history.pop() {
             Some(prev) => {
                 self.screen = prev;

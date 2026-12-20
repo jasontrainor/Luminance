@@ -844,6 +844,15 @@ impl App {
         }
     }
 
+    /// The play button on a card: plays it (resuming) without opening its page.
+    pub fn grid_card_play(&mut self, i: usize) {
+        if let Some(m) = self.grid.items.get(i).cloned()
+            && m.is_playable()
+        {
+            self.play_media(&m, true, Vec::new());
+        }
+    }
+
     /// Search box edited (keyboard) or text sent from the phone.
     pub fn search_text(&mut self, text: String) {
         self.grid.search_text = text.clone();

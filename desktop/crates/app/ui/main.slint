@@ -5,7 +5,7 @@
 import { Theme } from "theme.slint";
 import { CardVm, RowVm, ButtonVm, ChoiceVm, ChoicePanel } from "components.slint";
 import { HomeScreen, GridScreen, HeroVm } from "home.slint";
-import { ItemScreen, DetailVm, SectionVm } from "item.slint";
+import { ItemScreen, DetailVm, SectionVm, InfoRowVm } from "item.slint";
 import { PlayerOverlay, ClipVm, MeterVm } from "player.slint";
 import { LoginScreen } from "login.slint";
 import { SettingsScreen, SettingVm, SpeakerDiagram, SpeakerVm, SubtitlePreview, SubPreviewVm } from "settings.slint";
@@ -35,6 +35,7 @@ export global HomeState {
     in property <int> reveal;
     callback card-hovered(int, int);
     callback card-clicked(int, int);
+    callback card-play(int, int);
     callback wheel(int);
 }
 
@@ -60,6 +61,7 @@ export global GridState {
     in property <int> search-focus-request;
     callback card-hovered(int);
     callback card-clicked(int);
+    callback card-play(int);
     callback search-edited(string);
     callback search-accepted();
     in property <string> empty-text;
@@ -100,11 +102,19 @@ export global ItemState {
     callback season-clicked(int);
     callback episode-hovered(int);
     callback episode-clicked(int);
+    callback episode-play(int);
     in property <int> reveal;
     callback back-clicked();
     in property <[SectionVm]> sections;
     callback section-hovered(int, int);
     callback section-clicked(int, int);
+    callback section-play(int, int);
+    in property <bool> info-open;
+    in property <string> info-title;
+    in property <[InfoRowVm]> info-rows;
+    in property <int> info-scroll-up;
+    in property <int> info-scroll-down;
+    callback info-close();
 }
 
 export global PlayerState {
@@ -316,6 +326,7 @@ export component MainWindow inherits Window {
         focus-tab: Tabs.focus;
         card-hovered(r, c) => { HomeState.card-hovered(r, c); }
         card-clicked(r, c) => { HomeState.card-clicked(r, c); }
+        card-play(r, c) => { HomeState.card-play(r, c); }
         wheel(d) => { HomeState.wheel(d); }
         tab-hovered(i) => { Tabs.hovered(i); }
         tab-unhovered(i) => { Tabs.unhovered(i); }
@@ -358,6 +369,7 @@ export component MainWindow inherits Window {
         init => { GridState.columns = self.columns; }
         card-hovered(i) => { GridState.card-hovered(i); }
         card-clicked(i) => { GridState.card-clicked(i); }
+        card-play(i) => { GridState.card-play(i); }
         tab-hovered(i) => { Tabs.hovered(i); }
         tab-unhovered(i) => { Tabs.unhovered(i); }
         tab-clicked(i) => { Tabs.clicked(i); }
@@ -383,10 +395,18 @@ export component MainWindow inherits Window {
         season-clicked(i) => { ItemState.season-clicked(i); }
         episode-hovered(i) => { ItemState.episode-hovered(i); }
         episode-clicked(i) => { ItemState.episode-clicked(i); }
+        episode-play(i) => { ItemState.episode-play(i); }
         back-clicked => { ItemState.back-clicked(); }
         sections: ItemState.sections;
         section-hovered(s, i) => { ItemState.section-hovered(s, i); }
         section-clicked(s, i) => { ItemState.section-clicked(s, i); }
+        section-play(s, i) => { ItemState.section-play(s, i); }
+        info-open: ItemState.info-open;
+        info-title: ItemState.info-title;
+        info-rows: ItemState.info-rows;
+        info-scroll-up: ItemState.info-scroll-up;
+        info-scroll-down: ItemState.info-scroll-down;
+        info-close => { ItemState.info-close(); }
     }
 
     if root.screen == Screen.player: PlayerOverlay {

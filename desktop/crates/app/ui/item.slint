@@ -16,6 +16,13 @@ export struct DetailVm {
     is-series: bool,
 }
 
+// One line of the information panel. `heading` lines start a group (File, Video, ...).
+export struct InfoRowVm {
+    heading: bool,
+    label: string,
+    value: string,
+}
+
 export struct SectionVm {
     title: string,
     cards: [CardVm],
@@ -100,10 +107,20 @@ export component ItemScreen inherits Rectangle {
     callback season-clicked(int);
     callback episode-hovered(int);
     callback episode-clicked(int);
+    callback episode-play(int);
     callback back-clicked();
     in property <[SectionVm]> sections;
     callback section-hovered(int, int);
     callback section-clicked(int, int);
+    callback section-play(int, int);
+    // Information panel: file, video, audio and subtitle details.
+    in property <bool> info-open;
+    in property <string> info-title;
+    in property <[InfoRowVm]> info-rows;
+    // Bumped to scroll the panel a step (D-pad).
+    in property <int> info-scroll-up;
+    in property <int> info-scroll-down;
+    callback info-close();
 
     background: Theme.bg;
 
@@ -259,6 +276,7 @@ export component ItemScreen inherits Rectangle {
                         focused: root.focus-zone == 2 && root.focus-index == i;
                         hovered => { root.episode-hovered(i); }
                         clicked => { root.episode-clicked(i); }
+                        play-clicked => { root.episode-play(i); }
                     }
                 }
                 if strip.can-left: PageButton {
@@ -314,6 +332,7 @@ export component ItemScreen inherits Rectangle {
                             focused: root.focus-zone == 3 + si && root.focus-index == i;
                             hovered => { root.section-hovered(si, i); }
                             clicked => { root.section-clicked(si, i); }
+                            play-clicked => { root.section-play(si, i); }
                         }
                         if sec.round: PersonCard {
                             card: c;
@@ -348,5 +367,82 @@ export component ItemScreen inherits Rectangle {
         tip: "Back";
         tip-below: true;
         clicked => { root.back-clicked(); }
+    }
+    // Information about the item and its file, over the page.
+    if root.info-open: Rectangle {
+        background: #05070cd8;
+        // A click outside the panel closes it.
+        TouchArea { clicked => { root.info-close(); } }
+        panel := Rectangle {
+            width: min(parent.width - 2 * Theme.pad, 1000px * Theme.s);
+            height: parent.height - 2 * Theme.pad;
+            background: Theme.surface;
+            border-radius: Theme.radius * 1.6;
+            clip: true;
+            // Swallows clicks so they don't close the panel.
+            TouchArea {}
+            Text {
+                x: 36px * Theme.s;
+                y: 26px * Theme.s;
+                width: parent.width - 140px * Theme.s;
+                text: root.info-title;
+                color: Theme.text;
+                font-size: Theme.fs-title;
+                font-weight: 700;
+                overflow: elide;
+            }
+            IconButton {
+                x: parent.width - self.width - 20px * Theme.s;
+                y: 18px * Theme.s;
+                size: 46px * Theme.s;
+                icon: "close";
+                tip: "Close";
+                tip-below: true;
+                clicked => { root.info-close(); }
+            }
+            list := ScrollArea {
+                x: 0;
+                y: 84px * Theme.s;
+                width: parent.width;
+                height: parent.height - self.y;
+                content-height: rows.preferred-height;
+                property <int> up: root.info-scroll-up;
+                property <int> down: root.info-scroll-down;
+                changed up => { self.scroll-y(-self.height * 0.6); }
+                changed down => { self.scroll-y(self.height * 0.6); }
+                rows := VerticalLayout {
+                    x: 36px * Theme.s;
+                    width: parent.width - 72px * Theme.s;
+                    padding-bottom: 30px * Theme.s;
+                    alignment: start;
+                    for row in root.info-rows: HorizontalLayout {
+                        padding-top: row.heading ? 22px * Theme.s : 5px * Theme.s;
+                        padding-bottom: row.heading ? 6px * Theme.s : 5px * Theme.s;
+                        spacing: 24px * Theme.s;
+                        if row.heading: Text {
+                            text: row.label;
+                            color: Theme.accent;
+                            font-size: Theme.fs-small;
+                            font-weight: 700;
+                            letter-spacing: 1.2px * Theme.s;
+                        }
+                        if !row.heading: Text {
+                            width: 230px * Theme.s;
+                            text: row.label;
+                            color: Theme.text-dim;
+                            font-size: Theme.fs-body;
+                            wrap: word-wrap;
+                        }
+                        if !row.heading: Text {
+                            text: row.value;
+                            color: Theme.text;
+                            font-size: Theme.fs-body;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                }
+            }
+        }
     }
 }

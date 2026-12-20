@@ -26,6 +26,20 @@ pub struct ItemData {
     pub index: i32,
     backdrop: Option<ImageKey>,
     logo: Option<ImageKey>,
+    /// The item as the server sent it (file and stream details for the information panel).
+    pub full: Option<Box<jellyfin_client::Item>>,
+    /// The information panel is open.
+    pub info_open: bool,
+    /// Season to open once seasons load, when coming back to a show.
+    restore_season: Option<String>,
+}
+
+/// An item page to go back to, with where its focus was.
+pub struct ItemReturn {
+    media: Media,
+    season: Option<String>,
+    zone: i32,
+    index: i32,
 }
 
 impl App {
@@ -39,7 +53,34 @@ impl App {
         if m.is_container() {
             return self.open_folder(m);
         }
+        // From another item page (an episode of this show, a similar film): Back returns there.
+        match self.item.media.clone().filter(|_| self.screen == Screen::Item) {
+            Some(media) => {
+                let season = self.item.seasons.get(self.item.active_season).map(|s| s.id.clone());
+                self.item_stack.push(ItemReturn { media, season, zone: self.item.zone, index: self.item.index });
+                if self.item_stack.len() > 20 {
+                    self.item_stack.remove(0);
+                }
+            }
+            None => self.item_stack.clear(),
+        }
+        self.show_item(m, None);
+    }
+
+    /// Back from an item page opened from another one.
+    pub(crate) fn item_back(&mut self) -> bool {
+        let Some(r) = self.item_stack.pop() else { return false };
+        self.show_item(&r.media, Some(&r));
+        true
+    }
+
+    fn show_item(&mut self, m: &Media, restore: Option<&ItemReturn>) {
         self.item = ItemData { ep_model: Rc::new(VecModel::default()), ..Default::default() };
+        if let Some(r) = restore {
+            self.item.zone = r.zone;
+            self.item.index = r.index;
+            self.item.restore_season = r.season.clone();
+        }
         self.show(Screen::Item, true);
         self.sync_item_sections();
         self.set_item_media(m.clone());
@@ -69,6 +110,7 @@ impl App {
         self.spawn_for_screen(async move { client.item(&id, Source::Network).await }, |app, r| match r {
             Ok(item) => {
                 let m = Media::from(&item);
+                app.item.full = Some(Box::new(item.clone()));
                 let series = m.is_series();
                 app.set_item_media(m);
                 if series {
@@ -111,6 +153,7 @@ impl App {
         }
         if m.is_playable() {
             buttons.push(("send", "Play on…".into(), "⇥"));
+            buttons.push(("info", "Info".into(), "ⓘ"));
         }
         self.item.buttons = buttons;
         if self.item.zone == 0 && self.item.index >= self.item.buttons.len() as i32 {
@@ -154,7 +197,7 @@ impl App {
         let Some(series_id) = self.item.media.as_ref().map(|m| m.id.clone()) else { return };
         self.spawn_for_screen(async move { client.seasons(&series_id, Source::Network).await }, |app, r| {
             let Ok(seasons) = r else { return };
-            let keep = app.item.seasons.get(app.item.active_season).map(|s| s.id.clone());
+            let keep = app.item.seasons.get(app.item.active_season).map(|s| s.id.clone()).or(app.item.restore_season.take());
             app.item.seasons = seasons.iter().map(Media::from).collect();
             // Open the season the viewer is in: kept selection, else first with unwatched episodes.
             app.item.active_season = keep
@@ -194,6 +237,8 @@ impl App {
                 if !keep_focus {
                     // Pre-select the first unwatched episode for when focus moves down.
                     app.item.index = 0;
+                } else {
+                    app.item.index = app.item.index.min(app.item.episodes.len() as i32 - 1).max(0);
                 }
                 app.sync_item();
                 app.reveal_episode();
@@ -237,6 +282,9 @@ impl App {
     }
 
     pub fn item_nav(&mut self, nav: Nav) {
+        if self.item.info_open {
+            return self.item_info_nav(nav);
+        }
         let series = self.item.media.as_ref().is_some_and(|m| m.is_series());
         let len = |app: &App, zone: i32| -> i32 {
             match zone {
@@ -273,7 +321,7 @@ impl App {
             Nav::Select => return self.item_activate(),
             Nav::PlayPause => {
                 if self.item.zone == 2 {
-                    return self.item_activate();
+                    return self.item_play_episode(self.item.index as usize);
                 }
                 self.item.zone = 0;
                 self.item.index = 0;
@@ -316,6 +364,7 @@ impl App {
                     "playlist" => self.open_add_to_playlist(vec![m.id.clone()]),
                     "send" => self.open_send_to(vec![m.id.clone()], if m.progress > 0.0 { m.resume } else { 0.0 }),
                     "favorite" => self.toggle_flag(&m, false),
+                    "info" => self.open_item_info(),
                     _ => {}
                 }
             }
@@ -333,12 +382,29 @@ impl App {
                 self.item_section_activate((z - 3) as usize, self.item.index as usize);
             }
             _ => {
-                let i = self.item.index as usize;
-                if let Some(ep) = self.item.episodes.get(i).cloned() {
-                    let queue = self.item.episodes[i + 1..].iter().map(|e| e.id.clone()).collect();
-                    self.play_media(&ep, true, queue);
+                // The episode's own page; its play button (or Play) plays it.
+                if let Some(ep) = self.item.episodes.get(self.item.index as usize).cloned() {
+                    self.open_item(&ep);
                 }
             }
+        }
+    }
+
+    /// Plays an episode of the show's page, with the rest of the season after it.
+    pub fn item_play_episode(&mut self, i: usize) {
+        if let Some(ep) = self.item.episodes.get(i).cloned() {
+            let queue = self.item.episodes[i + 1..].iter().map(|e| e.id.clone()).collect();
+            self.play_media(&ep, true, queue);
+        }
+    }
+
+    /// The play button on a section's card (similar titles, extras).
+    pub fn item_section_play(&mut self, section: usize, i: usize) {
+        if let Some(crate::screens::item_extra::Entry::Media(m)) =
+            self.item.sections.get(section).and_then(|s| s.entries.get(i)).cloned()
+            && m.is_playable()
+        {
+            self.play_media(&m, true, Vec::new());
         }
     }
 

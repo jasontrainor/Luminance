@@ -573,6 +573,22 @@ class H(BaseHTTPRequestHandler):
             it = item_by_id(m.group(1))
             if it and it.get("MediaType") == "Video" and TRICKPLAY_DIR:
                 it["Trickplay"] = {it["Id"]: {"320": TRICK}}
+            if it and it.get("MediaType") == "Video":
+                # Like Jellyfin, the full item carries its file and streams.
+                folder = f"/media/tv/{it['SeriesName']}" if it.get("SeriesName") else "/media/movies"
+                it = dict(it, MediaSources=[{
+                    "Id": it["Id"], "Name": "Default", "Container": "mkv", "Path": f"{folder}/{it['Name']}.mkv",
+                    "Size": 734003200, "Bitrate": 4400000, "RunTimeTicks": it.get("RunTimeTicks"),
+                    "MediaStreams": [
+                        {"Index": 0, "Type": "Video", "Codec": "h264", "Profile": "High", "Width": 1920, "Height": 1080,
+                         "RealFrameRate": 23.976, "BitDepth": 8, "VideoRangeType": "SDR", "BitRate": 4000000},
+                        {"Index": 1, "Type": "Audio", "Codec": "ac3", "Language": "eng", "ChannelLayout": "5.1",
+                         "Channels": 6, "SampleRate": 48000, "BitRate": 384000, "IsDefault": True},
+                        {"Index": 2, "Type": "Audio", "Codec": "aac", "Language": "fre", "ChannelLayout": "stereo",
+                         "Channels": 2, "SampleRate": 48000, "BitRate": 128000, "Title": "Commentary"},
+                        {"Index": 3, "Type": "Subtitle", "Codec": "subrip", "Language": "eng", "IsExternal": True},
+                        {"Index": 4, "Type": "Subtitle", "Codec": "pgssub", "Language": "eng", "IsForced": True},
+                    ]}])
             return self.send_json(it) if it else self.send_json({"error": "not found"}, 404)
         m = re.match(r"^/Videos/[^/]+/Trickplay/320/(\d+)\.jpg$", p)
         if m and TRICKPLAY_DIR:
