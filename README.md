@@ -24,6 +24,14 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
 - **Output device, speaker layout** (stereo, 5.1, 7.1) and **passthrough** of Dolby Digital,
   Dolby Digital Plus, TrueHD, DTS and DTS-HD to a receiver or soundbar.
 - **Speaker test**: a burst of noise from each speaker in turn, with a room diagram.
+- **Loudness learning per show**: how loud each show is gets measured while it plays, and its
+  next episode starts at an even level.
+- **Live loudness meter** in the Sound panel: the original sound and what you hear, and the
+  range from quiet to loud before and after the preset.
+- **Compare presets on this scene**: the same few seconds with each preset in turn, to pick
+  the clearest voices.
+- **Lip sync per output**: the audio delay is kept for each device (TV speakers, soundbar,
+  receiver) and set again whenever it's in use.
 
 **Picture**
 - Hardware decoding, picture quality (fast / balanced / high), smooth motion, and
@@ -40,7 +48,8 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
   button, volume bar, tooltips; the More panel has speed, audio and subtitle timing,
   aspect ratio, zoom, chapters, versions and streaming quality.
 - Skip intro / recap / credits (or skip intros automatically); **Up next** with a countdown at
-  the credits; **Are you still watching?** after a few episodes in a row.
+  the credits; **Are you still watching?** after a few episodes in a row. At the end of a
+  season, how much time skipping saved.
 - Direct play of nearly everything (mpv); optional streaming-quality cap (server converts).
 - **Play on another device** (hand over to a phone, TV or browser) and **SyncPlay** (watch
   together with other Jellyfin apps).
@@ -49,6 +58,9 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
 **Browsing**
 - Home with Continue Watching, Next Up, Upcoming episodes, Favourites and Latest per library,
   in your order; libraries can be hidden.
+- **Suggestions**: Because you watched … (like your latest film or show) and Picked for you
+  (from everything you've watched, recent plays counting more); **mood rows**: Short on time,
+  Highly rated and not yet seen, Shows you haven't started, Watch again.
 - Library grids with **sort and filter** (watched state, favourites, genres, years, parental
   rating, tags, features, video quality, series status, first letter), remembered per library.
 - Film and show pages with **cast & crew** (each opens a page of their work), **extras and
@@ -57,11 +69,14 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
   guide, recordings) tabs; search by films, shows, episodes or people.
 
 **Everything else**
-- Mouse, keyboard, any gamepad, or the phone remote; on-screen keyboard.
+- Mouse, keyboard, any gamepad, or the phone remote; on-screen keyboard, or **type on the
+  phone**: its keyboard opens by itself when a text field opens on the TV.
 - Quick Connect sign-in and LAN discovery; **several saved accounts** to switch between;
   approve another device's Quick Connect code.
 - Start in a window or full screen; 12/24-hour clock.
-- Opens to cached data at once, then refreshes from the server.
+- Opens to cached data at once, then refreshes from the server. A **startup report**
+  (Settings → About) shows how long each step took, against the usual.
+- **Updates itself** from GitHub releases (Settings → About).
 
 ## Build and run (desktop)
 
@@ -100,6 +115,17 @@ This sets the version, builds the signed APK, commits and pushes the bump, and p
 GitHub release tagged `remote-v1.0.1` with the APK. Installed remotes check the releases on
 start (at most twice a day, or from Settings → Check for updates), offer the update, download
 it and open Android's installer. Phones can only download releases from a public repo.
+
+### Releasing a desktop update
+
+```sh
+python3 -I tools/release_desktop.py 0.2.0 "What changed"
+```
+
+This sets the version, builds, packs the program with its launcher entry and icon as
+`luminance-0.2.0-linux-x86_64.tar.gz` (plus a `.sha256`), commits and pushes the bump, and
+publishes a GitHub release tagged `desktop-v0.2.0`. Installed copies look once a day and offer
+it in Settings → About; copies built from source update with `git pull` and `tools/install.sh`.
 
 ## Development
 

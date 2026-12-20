@@ -176,6 +176,15 @@ Direction (to confirm with mockups before building screens):
   search by kind; play on another device; SyncPlay. Interface language is English only
   (translations would be needed for others).
 
+- 2026-12-20 (third round): loudness learning per show (EBU R128 meters around the sound
+  chain; the next episode starts levelled to -20 LUFS, at most 10 dB either way); a live
+  loudness meter with range before/after in the Sound panel; Compare presets on this scene;
+  lip sync per audio output (PipeWire default sink when on System default); time saved by
+  skipping, with a season-end notice; Home suggestions (Because you watched, Picked for you
+  from a genre taste profile) and mood rows; typing on the phone into any TV text field
+  (protocol: `text.submit`, `state.text_field`); startup report; desktop self-update from
+  `desktop-v*` releases (tools/release_desktop.py).
+
 **Verified**
 - Against the real server (12.4.0): discovery and Quick Connect code shown.
 - Against `tools/mock_jellyfin.py`: every screen by scripted runs and GPU snapshots; playback
@@ -196,9 +205,7 @@ Direction (to confirm with mockups before building screens):
 - The phone remote against the real desktop app on the phone itself (pairing, D-pad).
 
 **Next**
-- Name the project (then: app id, window title, mDNS service name, config paths).
-- Trickplay thumbnails while seeking; chapter list.
-- Remote app icon; split-per-ABI APK (~18 MB instead of 53 MB).
+- Split-per-ABI APK (~18 MB instead of 53 MB).
 - Queue handling for "Play next"/"Play last" casts; audio/subtitle index mapping for casts.
 
 ## Machine prerequisites
