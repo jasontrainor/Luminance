@@ -95,6 +95,7 @@ export global ItemState {
     in property <int> focus-index;
     in property <string> episode-title;
     in property <string> episode-overview;
+    in property <int> current-episode: -1;
     in property <bool> loading;
     callback button-hovered(int);
     callback button-clicked(int);
@@ -387,6 +388,7 @@ export component MainWindow inherits Window {
         focus-index: ItemState.focus-index;
         episode-title: ItemState.episode-title;
         episode-overview: ItemState.episode-overview;
+        current-episode: ItemState.current-episode;
         loading: ItemState.loading;
         reveal: ItemState.reveal;
         button-hovered(i) => { ItemState.button-hovered(i); }

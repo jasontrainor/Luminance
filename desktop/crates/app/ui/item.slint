@@ -14,6 +14,8 @@ export struct DetailVm {
     genres: string,
     cast: string,
     is-series: bool,
+    // Season tabs and an episode row: a show, or an episode (its season, to move along).
+    has-episodes: bool,
 }
 
 // One line of the information panel. `heading` lines start a group (File, Video, ...).
@@ -97,6 +99,8 @@ export component ItemScreen inherits Rectangle {
     in property <int> focus-index;
     in property <string> episode-title;
     in property <string> episode-overview;
+    // On an episode's page: its place in the episode row, else -1.
+    in property <int> current-episode: -1;
     in property <bool> loading;
     // Bump to scroll the focused episode into view.
     in property <int> reveal;
@@ -142,7 +146,7 @@ export component ItemScreen inherits Rectangle {
 
             // Details and buttons fill the top of the screen.
             Rectangle {
-                height: max(content.preferred-height + 100px * Theme.s, root.height * (root.detail.is-series ? 0.56 : 0.62));
+                height: max(content.preferred-height + 100px * Theme.s, root.height * (root.detail.has-episodes ? 0.56 : 0.62));
                 property <int> rv: root.reveal;
                 changed rv => { if (root.focus-zone == 0) { page.content-y = 0; } }
                 content := VerticalLayout {
@@ -183,7 +187,7 @@ export component ItemScreen inherits Rectangle {
                     // runs into what's below).
                     Rectangle {
                         property <length> line: Theme.fs-body * 1.4;
-                        height: min(item-overview.preferred-height, (root.detail.is-series ? 3 : 5) * self.line);
+                        height: min(item-overview.preferred-height, (root.detail.has-episodes ? 3 : 5) * self.line);
                         clip: true;
                         item-overview := Text {
                             y: 0;
@@ -223,7 +227,7 @@ export component ItemScreen inherits Rectangle {
             }
 
             // Season tabs.
-            if root.detail.is-series: Rectangle {
+            if root.detail.has-episodes: Rectangle {
                 height: 56px * Theme.s;
                 property <int> rv: root.reveal;
                 changed rv => { if (root.focus-zone == 1) { page.ensure-y(self.y, self.height + 220px * Theme.s); } }
@@ -254,13 +258,15 @@ export component ItemScreen inherits Rectangle {
             }
 
             // Episodes.
-            if root.detail.is-series: Rectangle {
+            if root.detail.has-episodes: Rectangle {
                 height: Theme.wide-h + 52px * Theme.s + 30px * Theme.s;
                 property <int> rv: root.reveal;
                 changed rv => {
                     if (root.focus-zone == 2) {
                         page.ensure-y(self.y - 56px * Theme.s, self.height + 56px * Theme.s);
                         strip.ensure-x(Theme.pad + root.focus-index * (Theme.wide-w + Theme.gap), Theme.wide-w);
+                    } else if (root.focus-zone < 2 && root.current-episode >= 0) {
+                        strip.ensure-x(Theme.pad + root.current-episode * (Theme.wide-w + Theme.gap), Theme.wide-w);
                     } else if (root.focus-zone < 2) {
                         strip.content-x = 0;
                     }
@@ -277,6 +283,16 @@ export component ItemScreen inherits Rectangle {
                         hovered => { root.episode-hovered(i); }
                         clicked => { root.episode-clicked(i); }
                         play-clicked => { root.episode-play(i); }
+                    }
+                    // The episode whose page this is.
+                    if root.current-episode >= 0: Rectangle {
+                        x: Theme.pad + root.current-episode * (Theme.wide-w + Theme.gap) + 10px * Theme.s;
+                        y: 12px * Theme.s + 10px * Theme.s;
+                        width: here-text.preferred-width + 20px * Theme.s;
+                        height: 26px * Theme.s;
+                        border-radius: self.height / 2;
+                        background: Theme.brand;
+                        here-text := Text { text: "Viewing"; color: #0b0d12; font-size: Theme.fs-tiny; font-weight: 700; }
                     }
                 }
                 if strip.can-left: PageButton {

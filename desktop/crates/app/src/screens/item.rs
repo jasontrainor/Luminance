@@ -54,7 +54,10 @@ impl App {
             return self.open_folder(m);
         }
         // From another item page (an episode of this show, a similar film): Back returns there.
+        let same_show = |cur: &Media| cur.kind == "Episode" && m.kind == "Episode" && cur.series_id.is_some() && cur.series_id == m.series_id;
         match self.item.media.clone().filter(|_| self.screen == Screen::Item) {
+            // Moving along a show's episodes: Back still goes to where they came from.
+            Some(cur) if same_show(&cur) => {}
             Some(media) => {
                 let season = self.item.seasons.get(self.item.active_season).map(|s| s.id.clone());
                 self.item_stack.push(ItemReturn { media, season, zone: self.item.zone, index: self.item.index });
@@ -80,6 +83,9 @@ impl App {
             self.item.zone = r.zone;
             self.item.index = r.index;
             self.item.restore_season = r.season.clone();
+        } else if m.kind == "Episode" {
+            // An episode's row shows its own season.
+            self.item.restore_season = m.season_id.clone();
         }
         self.show(Screen::Item, true);
         self.sync_item_sections();
@@ -111,9 +117,9 @@ impl App {
             Ok(item) => {
                 let m = Media::from(&item);
                 app.item.full = Some(Box::new(item.clone()));
-                let series = m.is_series();
+                let episodes = m.is_series() || m.kind == "Episode";
                 app.set_item_media(m);
-                if series {
+                if episodes {
                     app.load_seasons();
                 }
                 if app.item.sections.is_empty() {
@@ -186,6 +192,7 @@ impl App {
                 genres: m.genres.join(" · ").into(),
                 cast: cast.join("   ").into(),
                 is_series: m.is_series(),
+                has_episodes: m.is_series() || (m.kind == "Episode" && m.series_id.is_some()),
             });
         }
         self.item.media = Some(m);
@@ -194,7 +201,7 @@ impl App {
 
     fn load_seasons(&mut self) {
         let Some(client) = self.client.clone() else { return };
-        let Some(series_id) = self.item.media.as_ref().map(|m| m.id.clone()) else { return };
+        let Some(series_id) = self.item_series_id() else { return };
         self.spawn_for_screen(async move { client.seasons(&series_id, Source::Network).await }, |app, r| {
             let Ok(seasons) = r else { return };
             let keep = app.item.seasons.get(app.item.active_season).map(|s| s.id.clone()).or(app.item.restore_season.take());
@@ -211,7 +218,7 @@ impl App {
 
     fn load_episodes(&mut self) {
         let Some(client) = self.client.clone() else { return };
-        let Some(series_id) = self.item.media.as_ref().map(|m| m.id.clone()) else { return };
+        let Some(series_id) = self.item_series_id() else { return };
         let Some(season_id) = self.item.seasons.get(self.item.active_season).map(|s| s.id.clone()) else { return };
         self.spawn_for_screen(
             async move { (season_id.clone(), client.episodes(&series_id, Some(&season_id), Source::Network).await) },
@@ -235,7 +242,6 @@ impl App {
                 app.item.ep_model.set_vec(cards);
                 app.item.ep_keys = keys;
                 if !keep_focus {
-                    // Pre-select the first unwatched episode for when focus moves down.
                     app.item.index = 0;
                 } else {
                     app.item.index = app.item.index.min(app.item.episodes.len() as i32 - 1).max(0);
@@ -256,6 +262,7 @@ impl App {
         s.set_active_season(self.item.active_season as i32);
         s.set_episodes(ModelRc::from(self.item.ep_model.clone()));
         s.set_focus_zone(self.item.zone);
+        s.set_current_episode(self.current_episode().map(|i| i as i32).unwrap_or(-1));
         s.set_focus_index(self.item.index);
         let ep = if self.item.zone == 2 { self.item.episodes.get(self.item.index as usize) } else { None };
         s.set_episode_title(ep.map(|e| format!("{} · {}", e.episode_label.clone().unwrap_or_default(), e.name)).unwrap_or_default().into());
@@ -281,11 +288,28 @@ impl App {
         }
     }
 
+    /// The show whose seasons and episodes the page lists: the show itself, or an episode's.
+    fn item_series_id(&self) -> Option<String> {
+        let m = self.item.media.as_ref()?;
+        if m.is_series() { Some(m.id.clone()) } else { m.series_id.clone().filter(|_| m.kind == "Episode") }
+    }
+
+    /// On an episode's page, where it is in the episode row (if that season is showing).
+    fn current_episode(&self) -> Option<usize> {
+        let m = self.item.media.as_ref().filter(|m| m.kind == "Episode")?;
+        self.item.episodes.iter().position(|e| e.id == m.id)
+    }
+
+    /// Where focus lands in the episode row: this page's episode, else the first unwatched.
+    fn episode_focus(&self) -> i32 {
+        self.current_episode().or_else(|| self.item.episodes.iter().position(|e| !e.played)).unwrap_or(0) as i32
+    }
+
     pub fn item_nav(&mut self, nav: Nav) {
         if self.item.info_open {
             return self.item_info_nav(nav);
         }
-        let series = self.item.media.as_ref().is_some_and(|m| m.is_series());
+        let series = self.item_series_id().is_some();
         let len = |app: &App, zone: i32| -> i32 {
             match zone {
                 0 => app.item.buttons.len() as i32,
@@ -305,7 +329,7 @@ impl App {
                 self.item.zone = next;
                 self.item.index = match next {
                     1 => self.item.active_season as i32,
-                    2 => self.item.episodes.iter().position(|e| !e.played).unwrap_or(0) as i32,
+                    2 => self.episode_focus(),
                     _ => 0,
                 };
             }
@@ -314,7 +338,7 @@ impl App {
                 self.item.zone = prev;
                 self.item.index = match prev {
                     1 => self.item.active_season as i32,
-                    2 => self.item.episodes.iter().position(|e| !e.played).unwrap_or(0) as i32,
+                    2 => self.episode_focus(),
                     _ => 0,
                 };
             }
@@ -383,7 +407,13 @@ impl App {
             }
             _ => {
                 // The episode's own page; its play button (or Play) plays it.
-                if let Some(ep) = self.item.episodes.get(self.item.index as usize).cloned() {
+                if self.current_episode() == Some(self.item.index as usize) {
+                    // Already here: up to its buttons.
+                    self.item.zone = 0;
+                    self.item.index = 0;
+                    self.sync_item();
+                    self.reveal_episode();
+                } else if let Some(ep) = self.item.episodes.get(self.item.index as usize).cloned() {
                     self.open_item(&ep);
                 }
             }
