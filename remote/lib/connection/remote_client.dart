@@ -144,7 +144,7 @@ class RemoteClient extends ChangeNotifier {
   Timer? _watchdog;
   DateTime _lastRx = DateTime.now();
   int _nextRequestId = 0;
-  final Map<String, Completer<BrowseResult>> _pending = {};
+  final Map<String, Completer<Message>> _pending = {};
   final StreamController<ErrorMessage> _errors = StreamController.broadcast();
   final StreamController<Message> _messages = StreamController.broadcast();
   final Random _rng = Random();
@@ -437,6 +437,8 @@ class RemoteClient extends ChangeNotifier {
         _onState(msg);
       case BrowseResult():
         _pending.remove(msg.requestId)?.complete(msg);
+      case DetailsResult():
+        _pending.remove(msg.requestId)?.complete(msg);
       case ErrorMessage():
         _onError(msg);
       case Pong():
@@ -557,34 +559,55 @@ class RemoteClient extends ChangeNotifier {
     int? start,
     int? limit,
     String? search,
-  }) {
+  }) => _request<BrowseResult>(
+    (id) => Browse(
+      requestId: id,
+      path: path,
+      parentId: parentId,
+      start: start,
+      limit: limit,
+      search: search,
+    ),
+  );
+
+  final Map<String, Future<ItemDetails>> _details = {};
+
+  /// An item's cast, crew and links (`details`), kept for the session.
+  Future<ItemDetails> details(String itemId) {
+    final f = _details[itemId] ??= _request<DetailsResult>(
+      (id) => DetailsRequest(requestId: id, itemId: itemId),
+    ).then((r) => r.item);
+    // A failure isn't kept: the next look asks again.
+    unawaited(
+      f.then<void>((_) {}, onError: (Object _) => _details.remove(itemId)),
+    );
+    return f;
+  }
+
+  /// Sends a request and waits for the reply with the same `request_id`.
+  Future<T> _request<T extends Message>(Message Function(String id) build) {
     if (_phase != ConnectionPhase.connected) {
       return Future.error(NotConnectedException());
     }
     final id = 'r${++_nextRequestId}';
-    final c = Completer<BrowseResult>();
+    final c = Completer<Message>();
     _pending[id] = c;
-    final ok = _sendRaw(
-      Browse(
-        requestId: id,
-        path: path,
-        parentId: parentId,
-        start: start,
-        limit: limit,
-        search: search,
-      ),
-    );
-    if (!ok) {
+    if (!_sendRaw(build(id))) {
       _pending.remove(id);
       return Future.error(NotConnectedException());
     }
-    return c.future.timeout(
-      requestTimeout,
-      onTimeout: () {
-        _pending.remove(id);
-        throw TimeoutException('The desktop didn\'t answer', requestTimeout);
-      },
-    );
+    return c.future
+        .timeout(
+          requestTimeout,
+          onTimeout: () {
+            _pending.remove(id);
+            throw TimeoutException(
+              'The desktop didn\'t answer',
+              requestTimeout,
+            );
+          },
+        )
+        .then((m) => m as T);
   }
 
   // ------------------------------------------------------------ commands

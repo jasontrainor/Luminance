@@ -54,6 +54,7 @@ remote                                     desktop
 | `set_audio_track` | `index` (Jellyfin stream index) | |
 | `set_subtitle_track` | `index` or `null` (off) | |
 | `browse` | `request_id`, `path`, `parent_id?`, `start?`, `limit?`, `search?` | See below; answered by `browse_result` |
+| `details` | `request_id`, `item_id` | Cast, crew and links of an item; answered by `details_result` |
 | `play_item` | `item_id`, `resume` (bool) | Plays on the desktop |
 | `get_state` | — | Desktop replies with `state` |
 
@@ -80,6 +81,7 @@ A row: `{title, items}`.
 | `paired` | `token` |
 | `state` | `screen` (`home` `library` `item` `player` `settings` `login`), `now_playing` (object or `null`), `text_field` (object or `null`, may be missing) |
 | `browse_result` | as above |
+| `details_result` | `request_id`, `item` (see below) |
 | `error` | `code`, `message`, `request_id?` |
 | `pong` | — |
 
@@ -100,6 +102,13 @@ open the phone's keyboard for it; `secret` fields (passwords) should be typed hi
 
 The desktop sends `state` on connect, whenever something in it changes, and at most once per
 second for position changes while playing.
+
+`details_result` `item`: `{id, name, type, overview?, year?, premiere_date?, official_rating?,
+community_rating?, genres, people, links}`. A person is `{id, name, role?, kind, has_image}`
+(`kind`: `Actor`, `GuestStar`, `Director`, `Writer`, ...); with `has_image` their photo is
+`/image/<id>?type=Primary`. A link is `{name, url}` (IMDb, TMDB, ...). For an episode, `people`
+holds the show's cast, then the episode's guest stars and crew, and `links` the episode's pages
+then the show's (named with `· show`).
 
 ## Error codes
 

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../connection/remote_client.dart';
 import '../protocol/messages.dart';
 import 'app_scope.dart';
+import 'details_section.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -362,6 +363,7 @@ class _NowPlayingBody extends StatelessWidget {
           allowOff: true,
           onPick: client.setSubtitleTrack,
         ),
+        DetailsSection(key: ValueKey(np.itemId), itemId: np.itemId),
       ],
     );
   }

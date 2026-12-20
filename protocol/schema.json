@@ -44,6 +44,9 @@
       "$ref": "#/$defs/browse"
     },
     {
+      "$ref": "#/$defs/details"
+    },
+    {
       "$ref": "#/$defs/play_item"
     },
     {
@@ -63,6 +66,9 @@
     },
     {
       "$ref": "#/$defs/browse_result"
+    },
+    {
+      "$ref": "#/$defs/details_result"
     },
     {
       "$ref": "#/$defs/error"
@@ -715,6 +721,146 @@
         },
         "secret": {
           "type": "boolean"
+        }
+      }
+    },
+    "details": {
+      "type": "object",
+      "required": [
+        "type",
+        "request_id",
+        "item_id"
+      ],
+      "properties": {
+        "type": {
+          "const": "details"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "item_id": {
+          "type": "string"
+        }
+      }
+    },
+    "details_result": {
+      "type": "object",
+      "required": [
+        "type",
+        "request_id",
+        "item"
+      ],
+      "properties": {
+        "type": {
+          "const": "details_result"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "item": {
+          "type": "object",
+          "required": [
+            "id",
+            "name",
+            "type"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "overview": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "year": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "premiere_date": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "official_rating": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "community_rating": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "genres": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "people": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "kind",
+                  "has_image"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "has_image": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            },
+            "links": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }

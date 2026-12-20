@@ -25,6 +25,7 @@ pub const CLIENT_MESSAGE_TYPES: &[&str] = &[
     "set_audio_track",
     "set_subtitle_track",
     "browse",
+    "details",
     "play_item",
     "get_state",
 ];
@@ -77,6 +78,8 @@ pub enum ClientMessage {
     },
     /// Browse the library; answered by `browse_result` or `error` with the same `request_id`.
     Browse(BrowseRequest),
+    /// An item's details (cast, links); answered by `details_result` or `error`.
+    Details { request_id: String, item_id: String },
     /// Play an item on the desktop.
     PlayItem { item_id: String, resume: bool },
     /// Ask for a `state` message.
@@ -108,11 +111,16 @@ pub enum ServerMessage {
         #[serde(flatten)]
         result: BrowseResult,
     },
+    /// Reply to `details`.
+    DetailsResult {
+        request_id: String,
+        item: Details,
+    },
     /// Something went wrong.
     Error {
         code: ErrorCode,
         message: String,
-        /// Set when the error answers a `browse`.
+        /// Set when the error answers a `browse` or `details`.
         #[serde(default)]
         request_id: Option<String>,
     },
@@ -342,4 +350,55 @@ impl BrowseItem {
             has_children,
         }
     }
+}
+
+/// An item's details for `details_result`. For an episode, `people` holds the show's cast
+/// then the episode's guest stars and crew, and `links` the episode's then the show's.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Details {
+    pub id: String,
+    pub name: String,
+    /// Jellyfin item type.
+    #[serde(rename = "type")]
+    pub item_type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overview: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// First aired or released, `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub premiere_date: Option<String>,
+    /// Age rating, e.g. `TV-PG`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub official_rating: Option<String>,
+    /// Audience score out of 10.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub community_rating: Option<f64>,
+    #[serde(default)]
+    pub genres: Vec<String>,
+    #[serde(default)]
+    pub people: Vec<DetailsPerson>,
+    #[serde(default)]
+    pub links: Vec<DetailsLink>,
+}
+
+/// A cast or crew member. `id` is a Jellyfin item: its photo is `/image/<id>?type=Primary`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DetailsPerson {
+    pub id: String,
+    pub name: String,
+    /// Character, for actors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// `Actor`, `GuestStar`, `Director`, `Writer`, ...
+    pub kind: String,
+    /// Whether Jellyfin has a photo.
+    pub has_image: bool,
+}
+
+/// A page about the item elsewhere (IMDb, TMDB, ...).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DetailsLink {
+    pub name: String,
+    pub url: String,
 }

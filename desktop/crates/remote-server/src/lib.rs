@@ -21,7 +21,8 @@ use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 
 pub use protocol::{
-    AudioPresetName, BrowseItem, BrowsePath, BrowseRequest, BrowseResult, BrowseRow, ErrorCode,
+    AudioPresetName, BrowseItem, BrowsePath, BrowseRequest, BrowseResult, BrowseRow, Details,
+    DetailsLink, DetailsPerson, ErrorCode,
     NavAction, NowPlaying, PlaybackAction, Screen, State, TextField, Track,
 };
 pub use store::{PairedDevice, generate_instance_id};
@@ -108,6 +109,9 @@ pub enum RemoteCommand {
 /// Reply channel for [`Event::Browse`]. On error the remote gets `error {code, message, request_id}`.
 pub type BrowseReply = oneshot::Sender<Result<BrowseResult, (ErrorCode, String)>>;
 
+/// Reply channel for [`Event::Details`].
+pub type DetailsReply = oneshot::Sender<Result<Details, (ErrorCode, String)>>;
+
 /// Something the app has to know about or act on.
 #[derive(Debug)]
 pub enum Event {
@@ -118,6 +122,11 @@ pub enum Event {
     Browse {
         request: BrowseRequest,
         reply: BrowseReply,
+    },
+    /// A details request, answered like [`Event::Browse`].
+    Details {
+        item_id: String,
+        reply: DetailsReply,
     },
     /// `Some(pin)`: show the PIN on the TV. `None`: hide it (paired, expired after 2 minutes,
     /// or the remote that asked went away).

@@ -1,0 +1,50 @@
+{
+  "type": "details_result",
+  "request_id": "r9",
+  "item": {
+    "id": "6e8624cfc2e35a755da9ae0c078cab74",
+    "name": "Born to Be Beavers",
+    "type": "Episode",
+    "overview": "Norbert and Daggett leave home and build a dam of their own.",
+    "year": 1997,
+    "premiere_date": "1997-04-19",
+    "official_rating": "TV-Y7",
+    "community_rating": 7.6,
+    "genres": [
+      "Animation",
+      "Comedy"
+    ],
+    "people": [
+      {
+        "id": "a1",
+        "name": "Richard Steven Horvitz",
+        "role": "Daggett",
+        "kind": "Actor",
+        "has_image": true
+      },
+      {
+        "id": "a2",
+        "name": "Nick Bakay",
+        "role": "Norbert",
+        "kind": "Actor",
+        "has_image": false
+      },
+      {
+        "id": "d1",
+        "name": "Mitch Schauer",
+        "kind": "Director",
+        "has_image": false
+      }
+    ],
+    "links": [
+      {
+        "name": "IMDb",
+        "url": "https://www.imdb.com/title/tt0627531"
+      },
+      {
+        "name": "IMDb \u00b7 show",
+        "url": "https://www.imdb.com/title/tt0115108"
+      }
+    ]
+  }
+}

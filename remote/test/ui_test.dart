@@ -300,6 +300,26 @@ void main() {
     await settle();
     expect(desktop.ofType('set_subtitle_track').last['index'], 3);
 
+    // About this episode: cast and links, asked of the desktop.
+    final opened = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('luminance/platform'),
+      (call) async {
+        if (call.method == 'openUrl') opened.add(call.arguments as String);
+        return call.method == 'openUrl' ? true : null;
+      },
+    );
+    await tester.drag(find.text('TRACKS'), const Offset(0, -900));
+    await settle();
+    expect(desktop.ofType('details').last['item_id'], isNotEmpty);
+    expect(find.text('ABOUT THIS EPISODE'), findsOneWidget);
+    expect(find.text('Richard Steven Horvitz'), findsOneWidget);
+    expect(find.text('Directed by Mitch Schauer'), findsOneWidget);
+    await shot('13_details');
+    await tester.tap(find.text('IMDb'));
+    await settle();
+    expect(opened, ['https://www.imdb.com/title/tt0627531']);
+
     // Tear down: leave the app, stop timers and sockets.
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() async {

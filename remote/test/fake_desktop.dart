@@ -107,6 +107,15 @@ class FakeDesktop {
               send(ws, {'type': 'pong'});
             case 'get_state':
               if (paired) send(ws, stateMsg);
+            case 'details':
+              // The shared example, answering this request.
+              final reply = jsonDecode(
+                File('../protocol/examples/details_result.json')
+                    .readAsStringSync(),
+              ) as Map<String, dynamic>;
+              reply['request_id'] = m['request_id'];
+              (reply['item'] as Map<String, dynamic>)['id'] = m['item_id'];
+              send(ws, reply);
             case 'browse':
               if (!paired) {
                 send(ws, {

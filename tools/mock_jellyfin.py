@@ -145,6 +145,9 @@ def build_library():
     for s_n, (name, year, rating, cert, overview) in enumerate(shows_data):
         sid = nid("series", name)
         add({"Id": sid, "Name": name, "Type": "Series", "ProductionYear": year, "CommunityRating": rating,
+             "People": [person("Ada Beaver", "Actor", "Norb", 3), person("Bo Beaver", "Actor", "Dag", 7)],
+             "ProviderIds": {"Imdb": f"tt01151{s_n:02d}"},
+             "ExternalUrls": [{"Name": "IMDb", "Url": f"https://www.imdb.com/title/tt01151{s_n:02d}"}],
              "OfficialRating": cert, "Overview": overview, "Genres": ["Animation", "Comedy"], "Status": "Ended" if s_n == 0 else "Continuing",
              "ImageTags": image_tags(s_n + 6), "BackdropImageTags": [f"b{s_n + 6}"], "IsFolder": True, "ChildCount": 2,
              "UserData": {"UnplayedItemCount": 9 - 3 * s_n, "Played": False}, "DateCreated": f"2026-12-0{s_n + 1}T00:00:00Z"},
@@ -160,7 +163,9 @@ def build_library():
                 eid = nid("ep", name, str(season), str(ep))
                 add({"Id": eid, "Name": f"Episode title {season}.{ep}", "Type": "Episode", "IndexNumber": ep,
                      "ParentIndexNumber": season, "SeriesId": sid, "SeriesName": name, "SeasonId": se_id,
-                     "SeasonName": f"Season {season}", "Overview": f"In this episode, things happen to {name}. Then more things happen.",
+                     "SeasonName": f"Season {season}",
+                     "People": [person("Guest Otter", "GuestStar", "Otto", 5), person("Cee Director", "Director", None, 9)],
+                     "ProviderIds": {"Imdb": f"tt06275{season}{ep}"}, "Overview": f"In this episode, things happen to {name}. Then more things happen.",
                      "RunTimeTicks": int(RUNTIME * TICKS), "ProductionYear": year, "IsFolder": False, "MediaType": "Video",
                      "ImageTags": {"Primary": f"e{(season * 7 + ep + s_n) % 12}"},
                      "ParentBackdropItemId": sid, "ParentBackdropImageTags": [f"b{s_n + 6}"],

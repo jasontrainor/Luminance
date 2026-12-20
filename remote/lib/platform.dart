@@ -39,6 +39,16 @@ class PlatformBridge {
     } catch (_) {}
   }
 
+  /// Opens a web page in the app that handles it (IMDb) or the browser. False when
+  /// nothing could.
+  Future<bool> openUrl(String url) async {
+    try {
+      return await _ch.invokeMethod<bool>('openUrl', url) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// This app's version name, e.g. "1.0.0".
   Future<String> appVersion() async {
     try {

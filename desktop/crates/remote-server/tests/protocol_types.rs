@@ -37,6 +37,7 @@ fn client_variant(m: &ClientMessage) -> &'static str {
         ClientMessage::SetAudioTrack { .. } => "set_audio_track",
         ClientMessage::SetSubtitleTrack { .. } => "set_subtitle_track",
         ClientMessage::Browse(_) => "browse",
+        ClientMessage::Details { .. } => "details",
         ClientMessage::PlayItem { .. } => "play_item",
         ClientMessage::GetState => "get_state",
     }
@@ -49,6 +50,7 @@ fn server_variant(m: &ServerMessage) -> &'static str {
         ServerMessage::Paired { .. } => "paired",
         ServerMessage::State(_) => "state",
         ServerMessage::BrowseResult { .. } => "browse_result",
+        ServerMessage::DetailsResult { .. } => "details_result",
         ServerMessage::Error { .. } => "error",
         ServerMessage::Pong => "pong",
     }
@@ -84,7 +86,7 @@ fn every_example_round_trips() {
         assert_valid(&reserialized);
         seen.push(name);
     }
-    assert_eq!(seen.len(), 22, "expected 22 example files, got {seen:?}");
+    assert_eq!(seen.len(), 24, "expected 24 example files, got {seen:?}");
 }
 
 #[test]

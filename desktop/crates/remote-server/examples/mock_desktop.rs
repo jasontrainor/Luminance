@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use remote_server::{
     AudioPresetName, BrowseItem, BrowsePath, BrowseRequest, BrowseResult, BrowseRow, Config,
-    ErrorCode, Event, ImageFuture, ImageSource, NavAction, NowPlaying, PlaybackAction,
+    Details, DetailsLink, DetailsPerson, ErrorCode, Event, ImageFuture, ImageSource, NavAction, NowPlaying, PlaybackAction,
     RemoteCommand, RemoteServer, Screen, State, Track,
 };
 
@@ -208,6 +208,39 @@ impl Library {
             .filter(|n| n.item.item_type == ty)
             .map(|n| n.item.clone())
             .collect()
+    }
+
+    /// Made-up cast and links for any item.
+    fn details(&self, item_id: &str) -> Result<Details, (ErrorCode, String)> {
+        let node = self
+            .by_id
+            .get(item_id)
+            .map(|&i| &self.nodes[i])
+            .ok_or((ErrorCode::NotFound, format!("no item {item_id}")))?;
+        let person = |id: &str, name: &str, role: Option<&str>, kind: &str| DetailsPerson {
+            id: id.into(),
+            name: name.into(),
+            role: role.map(Into::into),
+            kind: kind.into(),
+            has_image: false,
+        };
+        Ok(Details {
+            id: node.item.id.clone(),
+            name: node.item.name.clone(),
+            item_type: node.item.item_type.clone(),
+            overview: Some("Things happen, and then more things happen.".into()),
+            year: node.item.year,
+            premiere_date: None,
+            official_rating: Some("TV-Y7".into()),
+            community_rating: Some(7.6),
+            genres: vec!["Animation".into(), "Comedy".into()],
+            people: vec![
+                person("p1", "Richard Steven Horvitz", Some("Daggett"), "Actor"),
+                person("p2", "Nick Bakay", Some("Norbert"), "Actor"),
+                person("p3", "Mitch Schauer", None, "Director"),
+            ],
+            links: vec![DetailsLink { name: "IMDb".into(), url: "https://www.imdb.com/title/tt0115108/".into() }],
+        })
     }
 
     fn browse(&self, req: &BrowseRequest) -> Result<BrowseResult, (ErrorCode, String)> {
@@ -621,6 +654,10 @@ async fn main() {
                             Err((code, msg)) => println!("browse {:?} -> error {code:?}: {msg}", request.path),
                         }
                         let _ = reply.send(result);
+                    }
+                    Event::Details { item_id, reply } => {
+                        println!("details {item_id}");
+                        let _ = reply.send(lib.details(&item_id));
                     }
                     Event::Command(cmd) => {
                         println!("command: {cmd:?}");

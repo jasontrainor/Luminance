@@ -21,6 +21,8 @@ import io.flutter.plugin.common.MethodChannel
  *    the FileProvider in AndroidManifest.xml).
  *  - installApk(path): hands the APK to Android's installer. Returns "started", or
  *    "permission" after opening the "Install unknown apps" setting for this app.
+ *  - openUrl(url): opens a web page (IMDb, ...) in the app that handles it, or the browser.
+ *    Returns false when nothing can open it.
  */
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
@@ -49,6 +51,19 @@ class MainActivity : FlutterActivity() {
                         result.success(installApk(call.arguments as String))
                     } catch (e: Exception) {
                         result.error("install", e.message, null)
+                    }
+                }
+                "openUrl" -> {
+                    val url = call.arguments as? String ?: ""
+                    if (!url.startsWith("https://") && !url.startsWith("http://")) {
+                        result.success(false)
+                    } else {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            result.success(true)
+                        } catch (e: android.content.ActivityNotFoundException) {
+                            result.success(false)
+                        }
                     }
                 }
                 else -> result.notImplemented()

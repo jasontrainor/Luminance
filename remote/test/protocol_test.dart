@@ -23,6 +23,7 @@ const expectedClass = <String, Type>{
   'set_audio_track': SetAudioTrack,
   'set_subtitle_track': SetSubtitleTrack,
   'browse': Browse,
+  'details': DetailsRequest,
   'play_item': PlayItem,
   'get_state': GetState,
   'welcome': Welcome,
@@ -30,6 +31,7 @@ const expectedClass = <String, Type>{
   'paired': Paired,
   'state': DesktopState,
   'browse_result': BrowseResult,
+  'details_result': DetailsResult,
   'error': ErrorMessage,
   'pong': Pong,
 };

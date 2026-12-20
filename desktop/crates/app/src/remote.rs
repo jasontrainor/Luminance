@@ -9,7 +9,8 @@ use crate::{PlayerState, Screen};
 use jellyfin_client::{ImageType, ItemsQuery, JellyfinClient, SortOrder, Source};
 use player::{AudioPreset, TrackKind};
 use remote_server::{
-    AudioPresetName, BrowseItem, BrowsePath, BrowseRequest, BrowseResult, BrowseRow, Config, ErrorCode, Event, ImageFuture,
+    AudioPresetName, BrowseItem, BrowsePath, BrowseRequest, BrowseResult, BrowseRow, Config, Details, DetailsLink,
+    DetailsPerson, ErrorCode, Event, ImageFuture,
     ImageSource, NavAction, NowPlaying, PlaybackAction, RemoteCommand, RemoteServer, State, Track,
 };
 use slint::{ComponentHandle, SharedString};
@@ -52,6 +53,66 @@ fn browse_item(m: &Media) -> BrowseItem {
     b.played = Some(m.played);
     b.progress = Some(m.progress as f64).filter(|p| *p > 0.0);
     b
+}
+
+/// Cast, crew and links of an item. An episode gets its show's cast and links as well.
+async fn answer_details(client: Option<JellyfinClient>, item_id: String) -> Result<Details, (ErrorCode, String)> {
+    let client = client.ok_or((ErrorCode::Unavailable, "Not signed in to Jellyfin".to_string()))?;
+    let item = client.item(&item_id, Source::Network).await.map_err(|e| (ErrorCode::NotFound, e.to_string()))?;
+    let series = match item.series_id.as_deref() {
+        Some(id) if item.item_type.as_deref() == Some("Episode") => client.item(id, Source::Network).await.ok(),
+        _ => None,
+    };
+    let mut people: Vec<DetailsPerson> = Vec::new();
+    let mut add = |p: &jellyfin_client::Person| {
+        let (Some(id), Some(name), Some(kind)) = (p.id.clone(), p.name.clone(), p.kind.clone()) else { return };
+        if people.iter().any(|q| q.id == id && q.kind == kind) {
+            return;
+        }
+        let role = p.role.clone().filter(|r| !r.trim().is_empty());
+        people.push(DetailsPerson { id, name, role, kind, has_image: p.primary_image_tag.is_some() });
+    };
+    let is_cast = |p: &&jellyfin_client::Person| matches!(p.kind.as_deref(), Some("Actor" | "GuestStar"));
+    if let Some(series) = &series {
+        series.people.iter().filter(|p| p.kind.as_deref() == Some("Actor")).for_each(&mut add);
+    }
+    item.people.iter().filter(is_cast).for_each(&mut add);
+    item.people.iter().filter(|p| !is_cast(p)).for_each(&mut add);
+    let mut links = item_links(&item, "");
+    if let Some(series) = &series {
+        links.extend(item_links(series, " · show"));
+    }
+    Ok(Details {
+        id: item.id.clone(),
+        name: item.name.clone().unwrap_or_default(),
+        item_type: item.item_type.clone().unwrap_or_default(),
+        overview: item.overview.clone().filter(|o| !o.trim().is_empty()),
+        year: item.production_year,
+        premiere_date: item.premiere_date.as_deref().and_then(|d| d.get(..10)).map(str::to_string),
+        official_rating: item.official_rating.clone(),
+        community_rating: item.community_rating.map(|r| (f64::from(r) * 10.0).round() / 10.0),
+        genres: item.genres.clone(),
+        people,
+        links,
+    })
+}
+
+/// The pages the server lists for an item, plus IMDb from its id when the server left it out.
+fn item_links(item: &jellyfin_client::Item, suffix: &str) -> Vec<DetailsLink> {
+    let mut links: Vec<DetailsLink> = item
+        .external_urls
+        .iter()
+        .filter_map(|u| {
+            let url = u.url.clone().filter(|u| u.starts_with("https://") || u.starts_with("http://"))?;
+            Some(DetailsLink { name: format!("{}{suffix}", u.name.clone()?), url })
+        })
+        .collect();
+    if let Some(imdb) = item.provider_ids.get("Imdb").filter(|id| id.starts_with("tt"))
+        && !links.iter().any(|l| l.url.contains("imdb.com"))
+    {
+        links.insert(0, DetailsLink { name: format!("IMDb{suffix}"), url: format!("https://www.imdb.com/title/{imdb}/") });
+    }
+    links
 }
 
 async fn answer_browse(client: Option<JellyfinClient>, req: BrowseRequest) -> Result<BrowseResult, (ErrorCode, String)> {
@@ -138,6 +199,10 @@ impl App {
         let Some(dir) = Settings::config_dir() else { return };
         let mut config = Config::new(self.settings.device_id.clone(), dir.join("remote-pairings.json"));
         config.display_name = crate::app::hostname_or("Desktop");
+        // For running a test copy beside the real one.
+        if let Some(port) = std::env::var("LUMINANCE_REMOTE_PORT").ok().and_then(|p| p.parse().ok()) {
+            config.port = port;
+        }
         let shared = self.remote_shared.clone();
         let images: Arc<dyn ImageSource> = Arc::new(Images(shared.clone()));
         self.remote_status = "Starting…".into();
@@ -153,6 +218,12 @@ impl App {
                                         let client = shared.lock().unwrap().clone();
                                         tokio::spawn(async move {
                                             let _ = reply.send(answer_browse(client, request).await);
+                                        });
+                                    }
+                                    Event::Details { item_id, reply } => {
+                                        let client = shared.lock().unwrap().clone();
+                                        tokio::spawn(async move {
+                                            let _ = reply.send(answer_details(client, item_id).await);
                                         });
                                     }
                                     other => {
@@ -217,7 +288,7 @@ impl App {
                 }
             }
             Event::Command(cmd) => self.remote_command(cmd),
-            Event::Browse { .. } => {}
+            Event::Browse { .. } | Event::Details { .. } => {}
         }
     }
 

@@ -699,6 +699,9 @@ impl Connection {
         let command = match msg {
             ClientMessage::GetState => return self.push_state(true).await,
             ClientMessage::Browse(request) => return self.on_browse(request).await,
+            ClientMessage::Details { request_id, item_id } => {
+                return self.on_details(request_id, item_id).await;
+            }
             ClientMessage::Nav { action } => RemoteCommand::Nav(action),
             ClientMessage::Text { text, submit } => RemoteCommand::Text { text, submit },
             ClientMessage::Playback { action, value } => {
@@ -812,12 +815,31 @@ impl Connection {
                 .await;
         }
         let (reply, answer) = oneshot::channel();
-        if self
-            .inner
-            .events
-            .send(Event::Browse { request, reply })
-            .is_err()
-        {
+        let event = Event::Browse { request, reply };
+        self.forward(event, request_id, answer, |request_id, result| {
+            ServerMessage::BrowseResult { request_id, result }
+        })
+        .await
+    }
+
+    async fn on_details(&mut self, request_id: String, item_id: String) -> Flow {
+        let (reply, answer) = oneshot::channel();
+        let event = Event::Details { item_id, reply };
+        self.forward(event, request_id, answer, |request_id, item| {
+            ServerMessage::DetailsResult { request_id, item }
+        })
+        .await
+    }
+
+    /// Hands a request to the app and sends its answer (or an error) when it comes.
+    async fn forward<T: Send + 'static>(
+        &mut self,
+        event: Event,
+        request_id: String,
+        answer: oneshot::Receiver<Result<T, (ErrorCode, String)>>,
+        wrap: fn(String, T) -> ServerMessage,
+    ) -> Flow {
+        if self.inner.events.send(event).is_err() {
             return self
                 .send(ServerMessage::error(
                     ErrorCode::Unavailable,
@@ -830,7 +852,7 @@ impl Connection {
         let wait = self.inner.browse_timeout;
         tokio::spawn(async move {
             let msg = match timeout(wait, answer).await {
-                Ok(Ok(Ok(result))) => ServerMessage::BrowseResult { request_id, result },
+                Ok(Ok(Ok(result))) => wrap(request_id, result),
                 Ok(Ok(Err((code, message)))) => {
                     ServerMessage::error(code, message, Some(request_id))
                 }

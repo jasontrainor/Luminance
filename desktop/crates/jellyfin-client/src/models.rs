@@ -121,6 +121,16 @@ pub struct UserData {
     pub last_played_date: Option<String>,
 }
 
+/// A link the server offers for an item.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct ExternalUrl {
+    /// Site name, e.g. "IMDb".
+    pub name: Option<String>,
+    /// Full address.
+    pub url: Option<String>,
+}
+
 /// A cast or crew member.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "PascalCase", default)]
@@ -336,6 +346,10 @@ pub struct Item {
     pub taglines: Vec<String>,
     /// Cast and crew (the detail call keeps directors/writers and the first 12 cast members).
     pub people: Vec<Person>,
+    /// Pages about the item elsewhere (IMDb, TheMovieDb, ...), as the server builds them.
+    pub external_urls: Vec<ExternalUrl>,
+    /// Ids at metadata providers: "Imdb" → "tt0115108", "Tmdb", "Tvdb", ...
+    pub provider_ids: HashMap<String, String>,
     /// Image kind name → tag, for this item's own images.
     pub image_tags: HashMap<String, String>,
     /// Backdrop tags (index 0 is the main one).

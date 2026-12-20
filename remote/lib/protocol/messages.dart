@@ -333,6 +333,10 @@ sealed class Message {
         'set_audio_track' => SetAudioTrack(_req<num>(j, 'index').toInt()),
         'set_subtitle_track' => SetSubtitleTrack(_optInt(j, 'index')),
         'browse' => Browse.fromJson(j),
+        'details' => DetailsRequest(
+          requestId: _req<String>(j, 'request_id'),
+          itemId: _req<String>(j, 'item_id'),
+        ),
         'play_item' => PlayItem(
           itemId: _req<String>(j, 'item_id'),
           resume: _req<bool>(j, 'resume'),
@@ -347,6 +351,7 @@ sealed class Message {
         'paired' => Paired(_req<String>(j, 'token')),
         'state' => DesktopState.fromJson(j),
         'browse_result' => BrowseResult.fromJson(j),
+        'details_result' => DetailsResult.fromJson(j),
         'error' => ErrorMessage(
           code: _req<String>(j, 'code'),
           message: (j['message'] as String?) ?? '',
@@ -563,6 +568,17 @@ class Browse extends Message {
   };
 }
 
+/// Asks for an item's cast, crew and links; answered by [DetailsResult].
+class DetailsRequest extends Message {
+  const DetailsRequest({required this.requestId, required this.itemId});
+  final String requestId;
+  final String itemId;
+  @override
+  String get type => 'details';
+  @override
+  Json toJson() => {'type': type, 'request_id': requestId, 'item_id': itemId};
+}
+
 class PlayItem extends Message {
   const PlayItem({required this.itemId, required this.resume});
   final String itemId;
@@ -685,6 +701,141 @@ class BrowseResult extends Message {
     'items': items?.map((e) => e.toJson()).toList(),
     'total': total,
   };
+}
+
+class DetailsResult extends Message {
+  const DetailsResult({required this.requestId, required this.item});
+  final String requestId;
+  final ItemDetails item;
+
+  factory DetailsResult.fromJson(Json j) => DetailsResult(
+    requestId: _req<String>(j, 'request_id'),
+    item: ItemDetails.fromJson(_req<Json>(j, 'item')),
+  );
+
+  @override
+  String get type => 'details_result';
+  @override
+  Json toJson() => {
+    'type': type,
+    'request_id': requestId,
+    'item': item.toJson(),
+  };
+}
+
+/// About an item: for an episode, [people] starts with the show's cast and [links] ends
+/// with the show's pages.
+class ItemDetails {
+  const ItemDetails({
+    required this.id,
+    required this.name,
+    required this.type,
+    this.overview,
+    this.year,
+    this.premiereDate,
+    this.officialRating,
+    this.communityRating,
+    this.genres = const [],
+    this.people = const [],
+    this.links = const [],
+  });
+  final String id;
+  final String name;
+  final String type;
+  final String? overview;
+  final int? year;
+  final String? premiereDate;
+  final String? officialRating;
+  final double? communityRating;
+  final List<String> genres;
+  final List<Person> people;
+  final List<ExternalLink> links;
+
+  /// Actors and guest stars, in billing order.
+  List<Person> get cast => people.where((p) => p.isCast).toList();
+
+  /// Directors, writers and the rest of the crew.
+  List<Person> get crew => people.where((p) => !p.isCast).toList();
+
+  factory ItemDetails.fromJson(Json j) => ItemDetails(
+    id: _req<String>(j, 'id'),
+    name: _req<String>(j, 'name'),
+    type: _req<String>(j, 'type'),
+    overview: j['overview'] as String?,
+    year: _optInt(j, 'year'),
+    premiereDate: j['premiere_date'] as String?,
+    officialRating: j['official_rating'] as String?,
+    communityRating: _optNum(j, 'community_rating'),
+    genres: ((j['genres'] as List?) ?? const []).cast<String>().toList(
+      growable: false,
+    ),
+    people: ((j['people'] as List?) ?? const [])
+        .map((e) => Person.fromJson(e as Json))
+        .toList(growable: false),
+    links: ((j['links'] as List?) ?? const [])
+        .map((e) => ExternalLink.fromJson(e as Json))
+        .toList(growable: false),
+  );
+
+  Json toJson() => {
+    'id': id,
+    'name': name,
+    'type': type,
+    'overview': overview,
+    'year': year,
+    'premiere_date': premiereDate,
+    'official_rating': officialRating,
+    'community_rating': communityRating,
+    'genres': genres,
+    'people': people.map((p) => p.toJson()).toList(),
+    'links': links.map((l) => l.toJson()).toList(),
+  };
+}
+
+class Person {
+  const Person({
+    required this.id,
+    required this.name,
+    required this.kind,
+    required this.hasImage,
+    this.role,
+  });
+  final String id;
+  final String name;
+  final String? role;
+
+  /// `Actor`, `GuestStar`, `Director`, `Writer`, ...
+  final String kind;
+  final bool hasImage;
+
+  bool get isCast => kind == 'Actor' || kind == 'GuestStar';
+
+  factory Person.fromJson(Json j) => Person(
+    id: _req<String>(j, 'id'),
+    name: _req<String>(j, 'name'),
+    role: j['role'] as String?,
+    kind: _req<String>(j, 'kind'),
+    hasImage: _req<bool>(j, 'has_image'),
+  );
+
+  Json toJson() => {
+    'id': id,
+    'name': name,
+    'role': role,
+    'kind': kind,
+    'has_image': hasImage,
+  };
+}
+
+class ExternalLink {
+  const ExternalLink({required this.name, required this.url});
+  final String name;
+  final String url;
+
+  factory ExternalLink.fromJson(Json j) =>
+      ExternalLink(name: _req<String>(j, 'name'), url: _req<String>(j, 'url'));
+
+  Json toJson() => {'name': name, 'url': url};
 }
 
 /// The `error` message.
