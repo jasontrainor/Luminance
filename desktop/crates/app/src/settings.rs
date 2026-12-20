@@ -219,6 +219,8 @@ pub struct Settings {
     pub time_format: String,
     /// Play a show's or film's theme music on its page.
     pub theme_music: bool,
+    /// Look for a new version once a day.
+    pub check_updates: bool,
     pub video: VideoSettings,
     pub audio: AudioSettings,
     pub subtitles: SubtitleSettings,
@@ -244,6 +246,7 @@ impl Default for Settings {
             library_views: BTreeMap::new(),
             time_format: "system".into(),
             theme_music: false,
+            check_updates: true,
             video: VideoSettings::default(),
             audio: AudioSettings::default(),
             subtitles: SubtitleSettings::default(),

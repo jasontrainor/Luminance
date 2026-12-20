@@ -117,6 +117,8 @@ pub struct App {
     pub settings: Settings,
     /// Time saved by skipping, startup timings.
     pub stats: crate::stats::Stats,
+    /// Looking for, installing or having installed a new version.
+    pub update: crate::update::UpdateState,
     pub device: DeviceInfo,
     pub client: Option<JellyfinClient>,
     pub images: ImageCache,
@@ -197,6 +199,7 @@ impl App {
             video_ready,
             settings,
             stats: crate::stats::Stats::load(),
+            update: Default::default(),
             device,
             client: None,
             images: ImageCache::new(160),
@@ -577,6 +580,10 @@ impl App {
         if let Some(run) = crate::startup::finished_run() {
             self.stats.add_startup(run);
             self.stats.save();
+        }
+        // Not while starting up: that time belongs to showing Home.
+        if STARTED.get().is_some_and(|s| s.elapsed() > Duration::from_secs(20)) {
+            self.update_tick();
         }
         self.player_tick();
         self.speaker_test_tick();

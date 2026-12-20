@@ -25,6 +25,8 @@ pub struct Stats {
     pub skipped_by_season: BTreeMap<String, f64>,
     /// Recent startups, oldest first.
     pub startups: Vec<StartupRun>,
+    /// When updates were last looked for (seconds since 1970).
+    pub last_update_check: u64,
 }
 
 impl Stats {

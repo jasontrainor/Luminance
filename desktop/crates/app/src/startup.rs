@@ -94,7 +94,7 @@ impl crate::app::App {
     pub(crate) fn about_rows(&self) -> Vec<crate::screens::settings::Row> {
         use crate::screens::settings::{Id, Page, Row};
         let home = ready_at(&reached().into_iter().map(|(k, t)| (k.to_string(), t)).collect());
-        vec![
+        let mut rows = vec![
             Row::action(
                 Id::Key("about"),
                 "Luminance",
@@ -108,7 +108,9 @@ impl crate::app::App {
                     None => "How long starting up took, this time and usually".into(),
                 },
             ),
-        ]
+        ];
+        rows.extend(self.update_rows());
+        rows
     }
 
     pub(crate) fn startup_rows(&self) -> Vec<crate::screens::settings::Row> {

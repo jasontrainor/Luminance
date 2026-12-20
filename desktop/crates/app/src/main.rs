@@ -15,6 +15,7 @@ mod remote;
 mod screens;
 mod sessions;
 mod syncplay;
+mod update;
 mod settings;
 mod startup;
 mod stats;
@@ -32,6 +33,8 @@ slint::include_modules!();
 
 fn main() -> anyhow::Result<()> {
     let _ = app::STARTED.set(std::time::Instant::now());
+    // Before an update can replace the file.
+    update::exe_path();
     // mpv draws through the rendering notifier, which needs Slint on OpenGL.
     slint::BackendSelector::new()
         .backend_name("winit".into())

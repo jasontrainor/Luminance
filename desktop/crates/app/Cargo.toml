@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 anyhow = "1.0.105"
 dirs = "7.0.0"
+flate2 = "1.1.11"
 futures-util = "0.3.34"
 gilrs = "0.11.2"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
@@ -14,9 +15,12 @@ jellyfin-client = { version = "0.1.0", path = "../jellyfin-client" }
 mpris-server = { version = "0.11", features = ["tokio"] }
 player = { version = "0.1.0", path = "../player" }
 remote-server = { version = "0.1.0", path = "../remote-server" }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "http2"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sha2 = "0.11.3"
 slint = { version = "1.19", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-2"] }
+tar = "0.4.47"
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "sync", "macros", "time"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots", "connect"] }
 toml = "1.2.3"
