@@ -35,7 +35,7 @@ const POSITION_INTERVAL: Duration = Duration::from_secs(1);
 const MAX_MESSAGE_SIZE: usize = 64 * 1024;
 
 enum Outbound {
-    Msg(ServerMessage),
+    Msg(Box<ServerMessage>),
     Close,
 }
 
@@ -354,11 +354,11 @@ impl Inner {
         self.store.forget(device_id);
         for entry in self.conns.lock().unwrap().values() {
             if entry.device_id.as_deref() == Some(device_id) {
-                let _ = entry.tx.send(Outbound::Msg(ServerMessage::error(
+                let _ = entry.tx.send(Outbound::Msg(Box::new(ServerMessage::error(
                     ErrorCode::NotPaired,
                     "This remote was removed on the desktop",
                     None,
-                )));
+                ))));
                 let _ = entry.tx.send(Outbound::Close);
             }
         }
@@ -512,7 +512,7 @@ impl Connection {
                     _ => Flow::Close,
                 },
                 out = rx.recv() => match out {
-                    Some(Outbound::Msg(m)) => conn.send(m).await,
+                    Some(Outbound::Msg(m)) => conn.send(*m).await,
                     Some(Outbound::Close) | None => Flow::Close,
                 },
                 changed = async {
@@ -845,7 +845,7 @@ impl Connection {
                     Some(request_id),
                 ),
             };
-            let _ = tx.send(Outbound::Msg(msg));
+            let _ = tx.send(Outbound::Msg(Box::new(msg)));
         });
         Flow::Continue
     }
