@@ -278,6 +278,8 @@ impl App {
         self.restore_refresh_rate();
         self.save_settings();
         let Some(exe) = exe_path() else { return };
+        // Let go of the phone port first, so the new copy can listen on it.
+        self.stop_remote_now();
         match std::process::Command::new(exe).args(std::env::args_os().skip(1)).spawn() {
             Ok(_) => std::process::exit(0),
             Err(e) => self.notify(format!("Couldn't restart: {e}. Start Luminance again to use the update.")),

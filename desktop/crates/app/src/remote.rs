@@ -16,6 +16,9 @@ use remote_server::{
 use slint::{ComponentHandle, SharedString};
 use std::sync::{Arc, Mutex};
 
+/// Tries at binding the phone port, half a second apart, while another copy still has it.
+const BIND_TRIES: u32 = 20;
+
 /// The signed-in client, shared with the server's tasks (images, browse).
 pub type SharedClient = Arc<Mutex<Option<JellyfinClient>>>;
 
@@ -210,7 +213,21 @@ impl App {
         self.remote_status = "Starting…".into();
         self.spawn(
             async move {
-                match RemoteServer::start(config, images).await {
+                // The port can still be held for a moment by a copy that's closing (the
+                // one that just installed an update and started this one): keep trying.
+                let mut tries = 0;
+                let started = loop {
+                    match RemoteServer::start(config.clone(), images.clone()).await {
+                        Err(remote_server::Error::Bind { source, .. })
+                            if source.kind() == std::io::ErrorKind::AddrInUse && tries < BIND_TRIES =>
+                        {
+                            tries += 1;
+                            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                        }
+                        other => break other,
+                    }
+                };
+                match started {
                     Ok((handle, mut events)) => {
                         let h2 = handle.clone();
                         tokio::spawn(async move {
@@ -254,6 +271,14 @@ impl App {
                 }
             },
         );
+    }
+
+    /// Stops the phone server and waits (up to four seconds) until its port is free, so a
+    /// copy started next can have it.
+    pub fn stop_remote_now(&mut self) {
+        if let Some(h) = self.remote.take() {
+            let _ = self.rt.block_on(async move { tokio::time::timeout(std::time::Duration::from_secs(4), h.shutdown()).await });
+        }
     }
 
     pub fn stop_remote(&mut self) {
