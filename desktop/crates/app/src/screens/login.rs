@@ -67,7 +67,10 @@ impl App {
     pub fn start(&mut self) {
         if let Some(session) = load_session() {
             match JellyfinClient::with_session(session, self.device.clone(), jellyfin_client::default_cache_dir()) {
-                Ok(client) => return self.signed_in(client, false),
+                Ok(client) => {
+                    crate::startup::step("signed-in");
+                    return self.signed_in(client, false);
+                }
                 Err(e) => eprintln!("saved session: {e}"),
             }
         }

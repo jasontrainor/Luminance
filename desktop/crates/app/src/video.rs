@@ -62,7 +62,7 @@ pub fn attach<T: ComponentHandle + 'static>(ui: &T, player: Rc<Player>) -> Resul
                     });
                     render_ctx = Some(ctx);
                     ready.set(true);
-                    crate::app::timing("first frame / video ready");
+                    crate::startup::step("window");
                 }
                 Err(e) => eprintln!("mpv render context: {e}"),
             }

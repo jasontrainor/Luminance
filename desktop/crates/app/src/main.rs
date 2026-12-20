@@ -16,6 +16,7 @@ mod screens;
 mod sessions;
 mod syncplay;
 mod settings;
+mod startup;
 mod stats;
 mod video;
 
@@ -49,6 +50,7 @@ fn main() -> anyhow::Result<()> {
     Settings::migrate_old_dirs();
     let settings = Settings::load_or_init();
     let player = Rc::new(Player::new()?);
+    startup::step("settings");
     let ui = MainWindow::new()?;
 
     // Window mode: the setting decides the start; F11 etc. only change the current session.

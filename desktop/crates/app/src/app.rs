@@ -288,6 +288,7 @@ impl App {
     }
 
     fn image_arrived(&mut self, key: &ImageKey, img: Image) {
+        crate::startup::step("first-image");
         self.home_image_arrived(key, &img);
         self.grid_image_arrived(key, &img);
         self.item_image_arrived(key, &img);
@@ -536,6 +537,10 @@ impl App {
             if let Some(ui) = self.ui() {
                 ui.set_notice(SharedString::new());
             }
+        }
+        if let Some(run) = crate::startup::finished_run() {
+            self.stats.add_startup(run);
+            self.stats.save();
         }
         self.player_tick();
         self.speaker_test_tick();

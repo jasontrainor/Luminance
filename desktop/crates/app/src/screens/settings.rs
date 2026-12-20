@@ -24,6 +24,8 @@ pub enum Page {
     Home,
     Remote,
     Account,
+    About,
+    Startup,
 }
 
 impl Page {
@@ -39,6 +41,8 @@ impl Page {
             Page::Home => "Home screen",
             Page::Remote => "Phone remote",
             Page::Account => "Account",
+            Page::About => "About",
+            Page::Startup => "Startup report",
         }
     }
 
@@ -47,6 +51,7 @@ impl Page {
         match self {
             Page::Top => None,
             Page::SpeakerTest => Some(Page::Audio),
+            Page::Startup => Some(Page::About),
             _ => Some(Page::Top),
         }
     }
@@ -160,6 +165,7 @@ impl App {
                     &if self.settings.remote_enabled { self.remote_status.clone() } else { "Off".to_string() },
                 ),
                 Row::link(Page::Account, &self.account_summary()),
+                Row::link(Page::About, &format!("Version {} · startup report", env!("CARGO_PKG_VERSION"))),
             ],
             Page::Display => vec![
                 Row::choice(
@@ -246,6 +252,8 @@ impl App {
                 rows
             }
             Page::Account => self.account_rows(),
+            Page::About => self.about_rows(),
+            Page::Startup => self.startup_rows(),
         }
     }
 

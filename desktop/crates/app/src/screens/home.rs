@@ -154,7 +154,7 @@ impl App {
                 if let Ok(f) = r
                     && !app.home.loaded_once
                 {
-                    crate::app::timing("home from cache");
+                    crate::startup::step("home-cache");
                     app.apply_home(f);
                 }
             });
@@ -163,7 +163,7 @@ impl App {
             app.home.loading = false;
             match r {
                 Ok(f) => {
-                    crate::app::timing("home from server");
+                    crate::startup::step("home-server");
                     app.home.loaded_once = true;
                     app.apply_home(f);
                 }
