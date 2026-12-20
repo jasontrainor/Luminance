@@ -1144,6 +1144,7 @@ impl App {
                 ui.global::<PlayerState>().set_overlay_visible(true);
             }
         }
+        self.sync_cursor();
     }
 
     pub fn player_control_hovered(&mut self, i: i32) {

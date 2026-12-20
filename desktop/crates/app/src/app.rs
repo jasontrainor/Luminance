@@ -148,6 +148,8 @@ pub struct App {
     pub remote_status: String,
     pub gamepad: Option<String>,
     pub last_activity: Instant,
+    /// Whether the mouse pointer is hidden (while video plays without the controls).
+    cursor_hidden: bool,
     notice_until: Option<Instant>,
     /// Bumped on every screen change so late async results for an old screen are dropped.
     pub generation: u64,
@@ -223,6 +225,7 @@ impl App {
             remote_status: "Off".into(),
             gamepad: None,
             last_activity: Instant::now(),
+            cursor_hidden: false,
             notice_until: None,
             generation: 0,
         }
@@ -596,6 +599,20 @@ impl App {
         self.syncplay_tick();
         self.search_tick();
         self.login_tick();
+        self.sync_cursor();
+    }
+
+    /// Hides the mouse pointer while video plays with the controls hidden. Slint's own
+    /// `mouse-cursor` only takes effect when the mouse moves, so a still pointer would stay.
+    pub(crate) fn sync_cursor(&mut self) {
+        let hide = self.screen == Screen::Player && self.playback.as_ref().is_some_and(|pb| !pb.overlay);
+        if hide == self.cursor_hidden {
+            return;
+        }
+        let Some(ui) = self.ui() else { return };
+        use slint::winit_030::WinitWindowAccessor;
+        ui.window().with_winit_window(|w| w.set_cursor_visible(!hide));
+        self.cursor_hidden = hide;
     }
 
     pub fn save_settings(&self) {
