@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+base64 = "0.22.1"
 axum = { version = "0.8.9", features = ["ws"] }
 futures-util = "0.3.34"
 hostname = "0.4.2"

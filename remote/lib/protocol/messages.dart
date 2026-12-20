@@ -347,6 +347,14 @@ sealed class Message {
           requestId: _req<String>(j, 'request_id'),
           itemId: _req<String>(j, 'item_id'),
         ),
+        'playback_info' => PlaybackInfoRequest(
+          requestId: _req<String>(j, 'request_id'),
+        ),
+        'set_profile_image' => SetProfileImage(
+          requestId: _req<String>(j, 'request_id'),
+          data: _req<String>(j, 'data'),
+          contentType: _req<String>(j, 'content_type'),
+        ),
         'play_item' => PlayItem(
           itemId: _req<String>(j, 'item_id'),
           resume: _req<bool>(j, 'resume'),
@@ -363,6 +371,11 @@ sealed class Message {
         'browse_result' => BrowseResult.fromJson(j),
         'details_result' => DetailsResult.fromJson(j),
         'settings_result' => SettingsResult.fromJson(j),
+        'playback_info_result' => PlaybackInfoResult.fromJson(j),
+        'profile_image_result' => ProfileImageResult(
+          requestId: _req<String>(j, 'request_id'),
+          message: _req<String>(j, 'message'),
+        ),
         'error' => ErrorMessage(
           code: _req<String>(j, 'code'),
           message: (j['message'] as String?) ?? '',
@@ -625,6 +638,41 @@ class SettingsChange extends Message {
   };
 }
 
+/// Asks for the technical details of what's playing; answered by
+/// [PlaybackInfoResult].
+class PlaybackInfoRequest extends Message {
+  const PlaybackInfoRequest({required this.requestId});
+  final String requestId;
+  @override
+  String get type => 'playback_info';
+  @override
+  Json toJson() => {'type': type, 'request_id': requestId};
+}
+
+/// A new profile picture for the account signed in on the desktop; answered by
+/// [ProfileImageResult] or an error.
+class SetProfileImage extends Message {
+  const SetProfileImage({
+    required this.requestId,
+    required this.data,
+    required this.contentType,
+  });
+  final String requestId;
+
+  /// The picture, base64-encoded.
+  final String data;
+  final String contentType;
+  @override
+  String get type => 'set_profile_image';
+  @override
+  Json toJson() => {
+    'type': type,
+    'request_id': requestId,
+    'data': data,
+    'content_type': contentType,
+  };
+}
+
 class PlayItem extends Message {
   const PlayItem({required this.itemId, required this.resume});
   final String itemId;
@@ -783,6 +831,85 @@ class SettingsResult extends Message {
   String get type => 'settings_result';
   @override
   Json toJson() => {'type': type, 'request_id': requestId, ...page.toJson()};
+}
+
+class PlaybackInfoResult extends Message {
+  const PlaybackInfoResult({required this.requestId, required this.info});
+  final String requestId;
+  final PlaybackInfo info;
+
+  factory PlaybackInfoResult.fromJson(Json j) => PlaybackInfoResult(
+    requestId: _req<String>(j, 'request_id'),
+    info: PlaybackInfo.fromJson(j),
+  );
+
+  @override
+  String get type => 'playback_info_result';
+  @override
+  Json toJson() => {'type': type, 'request_id': requestId, ...info.toJson()};
+}
+
+/// Technical details of what's playing, section by section.
+class PlaybackInfo {
+  const PlaybackInfo({
+    required this.playing,
+    required this.sections,
+    this.title = '',
+  });
+  final bool playing;
+  final String title;
+  final List<InfoSection> sections;
+
+  factory PlaybackInfo.fromJson(Json j) => PlaybackInfo(
+    playing: _req<bool>(j, 'playing'),
+    title: (j['title'] as String?) ?? '',
+    sections: _req<List>(j, 'sections')
+        .map((s) => InfoSection.fromJson((s as Map).cast<String, dynamic>()))
+        .toList(),
+  );
+
+  Json toJson() => {
+    'playing': playing,
+    if (title.isNotEmpty) 'title': title,
+    'sections': sections.map((s) => s.toJson()).toList(),
+  };
+}
+
+class InfoSection {
+  const InfoSection({required this.title, required this.rows});
+  final String title;
+
+  /// (label, value) pairs.
+  final List<(String, String)> rows;
+
+  factory InfoSection.fromJson(Json j) => InfoSection(
+    title: _req<String>(j, 'title'),
+    rows: _req<List>(j, 'rows').map((r) {
+      final m = (r as Map).cast<String, dynamic>();
+      return (_req<String>(m, 'label'), _req<String>(m, 'value'));
+    }).toList(),
+  );
+
+  Json toJson() => {
+    'title': title,
+    'rows': [
+      for (final (l, v) in rows) {'label': l, 'value': v},
+    ],
+  };
+}
+
+class ProfileImageResult extends Message {
+  const ProfileImageResult({required this.requestId, required this.message});
+  final String requestId;
+  final String message;
+  @override
+  String get type => 'profile_image_result';
+  @override
+  Json toJson() => {
+    'type': type,
+    'request_id': requestId,
+    'message': message,
+  };
 }
 
 /// A page of the desktop's settings.

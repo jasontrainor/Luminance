@@ -57,6 +57,8 @@ remote                                     desktop
 | `details` | `request_id`, `item_id` | Cast, crew and links of an item; answered by `details_result` |
 | `settings` | `request_id`, `page?` | A page of the desktop's settings; answered by `settings_result` |
 | `settings_change` | `request_id`, `page`, `id`, `value?` | Changes a row; answered by the page as it is after |
+| `playback_info` | `request_id` | Technical details of what's playing; answered by `playback_info_result` |
+| `set_profile_image` | `request_id`, `data` (base64), `content_type` (`image/jpeg`, `image/png`, `image/webp`) | New profile picture for the Jellyfin account signed in on the desktop (1.5 MB at most); answered by `profile_image_result` |
 | `play_item` | `item_id`, `resume` (bool) | Plays on the desktop |
 | `get_state` | — | Desktop replies with `state` |
 
@@ -85,6 +87,8 @@ A row: `{title, items}`.
 | `browse_result` | as above |
 | `details_result` | `request_id`, `item` (see below) |
 | `settings_result` | `request_id`, `id`, `title`, `parent?`, `rows` (see below) |
+| `playback_info_result` | `request_id`, `playing`, `title?`, `sections`: `[{title, rows: [{label, value}]}]` (empty when nothing plays) |
+| `profile_image_result` | `request_id`, `message` (what happened, to show the user) |
 | `error` | `code`, `message`, `request_id?` |
 | `pong` | — |
 
@@ -128,6 +132,13 @@ chapters, version, quality, the Custom sound values) while something plays. `pag
 
 `settings_change` answers with the page as it is after the change (or `error`, `not_found` for
 a row or page that doesn't exist). `section`, when set, heads a group starting at that row.
+
+### playback_info
+
+The same details the desktop's info panel shows, as titled sections of label/value rows
+(Playback, Video, Audio, Subtitles, Display & smoothness). Values are display text. The remote
+asks about once a second while it shows them. WebSocket messages may be up to 2 MiB (room for
+a profile picture).
 
 ## Error codes
 

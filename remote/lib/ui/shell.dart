@@ -12,6 +12,7 @@ import 'app_scope.dart';
 import 'browse_view.dart';
 import 'keyboard_sheet.dart';
 import 'now_playing.dart';
+import 'profile_picture.dart';
 import 'pairing_view.dart';
 import 'remote_view.dart';
 import 'theme.dart';
@@ -393,6 +394,17 @@ class _SettingsSheet extends StatelessWidget {
                   final nav = Navigator.of(context);
                   nav.pop();
                   openTvSettings(nav.context);
+                },
+              ),
+            if (s.client.isConnected)
+              ListTile(
+                leading: const Icon(Icons.account_circle_rounded),
+                title: const Text('Profile picture'),
+                subtitle: const Text('For your Jellyfin account on the TV'),
+                onTap: () {
+                  final nav = Navigator.of(context);
+                  nav.pop();
+                  sendProfilePicture(nav.context);
                 },
               ),
             const Divider(height: 24),

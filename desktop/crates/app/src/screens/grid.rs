@@ -59,6 +59,8 @@ pub struct GridData {
     pub custom: Option<crate::screens::livetv::CustomGrid>,
     /// Card to scroll to once enough pages have loaded (A–Z rail).
     pub jump_to: Option<i32>,
+    /// The Studios / Networks page: which library.
+    pub studios: crate::screens::studios::StudioScope,
 }
 
 /// `GridData::focus` for the toolbar row.
@@ -140,17 +142,37 @@ impl App {
     }
 
     pub(crate) fn start_grid(&mut self, title: String, query: ItemsQuery, search: bool) {
-        self.grid = GridData {
+        // A grid on screen or waiting in the history comes back after this one.
+        let in_use = self.screen == Screen::Grid || self.history.contains(&Screen::Grid);
+        let stack = in_use && !self.opening_tab && !search;
+        let old = std::mem::replace(&mut self.grid, GridData {
             search,
             query,
             title,
             model: Rc::new(VecModel::default()),
             focus: if search { -1 } else { 0 },
             ..Default::default()
-        };
+        });
+        if stack {
+            self.grid_stack.push(old);
+            if self.grid_stack.len() > 10 {
+                self.grid_stack.remove(0);
+            }
+            self.grid_stacked = self.screen == Screen::Grid;
+        }
         self.sync_grid(true);
         self.sync_filter_panel();
         self.reveal_grid();
+    }
+
+    /// Puts back a grid from under the one on screen (Back).
+    pub(crate) fn restore_grid(&mut self, g: GridData) {
+        self.grid = g;
+        self.grid.loading = false;
+        self.sync_grid(true);
+        self.sync_filter_panel();
+        self.reveal_grid();
+        self.grid_load_images();
     }
 
     /// Starts the list over with the current sort and filters.
@@ -314,9 +336,10 @@ impl App {
 
     pub(crate) fn append_grid(&mut self, items: Vec<Media>, total: u32) {
         let wide = self.grid_wide();
+        let studios = self.grid.custom == Some(crate::screens::livetv::CustomGrid::Studios);
         for m in items {
             // Pictures load as cards come on screen (see `grid_load_images`).
-            let (c, k) = self.card_with(&m, wide, false);
+            let (c, k) = if studios { self.studio_card(&m, false) } else { self.card_with(&m, wide, false) };
             self.grid.model.push(c);
             self.grid.keys.push(k);
             self.grid.items.push(m);
@@ -361,7 +384,7 @@ impl App {
     /// Search results mix posters and episodes; episodes look better wide, but one grid
     /// can only have one card shape, so search uses posters.
     fn grid_wide(&self) -> bool {
-        self.grid.custom == Some(crate::screens::livetv::CustomGrid::Channels)
+        matches!(self.grid.custom, Some(crate::screens::livetv::CustomGrid::Channels | crate::screens::livetv::CustomGrid::Studios))
     }
 
     pub(crate) fn sync_grid(&self, full: bool) {
@@ -428,7 +451,7 @@ impl App {
             Some(crate::screens::livetv::CustomGrid::Channels) => {
                 return vec![("guide", "Guide".into(), "≡"), ("recordings", "Recordings".into(), "●")];
             }
-            Some(crate::screens::livetv::CustomGrid::Recordings) => return Vec::new(),
+            Some(crate::screens::livetv::CustomGrid::Recordings | crate::screens::livetv::CustomGrid::Studios) => return Vec::new(),
             None => {}
         }
         if self.grid.keep_order {
@@ -446,6 +469,14 @@ impl App {
         }
         if self.grid.play_all {
             tools.insert(0, ("playall", "Play all".into(), "▶"));
+        }
+        // A film or show library: its studios or networks.
+        if self.grid.view_key.is_some() {
+            match self.grid.kind {
+                LibKind::Movies => tools.push(("studios", "Studios".into(), "▦")),
+                LibKind::Shows => tools.push(("studios", "Networks".into(), "▦")),
+                LibKind::Other => {}
+            }
         }
         tools
     }
@@ -653,6 +684,7 @@ impl App {
                 }
             }
             "recordings" => self.open_recordings(),
+            "studios" => self.open_studios(),
             t if t.starts_with("type:") => {
                 self.grid.search_type = t.trim_start_matches("type:").replace("all", "");
                 self.grid.searched_for = "\u{0}".into(); // search again
@@ -791,12 +823,7 @@ impl App {
                     self.grid.focus = f + 1;
                 }
             }
-            Nav::Select => {
-                if let Some(m) = self.grid.items.get(f as usize).cloned() {
-                    self.open_item(&m);
-                }
-                return;
-            }
+            Nav::Select => return self.grid_card_clicked(f as usize),
             Nav::PlayPause => {
                 if let Some(m) = self.grid.items.get(f as usize).cloned()
                     && m.is_playable()
@@ -839,6 +866,9 @@ impl App {
     }
 
     pub fn grid_card_clicked(&mut self, i: usize) {
+        if self.grid.custom == Some(crate::screens::livetv::CustomGrid::Studios) {
+            return self.studio_card_clicked(i);
+        }
         if let Some(m) = self.grid.items.get(i).cloned() {
             self.open_item(&m);
         }

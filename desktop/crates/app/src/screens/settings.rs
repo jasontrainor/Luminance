@@ -185,6 +185,13 @@ impl App {
                     "Plays a show's or film's theme quietly on its page, when the server has one",
                 ),
                 Row::choice(
+                    Id::Key("screensaver"),
+                    "Screensaver",
+                    &[("0", "Off"), ("5", "After 5 minutes"), ("10", "After 10 minutes"), ("20", "After 20 minutes"), ("30", "After 30 minutes")],
+                    &self.settings.screensaver_minutes.to_string(),
+                    "Your films' and shows' pictures with the time, when nothing has been pressed for a while. Never while playing.",
+                ),
+                Row::choice(
                     Id::TimeFormat,
                     "Clock",
                     &[("system", "System"), ("24h", "24-hour"), ("12h", "12-hour")],

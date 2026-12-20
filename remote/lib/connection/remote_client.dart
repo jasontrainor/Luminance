@@ -441,6 +441,10 @@ class RemoteClient extends ChangeNotifier {
         _pending.remove(msg.requestId)?.complete(msg);
       case SettingsResult():
         _pending.remove(msg.requestId)?.complete(msg);
+      case PlaybackInfoResult():
+        _pending.remove(msg.requestId)?.complete(msg);
+      case ProfileImageResult():
+        _pending.remove(msg.requestId)?.complete(msg);
       case ErrorMessage():
         _onError(msg);
       case Pong():
@@ -597,6 +601,22 @@ class RemoteClient extends ChangeNotifier {
         (rid) =>
             SettingsChange(requestId: rid, page: page, id: id, value: value),
       ).then((r) => r.page);
+
+  /// Technical details of what's playing on the desktop.
+  Future<PlaybackInfo> playbackInfo() => _request<PlaybackInfoResult>(
+    (id) => PlaybackInfoRequest(requestId: id),
+  ).then((r) => r.info);
+
+  /// Sets the profile picture of the account signed in on the desktop. Gives
+  /// the desktop's message ("Profile picture changed for …").
+  Future<String> setProfileImage(String base64Data, String contentType) =>
+      _request<ProfileImageResult>(
+        (id) => SetProfileImage(
+          requestId: id,
+          data: base64Data,
+          contentType: contentType,
+        ),
+      ).then((r) => r.message);
 
   /// Sends a request and waits for the reply with the same `request_id`.
   Future<T> _request<T extends Message>(Message Function(String id) build) {

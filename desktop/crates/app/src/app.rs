@@ -96,6 +96,10 @@ pub struct App {
     pub sub_search: crate::screens::player_more::SubSearch,
     /// The user's libraries, as last fetched.
     pub libraries: Vec<Media>,
+    /// The signed-in user, as the server last described them (Settings → Account).
+    pub me: Option<jellyfin_client::UserInfo>,
+    /// Name and passwords being typed on the Account page.
+    pub profile: crate::screens::profile::ProfileEdit,
     /// Quick Connect code being typed for approval.
     pub quick_code: String,
     /// Theme music on item pages.
@@ -115,6 +119,11 @@ pub struct App {
     pub tab_hover_restore: Option<(i32, usize)>,
     /// Subtitles are lifted above the player controls.
     pub subs_raised: bool,
+    /// Playback info shows over the video, and when it was last refreshed.
+    pub info_overlay: bool,
+    pub info_updated: Option<Instant>,
+    /// The screensaver, while it shows.
+    pub screensaver: Option<crate::screens::screensaver::Screensaver>,
     /// Seek preview thumbnails for the item playing.
     pub trick: crate::screens::trickplay::TrickState,
     pub video_ready: Rc<Cell<bool>>,
@@ -130,6 +139,13 @@ pub struct App {
     pub screen: Screen,
     /// Screens to return to with Back.
     pub history: Vec<Screen>,
+    /// Grids under the one showing (a library under its Studios page under one studio's
+    /// films), one for each `Screen::Grid` in `history` below the live grid's.
+    pub grid_stack: Vec<GridData>,
+    /// Set while a tab opens: its grid starts the history over rather than stacking.
+    pub opening_tab: bool,
+    /// Jellyfin's studio logo list, once fetched.
+    pub studio_art: Option<std::sync::Arc<jellyfin_client::StudioArt>>,
     pub tabs: Vec<Tab>,
     pub active_tab: usize,
     pub tab_focus: usize,
@@ -155,6 +171,8 @@ pub struct App {
     /// Whether the mouse pointer is hidden (while video plays without the controls).
     cursor_hidden: bool,
     notice_until: Option<Instant>,
+    /// `start_grid` stacked the grid on screen: `show` keeps it in the history.
+    pub grid_stacked: bool,
     /// Bumped on every screen change so late async results for an old screen are dropped.
     pub generation: u64,
 }
@@ -194,6 +212,8 @@ impl App {
             sub_search: Default::default(),
             libraries: Vec::new(),
             quick_code: String::new(),
+            me: None,
+            profile: Default::default(),
             theme_player: None,
             picker: None,
             pending_playlist_items: Vec::new(),
@@ -204,6 +224,9 @@ impl App {
             tab_hover_restore: None,
             subs_raised: false,
             trick: Default::default(),
+            info_overlay: false,
+            screensaver: None,
+            info_updated: None,
             video_ready,
             settings,
             stats: crate::stats::Stats::load(),
@@ -213,6 +236,9 @@ impl App {
             images: ImageCache::new(160),
             screen: Screen::Login,
             history: Vec::new(),
+            grid_stack: Vec::new(),
+            opening_tab: false,
+            studio_art: None,
             tabs: vec![Tab::Home, Tab::Search, Tab::Settings],
             active_tab: 0,
             tab_focus: 0,
@@ -234,6 +260,7 @@ impl App {
             cursor_hidden: false,
             notice_until: None,
             generation: 0,
+            grid_stacked: false,
         }
     }
 
@@ -282,7 +309,10 @@ impl App {
         {
             let k = key.clone();
             self.rt.spawn(async move {
-                let bytes = client.image_bytes(&k.item_id, k.kind, k.tag.as_deref(), k.width).await.ok();
+                let bytes = match k.item_id.strip_prefix(crate::screens::studios::WEB_IMAGE) {
+                    Some(url) => client.web_image_bytes(url).await.ok(),
+                    None => client.image_bytes(&k.item_id, k.kind, k.tag.as_deref(), k.width).await.ok(),
+                };
                 let buffer = match bytes {
                     Some(b) => tokio::task::spawn_blocking(move || crate::images::decode(&b)).await.ok().flatten(),
                     None => None,
@@ -304,6 +334,7 @@ impl App {
         self.home_image_arrived(key, &img);
         self.grid_image_arrived(key, &img);
         self.item_image_arrived(key, &img);
+        self.screensaver_image_arrived(key, &img);
     }
 
     /// Card for an item. Wide cards use a landscape thumb; posters use the primary image.
@@ -359,12 +390,15 @@ impl App {
             self.stop_theme_music();
             self.close_item_info();
         }
-        if remember && self.screen != screen && self.screen != Screen::Login {
+        // A grid opened from a grid stacks on it (see `start_grid`).
+        let grid_on_grid = std::mem::take(&mut self.grid_stacked) && screen == Screen::Grid && self.screen == Screen::Grid;
+        if remember && (self.screen != screen || grid_on_grid) && self.screen != Screen::Login {
             self.history.push(self.screen);
             if self.history.len() > 30 {
                 self.history.remove(0);
             }
         }
+        self.screensaver_dismiss();
         self.screen = screen;
         self.generation += 1;
         if let Some(ui) = self.ui() {
@@ -377,6 +411,13 @@ impl App {
     pub fn back(&mut self) {
         if self.screen == Screen::Item && self.item_back() {
             return;
+        }
+        // Leaving a grid: the one under it comes back.
+        if self.screen == Screen::Grid
+            && !self.history.is_empty()
+            && let Some(prev) = self.grid_stack.pop()
+        {
+            self.restore_grid(prev);
         }
         match self.history.pop() {
             Some(prev) => {
@@ -438,6 +479,8 @@ impl App {
         self.active_tab = i;
         self.tab_focus = i;
         self.history.clear();
+        self.grid_stack.clear();
+        self.opening_tab = true;
         self.sync_tabs();
         match tab {
             Tab::Home => {
@@ -457,6 +500,7 @@ impl App {
                 self.refresh_settings();
             }
         }
+        self.opening_tab = false;
     }
 
     /// Tab bar navigation shared by the screens that show it. Returns true if handled.
@@ -479,12 +523,22 @@ impl App {
     // ---------------------------------------------------------------- input
 
     pub fn nav(&mut self, nav: Nav) {
+        // The press that ends the screensaver does nothing else.
+        if self.screensaver_dismiss() {
+            return;
+        }
         self.last_activity = Instant::now();
         self.autoplay_streak = 0;
         // Keys took over: keep focus where it is when the pointer leaves the tabs.
         self.tab_hover_restore = None;
         match nav {
             Nav::Fullscreen => return self.toggle_fullscreen(),
+            Nav::Info => {
+                if self.screen == Screen::Player && self.playback.is_some() {
+                    self.toggle_playback_info();
+                }
+                return;
+            }
             Nav::Home if self.client.is_some() && self.screen != Screen::Player => return self.open_tab(0),
             Nav::Search if self.client.is_some() && self.screen != Screen::Player => {
                 if let Some(i) = self.tabs.iter().position(|t| *t == Tab::Search) {
@@ -606,6 +660,7 @@ impl App {
             self.update_tick();
         }
         self.player_tick();
+        self.screensaver_tick();
         self.speaker_test_tick();
         self.syncplay_tick();
         self.search_tick();

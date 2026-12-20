@@ -167,6 +167,9 @@ export global PlayerState {
     in property <ClipVm> preview-clip;
     in property <MeterVm> meter;
     callback preview-at(float);
+    in property <bool> info-visible;
+    in property <[InfoRowVm]> info-rows;
+    in property <[InfoRowVm]> info-rows-right;
 }
 
 export global LoginState {
@@ -199,6 +202,19 @@ export global PickerState {
     callback hovered(int);
     callback clicked(int);
     callback dismissed();
+}
+
+// Screensaver: two picture layers that cross-fade, the title and the time.
+export global ScreensaverState {
+    in property <bool> active;
+    in property <image> image-a;
+    in property <bool> has-a;
+    in property <image> image-b;
+    in property <bool> has-b;
+    in property <bool> top-b;
+    in property <string> title;
+    in property <string> detail;
+    in property <string> clock;
 }
 
 export global SettingsState {
@@ -249,6 +265,8 @@ export component MainWindow inherits Window {
     // A key press: keeps the player controls from hiding, but doesn't bring them back (the key
     // itself decides that, so Back can leave the player).
     callback key-activity();
+    // A key typed while the on-screen keyboard is open: true if it went into the text.
+    callback typed(string) -> bool;
     // Mouse wheel / touchpad over the video, in px (positive = up = louder).
     callback player-wheel(length);
 
@@ -260,6 +278,7 @@ export component MainWindow inherits Window {
     keys := FocusScope {
         key-pressed(event) => {
             root.key-activity();
+            if (OskState.visible && root.typed(event.text)) { return accept; }
             if (event.text == Key.UpArrow) { root.nav("up"); return accept; }
             if (event.text == Key.DownArrow) { root.nav("down"); return accept; }
             if (event.text == Key.LeftArrow) { root.nav("left"); return accept; }
@@ -273,6 +292,7 @@ export component MainWindow inherits Window {
             if (event.text == "l") { root.nav("seek_forward"); return accept; }
             if (event.text == Key.F11 || event.text == "f") { root.nav("fullscreen"); return accept; }
             if (event.text == "/") { root.nav("search"); return accept; }
+            if (event.text == "i") { root.nav("info"); return accept; }
             reject
         }
 
@@ -454,6 +474,9 @@ export component MainWindow inherits Window {
         skip-focused: PlayerState.skip-focused;
         osd: PlayerState.osd;
         meter: PlayerState.meter;
+        info-visible: PlayerState.info-visible;
+        info-rows: PlayerState.info-rows;
+        info-rows-right: PlayerState.info-rows-right;
         control-hovered(i) => { PlayerState.control-hovered(i); }
         control-clicked(i) => { PlayerState.control-clicked(i); }
         panel-hovered(i) => { PlayerState.panel-hovered(i); }
@@ -533,6 +556,52 @@ export component MainWindow inherits Window {
         preview: OskState.preview;
         key-hovered(r, c) => { OskState.key-hovered(r, c); }
         key-clicked(r, c) => { OskState.key-clicked(r, c); }
+    }
+
+    if ScreensaverState.active: Rectangle {
+        background: #000;
+        if ScreensaverState.has-a: Image {
+            width: parent.width;
+            height: parent.height;
+            source: ScreensaverState.image-a;
+            image-fit: cover;
+            opacity: ScreensaverState.top-b ? 0 : 1;
+            animate opacity { duration: 1500ms; easing: ease-in-out; }
+        }
+        if ScreensaverState.has-b: Image {
+            width: parent.width;
+            height: parent.height;
+            source: ScreensaverState.image-b;
+            image-fit: cover;
+            opacity: ScreensaverState.top-b ? 1 : 0;
+            animate opacity { duration: 1500ms; easing: ease-in-out; }
+        }
+        Rectangle {
+            background: @linear-gradient(0deg, #000000c0 0%, #00000000 45%);
+        }
+        VerticalLayout {
+            x: Theme.pad;
+            height: self.preferred-height;
+            y: parent.height - self.height - Theme.pad;
+            width: parent.width * 0.6;
+            spacing: 4px * Theme.s;
+            Text { text: ScreensaverState.title; color: Theme.text; font-size: Theme.fs-hero; font-weight: 700; overflow: elide; }
+            Text { text: ScreensaverState.detail; color: Theme.text-dim; font-size: Theme.fs-body; overflow: elide; }
+        }
+        Text {
+            x: parent.width - self.width - Theme.pad;
+            y: parent.height - self.height - Theme.pad;
+            text: ScreensaverState.clock;
+            color: Theme.text;
+            font-size: 56px * Theme.s;
+            font-weight: 300;
+        }
+        // Any pointer movement or click ends it.
+        TouchArea {
+            changed mouse-x => { root.activity(); }
+            changed mouse-y => { root.activity(); }
+            clicked => { root.activity(); }
+        }
     }
 
     // Pairing card for the phone remote.

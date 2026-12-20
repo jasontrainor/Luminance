@@ -31,8 +31,10 @@ use crate::{
 
 /// Minimum spacing of position-only state updates per remote.
 const POSITION_INTERVAL: Duration = Duration::from_secs(1);
-/// Maximum accepted WebSocket message size.
-const MAX_MESSAGE_SIZE: usize = 64 * 1024;
+/// Maximum accepted WebSocket message size (room for a profile picture in base64).
+const MAX_MESSAGE_SIZE: usize = 2 * 1024 * 1024;
+/// Largest profile picture accepted, decoded.
+const MAX_PROFILE_IMAGE: usize = 1_500_000;
 
 enum Outbound {
     Msg(Box<ServerMessage>),
@@ -709,6 +711,17 @@ impl Connection {
                 let change = crate::SettingChange { id, value };
                 return self.on_settings(request_id, Some(page), Some(change)).await;
             }
+            ClientMessage::PlaybackInfo { request_id } => {
+                let (reply, answer) = oneshot::channel();
+                return self
+                    .forward(Event::PlaybackInfo { reply }, request_id, answer, |request_id, info| {
+                        ServerMessage::PlaybackInfoResult { request_id, info }
+                    })
+                    .await;
+            }
+            ClientMessage::SetProfileImage { request_id, data, content_type } => {
+                return self.on_profile_image(request_id, data, content_type).await;
+            }
             ClientMessage::Nav { action } => RemoteCommand::Nav(action),
             ClientMessage::Text { text, submit } => RemoteCommand::Text { text, submit },
             ClientMessage::Playback { action, value } => {
@@ -827,6 +840,32 @@ impl Connection {
             ServerMessage::BrowseResult { request_id, result }
         })
         .await
+    }
+
+    async fn on_profile_image(&mut self, request_id: String, data: String, content_type: String) -> Flow {
+        use base64::Engine;
+        if !matches!(content_type.as_str(), "image/jpeg" | "image/png" | "image/webp") {
+            return self
+                .send(ServerMessage::error(ErrorCode::BadRequest, "Send a JPEG, PNG or WebP picture", Some(request_id)))
+                .await;
+        }
+        let bytes = match base64::engine::general_purpose::STANDARD.decode(data.trim()) {
+            Ok(b) if !b.is_empty() && b.len() <= MAX_PROFILE_IMAGE => b,
+            Ok(b) if !b.is_empty() => {
+                return self
+                    .send(ServerMessage::error(ErrorCode::BadRequest, "That picture is too big (1.5 MB at most)", Some(request_id)))
+                    .await;
+            }
+            _ => {
+                return self
+                    .send(ServerMessage::error(ErrorCode::BadRequest, "The picture didn't arrive whole", Some(request_id)))
+                    .await;
+            }
+        };
+        let (reply, answer) = oneshot::channel();
+        let event = Event::SetProfileImage { bytes, content_type, reply };
+        self.forward(event, request_id, answer, |request_id, message| ServerMessage::ProfileImageResult { request_id, message })
+            .await
     }
 
     async fn on_details(&mut self, request_id: String, item_id: String) -> Flow {

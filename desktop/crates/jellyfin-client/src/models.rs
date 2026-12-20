@@ -428,6 +428,18 @@ pub struct Item {
     pub playlist_item_id: Option<String>,
     /// For extras: "BehindTheScenes", "DeletedScene", "Featurette", …
     pub extra_type: Option<String>,
+    /// Studios (films) or networks (shows) (detail only).
+    pub studios: Vec<NameId>,
+}
+
+/// A name with an id (studios).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct NameId {
+    /// Display name.
+    pub name: Option<String>,
+    /// Item id.
+    pub id: Option<String>,
 }
 
 /// A link with a name (remote trailers).
@@ -845,6 +857,8 @@ pub struct ItemsQuery {
     pub name_less_than: Option<String>,
     /// Only items with this person in them.
     pub person_ids: Vec<String>,
+    /// Only items from this studio or network.
+    pub studio_ids: Vec<String>,
     /// Names sorting at or after this (sort name).
     pub name_starts_with_or_greater: Option<String>,
     /// Only these items.

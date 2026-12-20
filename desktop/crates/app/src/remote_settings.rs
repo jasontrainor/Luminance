@@ -248,6 +248,18 @@ impl App {
         if let Some(first) = rows.first_mut() {
             first.section = "Playback".into();
         }
+        rows.push(SettingRow {
+            id: "info-on-tv".into(),
+            kind: SettingKind::Toggle,
+            label: "Playback info on the TV".into(),
+            hint: "Codecs, bitrates and dropped frames in a corner of the picture".into(),
+            section: String::new(),
+            value: String::new(),
+            on: Some(self.info_overlay),
+            options: Vec::new(),
+            current: None,
+            page: None,
+        });
 
         let comparing = self.playback.as_ref().is_some_and(|pb| pb.compare.is_some());
         rows.push(SettingRow {
@@ -313,6 +325,11 @@ impl App {
                 self.cancel_compare();
             } else {
                 self.start_compare();
+            }
+        } else if c.id == "info-on-tv" {
+            let on = c.value.as_deref().map(|v| v == "true").unwrap_or(!self.info_overlay);
+            if on != self.info_overlay {
+                self.toggle_playback_info();
             }
         } else if c.id == "level-shows" {
             let on = c.value.as_deref().map(|v| v == "true").unwrap_or(!self.settings.audio.level_shows);

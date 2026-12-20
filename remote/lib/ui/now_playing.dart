@@ -8,6 +8,7 @@ import '../connection/remote_client.dart';
 import '../protocol/messages.dart';
 import 'app_scope.dart';
 import 'details_section.dart';
+import 'playback_info.dart';
 import 'tv_settings.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -293,7 +294,11 @@ class _NowPlayingBody extends StatelessWidget {
               ),
             ),
             const Spacer(),
-            const SizedBox(width: 48),
+            IconButton(
+              tooltip: 'Playback info',
+              onPressed: () => openPlaybackInfo(context),
+              icon: const Icon(Icons.info_outline_rounded),
+            ),
           ],
         ),
         const SizedBox(height: 12),

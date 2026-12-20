@@ -16,6 +16,8 @@ pub enum Entry {
     Media(Box<Media>),
     /// A trailer on the web (played by mpv through yt-dlp).
     Web { url: String, name: String },
+    /// A studio or network: its films and shows.
+    Studio(Box<Media>),
 }
 
 pub struct Section {
@@ -74,6 +76,7 @@ impl App {
             .filter_map(|t| Some(Entry::Web { url: t.url.clone()?, name: t.name.clone().unwrap_or_else(|| "Trailer".into()) }))
             .collect();
         self.sync_item_sections();
+        self.add_studio_section(item);
 
         let Some(client) = self.client.clone() else { return };
         let id = item.id.clone();
@@ -102,6 +105,36 @@ impl App {
                 app.refresh_item_buttons();
             },
         );
+    }
+
+    /// The item's studios or networks as logo cards.
+    fn add_studio_section(&mut self, item: &Item) {
+        let studios: Vec<Media> = item
+            .studios
+            .iter()
+            .filter_map(|s| Some(Media { id: s.id.clone()?, name: s.name.clone()?, kind: "Studio".into(), ..Default::default() }))
+            .collect();
+        if studios.is_empty() {
+            return;
+        }
+        let series = item.item_type.as_deref() == Some("Series");
+        let title = match (series, studios.len()) {
+            (true, 1) => "Network",
+            (true, _) => "Networks",
+            (false, 1) => "Studio",
+            (false, _) => "Studios",
+        };
+        let item_id = item.id.clone();
+        self.with_studio_art(move |app, _| {
+            // Still the same page?
+            if app.screen != crate::Screen::Item
+                || app.item.media.as_ref().is_none_or(|m| m.id != item_id)
+                || app.item.sections.iter().any(|s| s.title == title)
+            {
+                return;
+            }
+            app.add_section(title, studios.into_iter().map(|m| Entry::Studio(Box::new(m))).collect(), true);
+        });
     }
 
     fn add_section(&mut self, title: &str, entries: Vec<Entry>, wide: bool) {
@@ -137,6 +170,11 @@ impl App {
                         ..Default::default()
                     });
                     keys.push(backdrop.clone());
+                }
+                Entry::Studio(m) => {
+                    let (c, k) = self.studio_card(m, true);
+                    cards.push(c);
+                    keys.push(k);
                 }
                 Entry::Person { .. } => {}
             }
@@ -185,6 +223,7 @@ impl App {
             }
             Entry::Media(m) => self.open_item(&m),
             Entry::Web { url, name } => self.play_web(&url, &name),
+            Entry::Studio(m) => self.open_studio(&m.id, &m.name, None),
         }
     }
 

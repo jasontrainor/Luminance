@@ -185,6 +185,12 @@ Direction (to confirm with mockups before building screens):
   (protocol: `text.submit`, `state.text_field`); startup report; desktop self-update from
   `desktop-v*` releases (tools/release_desktop.py).
 
+- 2026-12-21: playback info panel (TV corner, `i` / More) and on the phone (`playback_info`);
+  Studios / Networks pages and studio rows on item pages, with logos from the server or
+  Jellyfin's studio artwork list; Settings → Account: rename, password, profile picture (from
+  the PC or the phone, `set_profile_image`); optional screensaver; physical keyboard typing into
+  the on-screen keyboard; grids opened from grids come back with Back.
+
 **Verified**
 - Against the real server (12.4.0): discovery and Quick Connect code shown.
 - Against `tools/mock_jellyfin.py`: every screen by scripted runs and GPU snapshots; playback

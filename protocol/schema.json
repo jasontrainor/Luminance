@@ -53,6 +53,12 @@
       "$ref": "#/$defs/settings_change"
     },
     {
+      "$ref": "#/$defs/playback_info"
+    },
+    {
+      "$ref": "#/$defs/set_profile_image"
+    },
+    {
       "$ref": "#/$defs/play_item"
     },
     {
@@ -78,6 +84,12 @@
     },
     {
       "$ref": "#/$defs/settings_result"
+    },
+    {
+      "$ref": "#/$defs/playback_info_result"
+    },
+    {
+      "$ref": "#/$defs/profile_image_result"
     },
     {
       "$ref": "#/$defs/error"
@@ -1026,6 +1038,123 @@
               }
             }
           }
+        }
+      }
+    },
+    "playback_info": {
+      "type": "object",
+      "required": [
+        "type",
+        "request_id"
+      ],
+      "properties": {
+        "type": {
+          "const": "playback_info"
+        },
+        "request_id": {
+          "type": "string"
+        }
+      }
+    },
+    "set_profile_image": {
+      "type": "object",
+      "required": [
+        "type",
+        "request_id",
+        "data",
+        "content_type"
+      ],
+      "properties": {
+        "type": {
+          "const": "set_profile_image"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "data": {
+          "type": "string"
+        },
+        "content_type": {
+          "enum": [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+          ]
+        }
+      }
+    },
+    "playback_info_result": {
+      "type": "object",
+      "required": [
+        "type",
+        "request_id",
+        "playing",
+        "sections"
+      ],
+      "properties": {
+        "type": {
+          "const": "playback_info_result"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "playing": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "rows"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "label",
+                    "value"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "profile_image_result": {
+      "type": "object",
+      "required": [
+        "type",
+        "request_id",
+        "message"
+      ],
+      "properties": {
+        "type": {
+          "const": "profile_image_result"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
         }
       }
     }

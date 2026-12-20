@@ -16,6 +16,18 @@ pub enum OskTarget {
     QuickCode,
     /// A new playlist's name.
     PlaylistName,
+    /// Settings → Account: a new name, and the steps of a password change.
+    AccountName,
+    CurrentPassword,
+    NewPassword,
+    ConfirmPassword,
+}
+
+impl OskTarget {
+    /// Typed hidden (dots on the TV, a password field on the phone).
+    pub fn secret(self) -> bool {
+        matches!(self, OskTarget::Password | OskTarget::CurrentPassword | OskTarget::NewPassword | OskTarget::ConfirmPassword)
+    }
 }
 
 #[derive(Default)]
@@ -36,6 +48,10 @@ fn osk_title(target: OskTarget) -> &'static str {
         OskTarget::Password => "Password",
         OskTarget::QuickCode => "Quick Connect code",
         OskTarget::PlaylistName => "New playlist's name",
+        OskTarget::AccountName => "Your new name",
+        OskTarget::CurrentPassword => "Current password (leave empty if there's none)",
+        OskTarget::NewPassword => "New password",
+        OskTarget::ConfirmPassword => "New password again",
     }
 }
 
@@ -53,7 +69,49 @@ fn layout(shift: bool) -> Vec<Vec<(String, i32)>> {
     rows
 }
 
+/// What a physical key does to the on-screen keyboard's text.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Typed {
+    Text(String),
+    Backspace,
+    Done,
+}
+
+/// A key's text as typing, or None for keys that navigate (arrows, Escape, F-keys).
+pub fn typed_key(text: &str) -> Option<Typed> {
+    match text {
+        "\u{8}" | "\u{7f}" => Some(Typed::Backspace),
+        "\n" | "\r" => Some(Typed::Done),
+        t if !t.is_empty()
+            && t.chars().all(|c| !c.is_control() && !('\u{e000}'..='\u{f8ff}').contains(&c)) =>
+        {
+            Some(Typed::Text(t.to_string()))
+        }
+        _ => None,
+    }
+}
+
 impl App {
+    /// A physical key while the on-screen keyboard is open.
+    pub fn osk_typed(&mut self, t: Typed) {
+        if self.osk.target.is_none() {
+            return;
+        }
+        match t {
+            Typed::Text(s) => {
+                let mut text = self.osk_text();
+                text.push_str(&s);
+                self.osk_set_text(text);
+            }
+            Typed::Backspace => {
+                let mut text = self.osk_text();
+                text.pop();
+                self.osk_set_text(text);
+            }
+            Typed::Done => self.osk_done(),
+        }
+    }
+
     pub fn osk_open(&mut self, target: OskTarget) {
         self.osk = OskData { target: Some(target), row: 1, col: 0, shift: false };
         self.sync_osk();
@@ -73,7 +131,7 @@ impl App {
     /// The field the keyboard types into: (what it's for, its text, typed hidden).
     pub(crate) fn osk_field(&self) -> Option<(&'static str, String, bool)> {
         let target = self.osk.target?;
-        Some((osk_title(target), self.osk_text(), target == OskTarget::Password))
+        Some((osk_title(target), self.osk_text(), target.secret()))
     }
 
     /// Physical typing changed the text: update the preview.
@@ -92,6 +150,10 @@ impl App {
             Some(OskTarget::Password) => ui.global::<LoginState>().get_password().into(),
             Some(OskTarget::QuickCode) => self.quick_code.clone(),
             Some(OskTarget::PlaylistName) => self.new_playlist_name.clone(),
+            Some(OskTarget::AccountName) => self.profile.name.clone(),
+            Some(OskTarget::CurrentPassword) => self.profile.current_password.clone(),
+            Some(OskTarget::NewPassword) => self.profile.new_password.clone(),
+            Some(OskTarget::ConfirmPassword) => self.profile.confirm_password.clone(),
             None => String::new(),
         }
     }
@@ -105,6 +167,10 @@ impl App {
             Some(OskTarget::Password) => ui.global::<LoginState>().set_password(text.into()),
             Some(OskTarget::QuickCode) => self.quick_code = text,
             Some(OskTarget::PlaylistName) => self.new_playlist_name = text,
+            Some(OskTarget::AccountName) => self.profile.name = text,
+            Some(OskTarget::CurrentPassword) => self.profile.current_password = text,
+            Some(OskTarget::NewPassword) => self.profile.new_password = text,
+            Some(OskTarget::ConfirmPassword) => self.profile.confirm_password = text,
             None => {}
         }
         self.sync_osk();
@@ -138,7 +204,7 @@ impl App {
         o.set_focus_col(self.osk.col as i32);
         let text = self.osk_text();
         let Some(target) = self.osk.target else { return };
-        let preview = if target == OskTarget::Password { "•".repeat(text.chars().count()) } else { text };
+        let preview = if target.secret() { "•".repeat(text.chars().count()) } else { text };
         let phone = if self.remote.as_ref().is_some_and(|r| !r.paired_devices().is_empty()) { " · or type on your phone" } else { "" };
         o.set_title(format!("{}{phone}", osk_title(target)).into());
         o.set_preview(preview.into());
@@ -226,6 +292,9 @@ impl App {
             Some(OskTarget::Search) if !self.grid.items.is_empty() => self.grid_nav(Nav::Down),
             Some(OskTarget::QuickCode) => self.approve_quick_connect(),
             Some(OskTarget::PlaylistName) => self.create_playlist_from_osk(),
+            Some(
+                t @ (OskTarget::AccountName | OskTarget::CurrentPassword | OskTarget::NewPassword | OskTarget::ConfirmPassword),
+            ) => self.profile_osk_done(t),
             Some(OskTarget::Search) | None => {}
         }
     }
@@ -246,6 +315,18 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::layout;
+
+    #[test]
+    fn physical_keys() {
+        use super::{Typed, typed_key};
+        assert_eq!(typed_key("a"), Some(Typed::Text("a".into())));
+        assert_eq!(typed_key(" "), Some(Typed::Text(" ".into())));
+        assert_eq!(typed_key("\u{8}"), Some(Typed::Backspace));
+        assert_eq!(typed_key("\n"), Some(Typed::Done));
+        assert_eq!(typed_key("\u{1b}"), None);
+        assert_eq!(typed_key("\u{f700}"), None);
+        assert_eq!(typed_key(""), None);
+    }
 
     #[test]
     fn layout_has_url_characters_and_shift() {

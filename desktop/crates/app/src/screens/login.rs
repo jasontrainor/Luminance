@@ -33,7 +33,7 @@ pub fn load_session() -> Option<Session> {
     serde_json::from_str(&text).ok()
 }
 
-fn save_session(s: &Session) -> std::io::Result<()> {
+pub(crate) fn save_session(s: &Session) -> std::io::Result<()> {
     let path = session_path().ok_or_else(|| std::io::Error::other("no config dir"))?;
     std::fs::create_dir_all(path.parent().unwrap())?;
     let tmp = path.with_extension("json.tmp");
@@ -359,6 +359,7 @@ impl App {
 
     /// Logged in (or session restored): save the session and go Home.
     pub fn signed_in(&mut self, client: JellyfinClient, save: bool) {
+        self.me = None;
         if save
             && let Some(s) = client.session()
             && let Err(e) = save_session(&s)

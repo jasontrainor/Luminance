@@ -219,6 +219,8 @@ pub struct Settings {
     pub time_format: String,
     /// Play a show's or film's theme music on its page.
     pub theme_music: bool,
+    /// Minutes without input before the screensaver starts; 0 = never.
+    pub screensaver_minutes: u32,
     /// Look for a new version once a day.
     pub check_updates: bool,
     pub video: VideoSettings,
@@ -246,6 +248,7 @@ impl Default for Settings {
             library_views: BTreeMap::new(),
             time_format: "system".into(),
             theme_music: false,
+            screensaver_minutes: 0,
             check_updates: true,
             video: VideoSettings::default(),
             audio: AudioSettings::default(),

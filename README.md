@@ -51,6 +51,10 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
   the credits; **Are you still watching?** after a few episodes in a row. At the end of a
   season, how much time skipping saved.
 - Direct play of nearly everything (mpv); optional streaming-quality cap (server converts).
+- **Playback info** (`i`, or More → Playback info): how it's delivered (direct play, direct
+  stream or transcode, and why), the file, source and decoded video, decoder, colour and HDR,
+  audio codec, channels, passthrough and output, subtitles, refresh rate, dropped and late
+  frames, A/V sync. Also on the phone's Now Playing screen, so the picture stays clear.
 - **Play on another device** (hand over to a phone, TV or browser) and **SyncPlay** (watch
   together with other Jellyfin apps).
 - Casting from other Jellyfin apps to Luminance; MPRIS media keys.
@@ -64,7 +68,11 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
 - Library grids with **sort and filter** (watched state, favourites, genres, years, parental
   rating, tags, features, video quality, series status, first letter), remembered per library.
 - Film and show pages with **cast & crew** (each opens a page of their work), **extras and
-  trailers** (online trailers through yt-dlp), **more like this**, and optional theme music.
+  trailers** (online trailers through yt-dlp), **more like this**, the **studio or network**,
+  and optional theme music.
+- **Studios** (film libraries) and **Networks** (show libraries) pages of logo cards, each
+  opening what came from there. Logos come from the server, else from Jellyfin's public
+  studio artwork collection.
 - Favourites, Playlists (add to playlist, Play all), Collections and **Live TV** (channels,
   guide, recordings) tabs; search by films, shows, episodes or people.
 
@@ -78,6 +86,11 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
   and links to IMDb and other sites (opened in the IMDb app or the browser).
 - Quick Connect sign-in and LAN discovery; **several saved accounts** to switch between;
   approve another device's Quick Connect code.
+- **Your account**: change your name, password and profile picture (from this computer's
+  Pictures, Downloads or Desktop, or sent from the phone). Server management stays in
+  Jellyfin's dashboard.
+- Optional **screensaver** (off by default): the library's backdrops with the time.
+- A keyboard types straight into the on-screen keyboard.
 - Start in a window or full screen; 12/24-hour clock.
 - Opens to cached data at once, then refreshes from the server. A **startup report**
   (Settings → About) shows how long each step took, against the usual.
@@ -94,7 +107,7 @@ cargo run -p app --release
 
 Controls: arrows / D-pad move, Enter / A select, Esc / Backspace / B back, Space / X play-pause,
 M / Y / Start opens the Sound panel in the player and Sort & filter in a library, F11 full screen, `/` search,
-LB / RB switch tabs, LT / RT seek.
+LB / RB switch tabs, LT / RT seek, `i` playback info.
 
 Settings live in `~/.config/luminance/` (`settings.toml`, `session.json`, `remote-pairings.json`);
 caches in `~/.cache/luminance/`.

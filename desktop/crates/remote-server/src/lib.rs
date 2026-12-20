@@ -22,7 +22,7 @@ use tokio::sync::{mpsc, oneshot};
 
 pub use protocol::{
     AudioPresetName, BrowseItem, BrowsePath, BrowseRequest, BrowseResult, BrowseRow, Details,
-    DetailsLink, DetailsPerson, ErrorCode, SettingKind, SettingOption, SettingRow, SettingsPage,
+    DetailsLink, DetailsPerson, ErrorCode, InfoRow, InfoSection, PlaybackInfoPage, SettingKind, SettingOption, SettingRow, SettingsPage,
     NavAction, NowPlaying, PlaybackAction, Screen, State, TextField, Track,
 };
 pub use store::{PairedDevice, generate_instance_id};
@@ -112,6 +112,12 @@ pub type BrowseReply = oneshot::Sender<Result<BrowseResult, (ErrorCode, String)>
 /// Reply channel for [`Event::Details`].
 pub type DetailsReply = oneshot::Sender<Result<Details, (ErrorCode, String)>>;
 
+/// Reply channel for [`Event::PlaybackInfo`].
+pub type PlaybackInfoReply = oneshot::Sender<Result<PlaybackInfoPage, (ErrorCode, String)>>;
+
+/// Reply channel for [`Event::SetProfileImage`]: a message for the user.
+pub type ProfileImageReply = oneshot::Sender<Result<String, (ErrorCode, String)>>;
+
 /// Reply channel for [`Event::Settings`].
 pub type SettingsReply = oneshot::Sender<Result<SettingsPage, (ErrorCode, String)>>;
 
@@ -143,6 +149,15 @@ pub enum Event {
         page: Option<String>,
         change: Option<SettingChange>,
         reply: SettingsReply,
+    },
+    /// Technical details of what's playing, answered like [`Event::Browse`].
+    PlaybackInfo { reply: PlaybackInfoReply },
+    /// A new profile picture for the signed-in Jellyfin account (already decoded from
+    /// base64 and checked for size and type). Answer like [`Event::Browse`].
+    SetProfileImage {
+        bytes: Vec<u8>,
+        content_type: String,
+        reply: ProfileImageReply,
     },
     /// `Some(pin)`: show the PIN on the TV. `None`: hide it (paired, expired after 2 minutes,
     /// or the remote that asked went away).

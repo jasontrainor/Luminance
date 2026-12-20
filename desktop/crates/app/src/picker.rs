@@ -16,6 +16,8 @@ pub enum Purpose {
     SendTo { item_ids: Vec<String>, start: f64, sessions: Vec<String> },
     /// SyncPlay: leave / new group / join one.
     SyncPlay { groups: Vec<String> },
+    /// A profile picture from these files; the choice after them removes the picture.
+    ProfilePicture { files: Vec<std::path::PathBuf>, has_picture: bool },
     /// A channel's guide; which programmes are on now.
     Guide { channel: Box<crate::data::Media>, on_now: Vec<bool> },
 }
@@ -112,6 +114,11 @@ impl App {
                 }
             }
             Purpose::SyncPlay { groups } => self.syncplay_chosen(i, groups),
+            Purpose::ProfilePicture { files, has_picture } => {
+                if i < files.len() || has_picture {
+                    self.profile_picture_chosen(files, i);
+                }
+            }
             Purpose::Guide { channel, on_now } => {
                 if on_now.get(i).copied().unwrap_or(false) {
                     self.play_media(&channel, false, Vec::new());

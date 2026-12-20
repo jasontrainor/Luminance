@@ -37,6 +37,22 @@ CAST_AFTER = None
 DOWNLOADED_SUBS = {}
 SOCKETS = []  # send functions of open /socket connections
 GROUP = {}    # the SyncPlay group, when there is one
+# The signed-in user's own account (Settings → Account).
+ME = {"Name": "tester", "Password": "", "Image": None}
+# Studios for films and networks for shows: real names (logos online) and one made up.
+MOVIE_STUDIOS = ["Warner Bros. Pictures", "A24", "Beaver Lodge Films"]
+NETWORKS = ["HBO", "AMC", "Netflix"]
+
+
+def studio_ref(name):
+    return {"Name": name, "Id": nid("studio", name)}
+
+
+def build_studios():
+    for n, name in enumerate(MOVIE_STUDIOS + NETWORKS):
+        # A24 has a picture on the server; the others rely on the online logos.
+        tags = {"Thumb": "t3"} if name == "A24" else {}
+        add({"Id": nid("studio", name), "Name": name, "Type": "Studio", "IsFolder": False, "ImageTags": tags})
 
 
 def push(obj):
@@ -133,6 +149,7 @@ def build_library():
             "MediaType": "Video", "DateCreated": f"2026-12-{10 + n:02d}T00:00:00Z",
             "People": [person("Ada Beaver", "Actor", "Norb", 3), person("Bo Beaver", "Actor", "Dag", 7),
                        person("Cee Director", "Director", None, 9)],
+            "Studios": [studio_ref(MOVIE_STUDIOS[n % 3])],
             "LocalTrailerCount": 1 if n == 0 else 0, "SpecialFeatureCount": 2 if n == 0 else 0,
             "RemoteTrailers": [{"Url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Name": "Official trailer"}] if n == 0 else [],
             "UserData": {"Played": n == 5, "PlaybackPositionTicks": int(200 * TICKS) if n == 1 else 0,
@@ -146,7 +163,7 @@ def build_library():
         sid = nid("series", name)
         add({"Id": sid, "Name": name, "Type": "Series", "ProductionYear": year, "CommunityRating": rating,
              "People": [person("Ada Beaver", "Actor", "Norb", 3), person("Bo Beaver", "Actor", "Dag", 7)],
-             "ProviderIds": {"Imdb": f"tt01151{s_n:02d}"},
+             "ProviderIds": {"Imdb": f"tt01151{s_n:02d}"}, "Studios": [studio_ref(NETWORKS[s_n % 3])],
              "ExternalUrls": [{"Name": "IMDb", "Url": f"https://www.imdb.com/title/tt01151{s_n:02d}"}],
              "OfficialRating": cert, "Overview": overview, "Genres": ["Animation", "Comedy"], "Status": "Ended" if s_n == 0 else "Continuing",
              "ImageTags": image_tags(s_n + 6), "BackdropImageTags": [f"b{s_n + 6}"], "IsFolder": True, "ChildCount": 2,
@@ -216,6 +233,9 @@ def apply_filters(items, q):
     if arg("ids"):
         want = set(arg("ids").split(","))
         items = [i for i in items if i["Id"] in want]
+    if arg("studioIds"):
+        want = set(arg("studioIds").split("|"))
+        items = [i for i in items if want & {s["Id"] for s in i.get("Studios", [])}]
     if arg("genres"):
         want = set(arg("genres").split("|"))
         items = [i for i in items if want & set(i.get("Genres", []))]
@@ -372,6 +392,23 @@ class H(BaseHTTPRequestHandler):
                 GROUP["playing"] = False
                 sync_cmd("Seek", GROUP["ticks"])
             return self.no_content()
+        if p in ("/Users", f"/Users/{USER_ID}"):
+            d = json.loads(body or b"{}")
+            ME["Name"] = d.get("Name") or ME["Name"]
+            print("POST user renamed", ME["Name"], flush=True)
+            return self.no_content()
+        if p in ("/Users/Password", f"/Users/{USER_ID}/Password"):
+            d = json.loads(body or b"{}")
+            if (d.get("CurrentPw") or "") != ME["Password"]:
+                print("POST password refused", flush=True)
+                return self.send_json({"error": "Invalid user or password entered."}, 403)
+            ME["Password"] = d.get("NewPw") or ""
+            print("POST password changed", flush=True)
+            return self.no_content()
+        if p in ("/UserImage", f"/Users/{USER_ID}/Images/Primary"):
+            ME["Image"] = base64.b64decode(body)
+            print("POST user image", len(ME["Image"]), "bytes", self.headers.get("Content-Type"), flush=True)
+            return self.no_content()
         if p == "/Playlists":
             d = json.loads(body or b"{}")
             pid = nid("playlist", d.get("Name", ""), uuid.uuid4().hex)
@@ -404,6 +441,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         print("DELETE", self.path, flush=True)
+        if urlparse(self.path).path in ("/UserImage", f"/Users/{USER_ID}/Images/Primary"):
+            ME["Image"] = None
         self.no_content()
 
     def do_HEAD(self):
@@ -419,7 +458,25 @@ class H(BaseHTTPRequestHandler):
             return self.send_json({"ServerName": "Mock Jellyfin", "Version": "12.4.0", "Id": SERVER_ID,
                                    "ProductName": "Jellyfin Server", "StartupWizardCompleted": True})
         if p == "/Users/Public":
-            return self.send_json([{"Name": "tester", "Id": USER_ID, "HasPassword": False}])
+            return self.send_json([{"Name": ME["Name"], "Id": USER_ID, "HasPassword": bool(ME["Password"])}])
+        if p == "/Users/Me":
+            img = hashlib.sha1(ME["Image"]).hexdigest()[:8] if ME["Image"] else None
+            return self.send_json({"Id": USER_ID, "Name": ME["Name"], "ServerId": SERVER_ID,
+                                   "HasPassword": bool(ME["Password"]), "PrimaryImageTag": img,
+                                   "Configuration": {}, "Policy": {"IsAdministrator": False}})
+        if p == "/Studios":
+            parent = q.get("parentId", [None])[0]
+            types = ",".join(q.get("includeItemTypes", [])).split(",") if q.get("includeItemTypes") else []
+            used = {}
+            for v in ITEMS.values():
+                if types and v.get("Type") not in types:
+                    continue
+                if parent and v["Id"] not in CHILDREN.get(parent, []):
+                    continue
+                for s in v.get("Studios", []):
+                    used[s["Id"]] = item_by_id(s["Id"])
+            items = sorted(used.values(), key=lambda i: i["Name"].lower())
+            return self.send_json(self.page(items, q))
         if p == "/QuickConnect/Enabled":
             return self.send_json(False)
         if p == "/UserViews":
@@ -684,6 +741,7 @@ def main():
     os.makedirs(a.frames_dir, exist_ok=True)
     make_frames(VIDEO, a.frames_dir)
     make_trickplay(VIDEO, a.frames_dir)
+    build_studios()
     build_library()
     add_many(a.many)
     build_live_tv()

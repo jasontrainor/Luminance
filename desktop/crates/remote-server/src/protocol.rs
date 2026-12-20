@@ -28,6 +28,8 @@ pub const CLIENT_MESSAGE_TYPES: &[&str] = &[
     "details",
     "settings",
     "settings_change",
+    "playback_info",
+    "set_profile_image",
     "play_item",
     "get_state",
 ];
@@ -98,6 +100,18 @@ pub enum ClientMessage {
         #[serde(default)]
         value: Option<String>,
     },
+    /// Technical details of what's playing; answered by `playback_info_result`. The remote
+    /// asks about once a second while it shows them.
+    PlaybackInfo { request_id: String },
+    /// Sets the Jellyfin profile picture of the account signed in on the desktop; answered by
+    /// `profile_image_result` or `error`.
+    SetProfileImage {
+        request_id: String,
+        /// The picture, base64-encoded (at most 1.5 MB once decoded).
+        data: String,
+        /// `image/jpeg`, `image/png` or `image/webp`.
+        content_type: String,
+    },
     /// Play an item on the desktop.
     PlayItem { item_id: String, resume: bool },
     /// Ask for a `state` message.
@@ -140,6 +154,14 @@ pub enum ServerMessage {
         request_id: String,
         item: Details,
     },
+    /// Reply to `playback_info`.
+    PlaybackInfoResult {
+        request_id: String,
+        #[serde(flatten)]
+        info: PlaybackInfoPage,
+    },
+    /// Reply to `set_profile_image`: what happened, to show the user.
+    ProfileImageResult { request_id: String, message: String },
     /// Something went wrong.
     Error {
         code: ErrorCode,
@@ -428,6 +450,31 @@ pub struct DetailsPerson {
 pub struct DetailsLink {
     pub name: String,
     pub url: String,
+}
+
+/// Technical details of what's playing, section by section (Playback, Video, Audio, ...).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PlaybackInfoPage {
+    /// False when nothing plays (then `sections` is empty).
+    pub playing: bool,
+    /// What's playing ("The Angry Beavers · S1E1").
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    pub sections: Vec<InfoSection>,
+}
+
+/// A titled group of label/value rows.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct InfoSection {
+    pub title: String,
+    pub rows: Vec<InfoRow>,
+}
+
+/// "Decoder" / "Hardware (nvdec)".
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct InfoRow {
+    pub label: String,
+    pub value: String,
 }
 
 /// A page of settings, as the desktop's Settings screen shows it (or the player's options).

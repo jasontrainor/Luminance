@@ -22,6 +22,7 @@ pub enum MoreRow {
     Version,
     Quality,
     FindSubtitles,
+    PlaybackInfo,
     SendTo,
     WatchTogether,
 }
@@ -37,6 +38,7 @@ impl App {
         }
         rows.push(MoreRow::Quality);
         rows.push(MoreRow::FindSubtitles);
+        rows.push(MoreRow::PlaybackInfo);
         rows.push(MoreRow::SendTo);
         rows.push(MoreRow::WatchTogether);
         rows
@@ -97,6 +99,12 @@ impl App {
                     }
                     MoreRow::Quality => row("Quality", quality_label(self.settings.playback.max_bitrate_mbps), self.play_method_text(), true),
                     MoreRow::FindSubtitles => row("Find subtitles", String::new(), "Search online and download through your server", true),
+                    MoreRow::PlaybackInfo => row(
+                        "Playback info",
+                        format!("‹ {} ›", if self.info_overlay { "On" } else { "Off" }),
+                        "Codecs, bitrates, dropped frames · also on the phone",
+                        false,
+                    ),
                     MoreRow::SendTo => row("Play on another device", String::new(), "Hand this over to a phone, TV or browser", true),
                     MoreRow::WatchTogether => row(
                         "Watch together",
@@ -196,6 +204,7 @@ impl App {
                 let fill = self.player.get_f64("panscan").unwrap_or(0.0) > 0.5;
                 let _ = self.player.set("panscan", if fill { "0" } else { "1" });
             }
+            MoreRow::PlaybackInfo => self.toggle_playback_info(),
             _ => return false,
         }
         true

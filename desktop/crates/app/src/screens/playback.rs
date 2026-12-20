@@ -611,6 +611,7 @@ impl App {
             self.sync_player_controls();
         }
         self.push_remote_state();
+        self.playback_info_tick();
         self.upnext_tick();
         if finished {
             self.playback_finished();

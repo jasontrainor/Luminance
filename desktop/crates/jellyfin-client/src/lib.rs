@@ -10,14 +10,18 @@
 
 #![warn(missing_docs)]
 
+mod account;
 mod cache;
 mod client;
 mod error;
 mod extra;
 mod models;
 mod profile;
+mod studios;
 
 pub use client::{DeviceInfo, JellyfinClient, Session, Source, auth_header, default_cache_dir, normalize_server_url};
+pub use account::UserInfo;
+pub use studios::{StudioArt, studio_art_url};
 pub use error::{Error, Result};
 pub use extra::{iso_from_ms, iso_now, now_ms, parse_iso_ms};
 pub use models::*;

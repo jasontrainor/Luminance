@@ -26,6 +26,8 @@ const expectedClass = <String, Type>{
   'details': DetailsRequest,
   'settings': SettingsRequest,
   'settings_change': SettingsChange,
+  'playback_info': PlaybackInfoRequest,
+  'set_profile_image': SetProfileImage,
   'play_item': PlayItem,
   'get_state': GetState,
   'welcome': Welcome,
@@ -35,6 +37,8 @@ const expectedClass = <String, Type>{
   'browse_result': BrowseResult,
   'details_result': DetailsResult,
   'settings_result': SettingsResult,
+  'playback_info_result': PlaybackInfoResult,
+  'profile_image_result': ProfileImageResult,
   'error': ErrorMessage,
   'pong': Pong,
 };

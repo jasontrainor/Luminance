@@ -1,5 +1,56 @@
 import { Theme } from "theme.slint";
 import { ButtonVm, FocusButton, ChoicePanel, ChoiceVm, Icon, IconButton } from "components.slint";
+import { InfoRowVm } from "item.slint";
+
+// Playback info: technical details of what's playing, in a corner over the video.
+component InfoColumn inherits VerticalLayout {
+    in property <[InfoRowVm]> rows;
+    spacing: 1px * Theme.s;
+    width: 400px * Theme.s;
+    alignment: start;
+    for r in root.rows: HorizontalLayout {
+            padding-top: r.heading ? 8px * Theme.s : 0;
+            spacing: 10px * Theme.s;
+            if r.heading: Text {
+                text: r.label;
+                color: Theme.accent;
+                font-size: Theme.fs-tiny;
+                font-weight: 700;
+                letter-spacing: 1px * Theme.s;
+            }
+            if !r.heading: Text {
+                width: 150px * Theme.s;
+                text: r.label;
+                color: Theme.text-faint;
+                font-size: Theme.fs-tiny;
+                overflow: elide;
+            }
+            if !r.heading: Text {
+                horizontal-stretch: 1;
+                text: r.value;
+                color: Theme.text;
+                font-size: Theme.fs-tiny;
+                overflow: elide;
+            }
+    }
+}
+
+// Playback info: technical details of what's playing, in two columns over the video.
+component PlaybackInfo inherits Rectangle {
+    in property <[InfoRowVm]> left;
+    in property <[InfoRowVm]> right;
+    border-radius: Theme.radius;
+    background: #000000b8;
+    width: row.preferred-width;
+    height: row.preferred-height;
+    row := HorizontalLayout {
+        padding: 14px * Theme.s;
+        padding-top: 6px * Theme.s;
+        spacing: 24px * Theme.s;
+        InfoColumn { rows: root.left; }
+        InfoColumn { rows: root.right; }
+    }
+}
 
 
 // The sound preset as a labelled pill, since it's this player's own feature.
@@ -123,6 +174,9 @@ export component PlayerOverlay inherits Rectangle {
     in property <bool> skip-focused;
     in property <string> osd;            // short notice, e.g. "Volume 80%"
     in property <MeterVm> meter;
+    in property <bool> info-visible;
+    in property <[InfoRowVm]> info-rows;
+    in property <[InfoRowVm]> info-rows-right;
 
     callback control-hovered(int);
     callback control-clicked(int);
@@ -519,6 +573,14 @@ export component PlayerOverlay inherits Rectangle {
             font-size: 40px * Theme.s;
             transform-rotation: animation-tick() / 2ms * 1deg;
         }
+    }
+
+    if root.info-visible: PlaybackInfo {
+        x: Theme.pad * 0.5;
+        y: root.overlay-visible ? 130px * Theme.s : Theme.pad * 0.5;
+        animate y { duration: 200ms; }
+        left: root.info-rows;
+        right: root.info-rows-right;
     }
 
     if root.osd != "": Rectangle {

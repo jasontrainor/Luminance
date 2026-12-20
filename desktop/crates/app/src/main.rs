@@ -190,10 +190,20 @@ fn wire_callbacks(ui: &MainWindow) {
             with_app(move |a| a.nav(n));
         }
     });
+    ui.on_typed(|t| match crate::osk::typed_key(&t) {
+        Some(k) => {
+            with_app(move |a| a.osk_typed(k));
+            true
+        }
+        None => false,
+    });
     ui.on_player_wheel(|px| with_app(move |a| a.player_wheel(px)));
     ui.on_key_activity(|| with_app(|a| a.last_activity = std::time::Instant::now()));
     ui.on_activity(|| {
         with_app(|a| {
+            if a.screensaver_dismiss() {
+                return;
+            }
             a.last_activity = std::time::Instant::now();
             if a.screen == Screen::Player {
                 a.player_activity();

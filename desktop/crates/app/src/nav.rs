@@ -19,6 +19,8 @@ pub enum Nav {
     Settings,
     PrevTab,
     NextTab,
+    /// Playback info over the video.
+    Info,
 }
 
 impl Nav {
@@ -40,6 +42,7 @@ impl Nav {
             "settings" => Nav::Settings,
             "prev_tab" => Nav::PrevTab,
             "next_tab" => Nav::NextTab,
+            "info" => Nav::Info,
             _ => return None,
         })
     }

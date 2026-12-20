@@ -252,6 +252,15 @@ impl JellyfinClient {
         }
     }
 
+    /// After a rename: the session keeps the new name.
+    pub(crate) fn set_user_name(&self, name: &str) {
+        if let Ok(mut g) = self.inner.session.write()
+            && let Some(s) = g.as_mut()
+        {
+            s.user_name = name.to_string();
+        }
+    }
+
     pub(crate) fn token(&self) -> Option<String> {
         self.inner.session.read().ok().and_then(|s| s.as_ref().map(|s| s.access_token.clone()))
     }
@@ -564,6 +573,9 @@ impl JellyfinClient {
         }
         if !query.person_ids.is_empty() {
             q.push(("personIds", query.person_ids.join(",")));
+        }
+        if !query.studio_ids.is_empty() {
+            q.push(("studioIds", query.studio_ids.join("|")));
         }
         if !query.ids.is_empty() {
             q.push(("ids", query.ids.join(",")));
@@ -963,7 +975,7 @@ impl JellyfinClient {
     /// Image bytes (encoded JPEG/PNG/WebP), via an in-memory LRU (~64 MB) and the disk cache.
     pub async fn image_bytes(&self, item_id: &str, kind: ImageType, tag: Option<&str>, max_width: u32) -> Result<Arc<Vec<u8>>> {
         let url = self.image_url(item_id, kind, tag, max_width);
-        self.fetch_cached_bytes(&url).await
+        self.fetch_cached_bytes(&url, true).await
     }
 
     /// One trickplay sheet (`/Videos/{id}/Trickplay/{width}/{index}.jpg`): a grid of preview
@@ -976,10 +988,12 @@ impl JellyfinClient {
             urlencode_path(item_id),
             urlencode_path(media_source_id)
         );
-        self.fetch_cached_bytes(&url).await
+        self.fetch_cached_bytes(&url, true).await
     }
 
-    async fn fetch_cached_bytes(&self, url: &str) -> Result<Arc<Vec<u8>>> {
+    /// Bytes of `url`, through the memory and disk caches. `auth` sends the Jellyfin token
+    /// (only ever to the server itself).
+    pub(crate) async fn fetch_cached_bytes(&self, url: &str, auth: bool) -> Result<Arc<Vec<u8>>> {
         if let Some(b) = self.inner.images.lock().ok().and_then(|mut l| l.get(url)) {
             return Ok(b);
         }
@@ -994,15 +1008,13 @@ impl JellyfinClient {
             }
             return Ok(arc);
         }
-        let resp = self
-            .send(
-                self.inner
-                    .http
-                    .get(url)
-                    .header(reqwest::header::AUTHORIZATION, auth_header(&self.inner.device, self.token().as_deref()))
-                    .header(reqwest::header::ACCEPT, "image/*"),
-            )
-            .await?;
+        let mut rb = self.inner.http.get(url);
+        if auth {
+            rb = rb
+                .header(reqwest::header::AUTHORIZATION, auth_header(&self.inner.device, self.token().as_deref()))
+                .header(reqwest::header::ACCEPT, "image/*");
+        }
+        let resp = self.send(rb).await?;
         let bytes = resp.bytes().await.map_err(Error::from_reqwest)?.to_vec();
         if let Some(p) = &disk_path {
             let _ = write_atomic(p, &bytes).await;

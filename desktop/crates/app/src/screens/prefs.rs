@@ -504,6 +504,7 @@ impl App {
             "next-prompt" => self.settings.playback.next_prompt = value.into(),
             "still-watching" => self.settings.playback.still_watching_after = value.parse().unwrap_or(0),
             "bitrate" => self.settings.playback.max_bitrate_mbps = value.parse().unwrap_or(0),
+            "screensaver" => self.settings.screensaver_minutes = value.parse().unwrap_or(0),
             "quality" => self.settings.video.quality = value.into(),
             _ => {}
         }
@@ -516,11 +517,16 @@ impl App {
             "quick-connect" => self.start_quick_connect_approval(),
             "test-one" => self.speaker_test_play(arg.as_deref()),
             "update" => self.update_action(),
-            _ => {}
+            k => {
+                self.profile_action(k);
+            }
         }
     }
 
     pub(crate) fn settings_page_opened(&mut self, page: Page) {
+        if page == Page::Account {
+            self.load_me();
+        }
         if page == Page::Audio {
             self.audio_devices = self.player.audio_devices();
             self.refresh_audio_output();

@@ -207,6 +207,8 @@ impl App {
         // For running a test copy beside the real one.
         if let Some(port) = std::env::var("LUMINANCE_REMOTE_PORT").ok().and_then(|p| p.parse().ok()) {
             config.port = port;
+            // A test copy stays off the LAN's list, so phones don't offer it.
+            config.advertise_mdns = false;
         }
         let shared = self.remote_shared.clone();
         let images: Arc<dyn ImageSource> = Arc::new(Images(shared.clone()));
@@ -317,6 +319,13 @@ impl App {
             Event::Command(cmd) => self.remote_command(cmd),
             Event::Settings { page, change, reply } => {
                 let _ = reply.send(self.remote_settings(page, change));
+            }
+            Event::PlaybackInfo { reply } => {
+                let _ = reply.send(Ok(self.remote_playback_info()));
+            }
+            Event::SetProfileImage { bytes, content_type, reply } => {
+                // Answered when the server has it (or refused it).
+                self.set_profile_image(bytes, content_type, Some(reply));
             }
             Event::Browse { .. } | Event::Details { .. } => {}
         }

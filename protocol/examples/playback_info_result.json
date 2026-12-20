@@ -1,0 +1,51 @@
+{
+  "type": "playback_info_result",
+  "request_id": "r20",
+  "playing": true,
+  "title": "The Angry Beavers · S1E1",
+  "sections": [
+    {
+      "title": "Playback",
+      "rows": [
+        {
+          "label": "Method",
+          "value": "Direct play: the original file"
+        },
+        {
+          "label": "Container",
+          "value": "MKV"
+        },
+        {
+          "label": "Overall bitrate",
+          "value": "8.2 Mbit/s"
+        }
+      ]
+    },
+    {
+      "title": "Video",
+      "rows": [
+        {
+          "label": "Source codec",
+          "value": "H.265 (HEVC) · Main 10"
+        },
+        {
+          "label": "Decoder",
+          "value": "Hardware (nvdec)"
+        }
+      ]
+    },
+    {
+      "title": "Audio",
+      "rows": [
+        {
+          "label": "Codec",
+          "value": "Dolby Digital Plus (E-AC-3)"
+        },
+        {
+          "label": "Output",
+          "value": "Passthrough: the receiver decodes it"
+        }
+      ]
+    }
+  ]
+}

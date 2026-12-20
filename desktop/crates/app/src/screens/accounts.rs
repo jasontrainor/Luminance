@@ -75,6 +75,7 @@ impl App {
             current.as_ref().map(|s| s.server_url.clone()).unwrap_or_default(),
         )
         .in_section("Signed in")];
+        rows.extend(self.profile_rows());
         let others: Vec<Session> =
             load_accounts().into_iter().filter(|a| current.as_ref().is_none_or(|c| !same_account(a, c))).collect();
         for (i, a) in others.iter().enumerate() {

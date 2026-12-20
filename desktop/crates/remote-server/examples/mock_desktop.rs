@@ -669,6 +669,35 @@ async fn main() {
                         println!("details {item_id}");
                         let _ = reply.send(lib.details(&item_id));
                     }
+                    Event::PlaybackInfo { reply } => {
+                        use remote_server::{InfoRow, InfoSection, PlaybackInfoPage};
+                        let row = |l: &str, v: String| InfoRow { label: l.into(), value: v };
+                        let page = match &state.now_playing {
+                            Some(np) => PlaybackInfoPage {
+                                playing: true,
+                                title: np.title.clone(),
+                                sections: vec![
+                                    InfoSection {
+                                        title: "Playback".into(),
+                                        rows: vec![
+                                            row("Method", "Direct play: the original file".into()),
+                                            row("Position", format!("{:.0} s of {:.0} s", np.position, np.duration)),
+                                        ],
+                                    },
+                                    InfoSection {
+                                        title: "Video".into(),
+                                        rows: vec![row("Source codec", "H.264 (AVC) · High".into()), row("Decoder", "Hardware (mock)".into())],
+                                    },
+                                ],
+                            },
+                            None => PlaybackInfoPage::default(),
+                        };
+                        let _ = reply.send(Ok(page));
+                    }
+                    Event::SetProfileImage { bytes, content_type, reply } => {
+                        println!("profile image: {} bytes of {content_type}", bytes.len());
+                        let _ = reply.send(Ok("Profile picture changed (mock)".into()));
+                    }
                     Event::Command(cmd) => {
                         println!("command: {cmd:?}");
                         apply(&cmd, &mut state, &lib);
