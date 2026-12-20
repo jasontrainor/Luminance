@@ -299,8 +299,14 @@ impl App {
 
     /// Card for an item. Wide cards use a landscape thumb; posters use the primary image.
     pub fn card(&mut self, m: &Media, wide: bool) -> (CardVm, Option<ImageKey>) {
+        self.card_with(m, wide, true)
+    }
+
+    /// Like [`App::card`]; with `load` false the picture is used only if it's already
+    /// decoded, and nothing is downloaded (cards off screen).
+    pub fn card_with(&mut self, m: &Media, wide: bool, load: bool) -> (CardVm, Option<ImageKey>) {
         let key = if wide { m.thumb_key(560) } else { m.poster_key(360) };
-        let image = key.as_ref().and_then(|k| self.image(k));
+        let image = key.as_ref().and_then(|k| if load { self.image(k) } else { self.images.get(k) });
         let subtitle = if wide { m.wide_subtitle() } else { m.poster_subtitle() };
         (
             CardVm {

@@ -7,7 +7,7 @@ use crate::nav::Nav;
 use crate::screens::filters::{self, LibKind, LibraryView, Page, TopRow};
 use crate::{ChoiceVm, CardVm, GridState, Screen};
 use jellyfin_client::{ItemFilterValues, ItemsQuery, Source};
-use slint::{ComponentHandle, Image, ModelRc, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, VecModel, Model};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -188,6 +188,16 @@ impl App {
     }
 
     fn load_grid_page(&mut self, first: bool) {
+        self.load_grid(first, None);
+    }
+
+    /// Loads the items up to `index`, and a page past it.
+    fn load_grid_until(&mut self, index: u32) {
+        let have = self.grid.items.len() as u32;
+        self.load_grid(false, Some(index.saturating_sub(have) + PAGE));
+    }
+
+    fn load_grid(&mut self, first: bool, limit: Option<u32>) {
         let Some(client) = self.client.clone() else { return };
         if self.grid.loading {
             return;
@@ -196,6 +206,9 @@ impl App {
         let gen_ = self.grid.query_gen;
         let mut q = self.grid.query.clone();
         q.start = if first { 0 } else { self.grid.items.len() as u32 };
+        if let Some(l) = limit {
+            q.limit = Some(l);
+        }
         // Random order differs every time: a cached first page would be replaced at once.
         let random = q.sort_by.iter().any(|s| s == "Random");
         if first && !random {
@@ -287,16 +300,23 @@ impl App {
                 let g = ui.global::<GridState>();
                 g.set_jump(g.get_jump() + 1);
             }
+            // Its pictures first; the scroll report follows.
+            let cols = self.grid_columns();
+            let top = i - i % cols;
+            self.grid.visible = (top, top + cols * 4 - 1);
+            self.grid_load_images();
         } else {
+            // Everything up to it in one request, rather than a page at a time.
             self.grid.jump_to = Some(i);
-            self.load_grid_page(false);
+            self.load_grid_until(i as u32);
         }
     }
 
     pub(crate) fn append_grid(&mut self, items: Vec<Media>, total: u32) {
         let wide = self.grid_wide();
         for m in items {
-            let (c, k) = self.card(&m, wide);
+            // Pictures load as cards come on screen (see `grid_load_images`).
+            let (c, k) = self.card_with(&m, wide, false);
             self.grid.model.push(c);
             self.grid.keys.push(k);
             self.grid.items.push(m);
@@ -310,6 +330,31 @@ impl App {
             && !self.grid.loading
         {
             self.jump_to_card(i);
+        }
+        self.grid_load_images();
+    }
+
+    /// Starts loading the pictures of the cards on screen and a few lines either side,
+    /// nearest first, so a long grid doesn't queue hundreds of downloads ahead of them.
+    pub(crate) fn grid_load_images(&mut self) {
+        let cols = self.grid_columns();
+        let n = self.grid.items.len() as i32;
+        let (first, last) = self.grid.visible;
+        // Before the first report (or right after a jump) go by the focused card.
+        let (first, last) = if last <= 0 { (self.grid.focus.max(0), self.grid.focus.max(0) + cols * 4) } else { (first, last) };
+        let from = (first - cols * 2).max(0);
+        let to = (last + cols * 3).min(n - 1);
+        let mut order: Vec<i32> = (first.max(0)..=last.min(n - 1)).collect();
+        order.extend((last + 1..=to).chain((from..first).rev()));
+        for i in order {
+            let i = i as usize;
+            let Some(key) = self.grid.keys.get(i).cloned().flatten() else { continue };
+            if self.grid.model.row_data(i).is_some_and(|c| c.has_image) {
+                continue;
+            }
+            if let Some(img) = self.image(&key) {
+                App::patch_cards(&self.grid.model, &self.grid.keys, &key, &img);
+            }
         }
     }
 
@@ -633,6 +678,7 @@ impl App {
     /// The UI reports which cards are on screen after scrolling.
     pub fn grid_scrolled(&mut self, first: i32, last: i32) {
         self.grid.visible = (first, last);
+        self.grid_load_images();
         let n = self.grid.items.len() as i32;
         let cols = self.grid_columns();
         if !self.grid.search && (self.grid.items.len() as u32) < self.grid.total && last + cols * 3 >= n {
