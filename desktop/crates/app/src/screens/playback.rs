@@ -173,6 +173,8 @@ impl App {
             .and_then(|k| self.preset_from_key(k))
             .or_else(|| self.preset_from_key(&self.settings.default_audio_preset))
             .unwrap_or_default();
+        // What's known of the show's loudness, so a preset starts near the right level.
+        self.player.set_typical_loudness(self.settings.loudness.get(&preset_key).map(|l| l.lufs));
         // Levelling first, so the chain is built once.
         let _ = self.player.set_level_gain(self.show_level_gain(&preset_key));
         if let Err(e) = self.player.set_audio_preset(preset) {

@@ -19,6 +19,12 @@ const MIN_READINGS: usize = 120;
 const MEMORY: u32 = 4;
 /// After a rebuild the meters need their 3-second window filled before readings mean anything.
 const SETTLE: Duration = Duration::from_millis(3500);
+/// Readings (seconds) the loudness match compares: long enough to span a scene's dialogue.
+const MATCH_WINDOW: usize = 45;
+/// Readings needed before the match moves from its starting estimate.
+const MATCH_MIN: usize = 8;
+/// Most the match gain moves per reading, in dB, so it drifts rather than jumps.
+const MATCH_STEP: f32 = 0.5;
 
 #[derive(Default)]
 pub struct LoudnessLog {
@@ -26,10 +32,36 @@ pub struct LoudnessLog {
     pub original: Vec<f32>,
     /// The same for what comes out, since the sound settings last changed.
     pub heard: Vec<f32>,
+    /// What comes out before the match gain (heard minus the match gain at the time).
+    processed: Vec<f32>,
     last_reading: Option<Instant>,
     /// Meter age at the last tick: when it goes down, the chain was rebuilt.
     last_age: Duration,
     pub latest: Option<Loudness>,
+}
+
+/// Median of the latest readings above silence: the level most of the sound sits at, which
+/// in TV and film is dialogue.
+fn typical(readings: &[f32]) -> Option<f32> {
+    let mut v: Vec<f32> = readings[readings.len().saturating_sub(MATCH_WINDOW)..]
+        .iter()
+        .copied()
+        .filter(|r| *r > -70.0)
+        .collect();
+    if v.len() < MATCH_MIN {
+        return None;
+    }
+    v.sort_by(f32::total_cmp);
+    Some(v[v.len() / 2])
+}
+
+/// The match gain that puts a preset's typical level where the original's would be heard
+/// (with `level_gain`): the presets change how even the sound is, not how loud.
+fn match_target(original: &[f32], processed: &[f32], level_gain: f32) -> Option<f32> {
+    // The same seconds of both: processed only goes back to the last preset change.
+    let n = processed.len().min(original.len());
+    let wanted = typical(&original[original.len() - n..])? + level_gain;
+    Some(wanted - typical(processed)?)
 }
 
 /// Bar length for a momentary reading: -50 LUFS (near silence) to -5 (very loud).
@@ -63,6 +95,7 @@ impl App {
         if age < log.last_age {
             // New preset, gain or track: what comes out is a different sound now.
             log.heard.clear();
+            log.processed.clear();
         }
         log.last_age = age;
         log.latest = reading;
@@ -75,6 +108,23 @@ impl App {
             log.last_reading = Some(Instant::now());
             log.original.push(r.in_short);
             log.heard.push(r.out_short);
+            log.processed.push(r.out_short - self.player.match_db());
+            let typical = typical(&log.original);
+            self.player.set_typical_loudness(typical);
+            if let Some(target) = match_target(&log.original, &log.processed, self.player.level_gain())
+                && self.player.audio_preset().matches_loudness()
+            {
+                let now = self.player.match_db();
+                let _ = self.player.set_match_db(now + (target - now).clamp(-MATCH_STEP, MATCH_STEP));
+                if log.heard.len() % 10 == 0 {
+                    crate::app::timing(&format!(
+                        "loudness match: original {:.1}, heard {:.1}, match {:+.1} dB",
+                        typical.unwrap_or(f32::NAN),
+                        self::typical(&log.heard).unwrap_or(f32::NAN),
+                        self.player.match_db()
+                    ));
+                }
+            }
         }
         self.sync_meter();
     }
@@ -130,7 +180,7 @@ impl App {
                     if l.plays == 1 { "play" } else { "plays" }
                 ),
                 Some(l) if player::level_gain(l.lufs) > 0.0 => {
-                    "This show is quiet · Original keeps it as made; a sound preset raises it".into()
+                    "This show is mixed quietly · it plays as made; raise the volume if needed".into()
                 }
                 Some(_) => "This show is already at an even level".into(),
                 None => "Learning how loud this show is, for next time".into(),
@@ -151,6 +201,21 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn match_follows_typical_level() {
+        // A preset 8 dB louder than the original most of the time, with loud moments.
+        let original: Vec<f32> = (0..60).map(|i| if i % 10 == 0 { -12.0 } else { -27.0 }).collect();
+        let processed: Vec<f32> = original.iter().map(|v| if *v > -20.0 { v + 2.0 } else { v + 8.0 }).collect();
+        assert_eq!(match_target(&original, &processed, 0.0), Some(-8.0));
+        assert_eq!(match_target(&original, &processed, -3.0), Some(-11.0));
+        // Only the readings since the preset changed count.
+        let mut longer = vec![-10.0; 100];
+        longer.extend(&original);
+        assert_eq!(match_target(&longer, &processed, 0.0), Some(-8.0));
+        assert_eq!(match_target(&original, &processed[..3], 0.0), None);
+        assert_eq!(typical(&[-80.0; 20]), None);
+    }
 
     #[test]
     fn meter_text() {

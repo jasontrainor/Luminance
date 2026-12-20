@@ -146,33 +146,82 @@ impl AudioPreset {
         }
     }
 
-    /// The part of a show's levelling gain this preset applies. Original only turns a loud
-    /// show down: raising one would need a limiter to stop it clipping, and a limiter
-    /// squashes the loud moments, so the sound would no longer be the original.
+    /// The part of a show's levelling gain you hear. Levelling only turns loud shows down:
+    /// raising a quiet one would need a limiter to stop it clipping, and a limiter squashes
+    /// the loud moments.
     pub fn level_gain(&self, gain_db: f32) -> f32 {
-        if *self == AudioPreset::Off { gain_db.min(0.0) } else { gain_db }
+        let _ = self;
+        gain_db.min(0.0)
+    }
+
+    /// Whether this preset's output is steered back to the original's typical loudness, so
+    /// choosing it changes how even the sound is, not how loud. Custom keeps the user's makeup.
+    pub fn matches_loudness(&self) -> bool {
+        matches!(self, AudioPreset::Normalize | AudioPreset::Night | AudioPreset::DialogBoost)
+    }
+
+    /// Gain before the preset. A matched preset takes the whole levelling gain, so its
+    /// fixed thresholds see shows at an even level; the match stage takes the volume back.
+    fn input_gain(&self, gain_db: f32) -> f32 {
+        if self.matches_loudness() { gain_db } else { self.level_gain(gain_db) }
+    }
+
+    /// Typical (median short-term) loudness this preset puts out for input at `lufs`, before
+    /// the match stage. Measured on TV episodes at -16 and -27 LUFS.
+    fn expected_out(&self, lufs: f32) -> f32 {
+        match self {
+            AudioPreset::Normalize => -13.5,
+            AudioPreset::Night => -14.9 + 0.345 * (lufs + 16.0),
+            AudioPreset::DialogBoost => -15.5 + 0.51 * (lufs + 16.0),
+            _ => lufs,
+        }
+    }
+
+    /// The match gain to start from, for a show whose typical loudness is `typical_lufs`,
+    /// until readings of what comes out refine it.
+    pub fn initial_match(&self, typical_lufs: f32, gain_db: f32) -> f32 {
+        if !self.matches_loudness() {
+            return 0.0;
+        }
+        let input = typical_lufs + self.input_gain(gain_db);
+        let wanted = typical_lufs + self.level_gain(gain_db);
+        (wanted - self.expected_out(input)).clamp(MATCH_MIN_DB, MATCH_MAX_DB)
     }
 
     /// The full `af` chain: a loudness meter on the original sound, the show's levelling gain,
-    /// this preset, and a second meter on what comes out. The meters pass audio through
-    /// untouched; mpv reports their readings as `af-metadata/<label>`.
-    pub fn metered_af(&self, channel_layout: &str, gain_db: f32) -> String {
-        let gain_db = self.level_gain(gain_db);
+    /// this preset, the match stage (matched presets), and a second meter on what comes out.
+    /// The meters pass audio through untouched; mpv reports their readings as
+    /// `af-metadata/<label>`.
+    pub fn metered_af(&self, channel_layout: &str, gain_db: f32, match_db: f32) -> String {
+        let gain_db = self.input_gain(gain_db);
         let mut stages: Vec<String> = Vec::new();
         if gain_db.abs() >= 0.1 {
             stages.push(format!("volume={gain_db:.1}dB"));
         }
-        if let Some(graph) = self.filter_graph(channel_layout) {
+        let graph = self.filter_graph(channel_layout);
+        let matched = self.matches_loudness() && graph.is_some();
+        if let Some(graph) = graph {
+            // A matched preset's limiter moves after the match gain.
+            let graph = if matched { graph.trim_end_matches(LIMITER).trim_end_matches(',').to_string() } else { graph };
             stages.push(graph);
         }
         let mut chain = format!("@{METER_IN}:lavfi=[{METER}]");
         if !stages.is_empty() {
             let _ = write!(chain, ",@luminance-fx:lavfi=[{}]", stages.join(","));
         }
+        if matched {
+            let _ = write!(chain, ",@{MATCH}:lavfi=[volume={match_db:.1}dB,{LIMITER}]");
+        }
         let _ = write!(chain, ",@{METER_OUT}:lavfi=[{METER}]");
         chain
     }
 }
+
+/// mpv filter label of the match stage, whose gain changes with `af-command` while playing.
+pub const MATCH: &str = "luminance-match";
+/// Range of the match gain, in dB.
+pub const MATCH_MIN_DB: f32 = -24.0;
+pub const MATCH_MAX_DB: f32 = 12.0;
 
 /// EBU R128 loudness meter that only reports, as frame metadata (`lavfi.r128.M`, `.S`, …).
 const METER: &str = "ebur128=metadata=1:framelog=quiet";
@@ -340,18 +389,35 @@ mod tests {
 
     #[test]
     fn metered_chain_has_meters_gain_and_limiter() {
-        let off = AudioPreset::Off.metered_af("stereo", 0.0);
+        let off = AudioPreset::Off.metered_af("stereo", 0.0, 0.0);
         assert_eq!(off.matches("ebur128").count(), 2);
         assert!(!off.contains("volume="));
         // Original never raises (that would need a limiter), only lowers.
-        let raised = AudioPreset::Off.metered_af("stereo", 3.5);
+        let raised = AudioPreset::Off.metered_af("stereo", 3.5, 0.0);
         assert!(!raised.contains("volume=") && !raised.contains("alimiter"), "{raised}");
-        let lowered = AudioPreset::Off.metered_af("stereo", -3.5);
+        let lowered = AudioPreset::Off.metered_af("stereo", -3.5, 0.0);
         assert!(lowered.contains("volume=-3.5dB]") && !lowered.contains("alimiter"), "{lowered}");
-        let normal = AudioPreset::Normalize.metered_af("stereo", 3.5);
-        assert!(normal.contains("volume=3.5dB,dynaudnorm"), "{normal}");
-        let night = AudioPreset::Night.metered_af("5.1", -2.0);
-        assert!(night.contains("volume=-2.0dB,acompressor"), "{night}");
+        // Matched presets: full gain in, then the match gain and the limiter in their own stage.
+        let night = AudioPreset::Night.metered_af("5.1", 3.5, -6.0);
+        assert!(night.contains("[volume=3.5dB,acompressor"), "{night}");
+        assert!(night.contains("makeup=10dB],@luminance-match:lavfi=[volume=-6.0dB,alimiter"), "{night}");
+        assert_eq!(night.matches("alimiter").count(), 1);
+        let custom = AudioPreset::Custom(CompressorParams::NIGHT).metered_af("stereo", 3.5, 0.0);
+        assert!(!custom.contains("luminance-match") && !custom.contains("volume=3.5"), "{custom}");
+    }
+
+    #[test]
+    fn initial_match_keeps_the_original_level() {
+        // A quiet show: the presets' makeup would raise it, so the match takes it back down.
+        for p in [AudioPreset::Normalize, AudioPreset::Night, AudioPreset::DialogBoost] {
+            let m = p.initial_match(-27.0, 0.0);
+            assert!(m < -4.0, "{p:?} {m}");
+            assert!((p.expected_out(-27.0) + m - -27.0).abs() < 0.01);
+        }
+        // Levelling a loud show down applies to presets too.
+        let m = AudioPreset::Night.initial_match(-14.0, -6.0);
+        assert!((AudioPreset::Night.expected_out(-20.0) + m - -20.0).abs() < 0.01);
+        assert_eq!(AudioPreset::Off.initial_match(-27.0, 0.0), 0.0);
     }
 
     #[test]

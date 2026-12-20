@@ -138,6 +138,10 @@ pub struct Player {
     preset: Cell<AudioPreset>,
     /// The show's levelling gain in dB, applied before the preset.
     gain_db: Cell<f32>,
+    /// Gain after a matched preset that brings it back to the original's loudness, in dB.
+    match_db: Cell<f32>,
+    /// Typical short-term loudness of what's playing (LUFS), when known.
+    typical: Cell<Option<f32>>,
     /// Layout the current `af` chain was built for, so a track change can rebuild it.
     applied_layout: RefCell<String>,
     /// When the chain was last rebuilt (the meters start over).
@@ -172,6 +176,8 @@ impl Player {
             mpv: Box::leak(Box::new(mpv)),
             preset: Cell::new(AudioPreset::Off),
             gain_db: Cell::new(0.0),
+            match_db: Cell::new(0.0),
+            typical: Cell::new(None),
             applied_layout: RefCell::new(String::new()),
             chain_built: Cell::new(std::time::Instant::now()),
         })
@@ -274,7 +280,39 @@ impl Player {
     /// Switches the audio chain immediately, even mid-playback.
     pub fn set_audio_preset(&self, preset: AudioPreset) -> Result<(), MpvError> {
         self.preset.set(preset);
+        self.reset_match();
         self.apply_audio_chain(&self.channel_layout())
+    }
+
+    /// Starts the match gain from an estimate for the current preset and show.
+    fn reset_match(&self) {
+        // Unknown loudness: assume a quiet mix, where the presets raise the most.
+        let typical = self.typical.get().unwrap_or(-24.0);
+        self.match_db.set(self.preset.get().initial_match(typical, self.gain_db.get()));
+    }
+
+    /// The typical loudness of what's playing, for the next preset's starting match gain.
+    pub fn set_typical_loudness(&self, lufs: Option<f32>) {
+        self.typical.set(lufs);
+    }
+
+    /// The match gain in effect, in dB (0 for presets that aren't matched).
+    pub fn match_db(&self) -> f32 {
+        if self.preset.get().matches_loudness() { self.match_db.get() } else { 0.0 }
+    }
+
+    /// Changes the match gain while playing, without rebuilding the chain.
+    pub fn set_match_db(&self, db: f32) -> Result<(), MpvError> {
+        let db = db.clamp(crate::audio::MATCH_MIN_DB, crate::audio::MATCH_MAX_DB);
+        if !self.preset.get().matches_loudness() || (self.match_db.get() - db).abs() < 0.05 {
+            return Ok(());
+        }
+        self.match_db.set(db);
+        if *self.applied_layout.borrow() == "spdif" {
+            return Ok(());
+        }
+        // Aimed at the volume filter only: the limiter in the same stage would refuse it.
+        self.mpv.command("af-command", &[crate::audio::MATCH, "volume", &format!("{db:.2}dB"), "volume"])
     }
 
     /// The levelling gain in effect, in dB (the current preset may apply only part of it).
@@ -288,6 +326,7 @@ impl Player {
             return Ok(());
         }
         self.gain_db.set(db);
+        self.reset_match();
         self.apply_audio_chain(&self.channel_layout())
     }
 
@@ -343,7 +382,7 @@ impl Player {
     }
 
     fn apply_audio_chain(&self, layout: &str) -> Result<(), MpvError> {
-        let af = if layout == "spdif" { String::new() } else { self.preset.get().metered_af(layout, self.gain_db.get()) };
+        let af = if layout == "spdif" { String::new() } else { self.preset.get().metered_af(layout, self.gain_db.get(), self.match_db.get()) };
         self.mpv.set_property("af", af.as_str())?;
         *self.applied_layout.borrow_mut() = layout.to_string();
         self.chain_built.set(std::time::Instant::now());
@@ -442,7 +481,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let wav = dir.join("tone.wav");
         let ok = std::process::Command::new("ffmpeg")
-            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=8", "-ac", "2"])
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=20", "-ac", "2"])
             .arg(&wav)
             .status()
             .is_ok_and(|s| s.success());
@@ -465,11 +504,18 @@ mod tests {
                 break;
             }
         }
-        let _ = std::fs::remove_dir_all(&dir);
         let l = got.expect("no meter readings");
-        // ffmpeg's sine is at 1/8 scale: about -21.7 LUFS. Night's makeup gain raises it.
+        // ffmpeg's sine is at 1/8 scale: about -21.7 LUFS.
         assert!((l.in_short + 21.7).abs() < 1.0, "{l:?}");
-        assert!(l.out_short > l.in_short + 3.0, "{l:?}");
+        // Night's makeup raises it; the match stage takes most of that back from the start.
+        assert!(p.match_db() < -3.0, "{}", p.match_db());
+        let before = l.out_short - l.in_short;
+        // The match gain changes while playing.
+        p.set_match_db(p.match_db() + 6.0).unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        let after = p.loudness().map(|l| l.out_short - l.in_short).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!((after - before - 6.0).abs() < 1.0, "before {before} after {after}");
     }
 
     /// Every option the app's settings set must be accepted by mpv, or the setting would
