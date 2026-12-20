@@ -6,3 +6,14 @@ members = ["crates/*"]
 edition = "2024"
 version = "0.2.3"
 license = "MIT"
+
+# Keep the build cache small (it reached 51 GB): test and check builds carry no debug info for
+# libraries and only file:line tables for our own code (enough for backtraces), and the
+# incremental cache, which only ever grows, is off. tools/trim_build.sh clears what's left
+# if it still grows past its limit.
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
+
+[profile.dev.package."*"]
+debug = false

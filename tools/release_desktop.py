@@ -90,6 +90,7 @@ def main():
     text = re.sub(r'(?m)^(\[workspace\.package\][^\[]*?^version = )"[^"]*"', rf'\1"{version}"', text)
     open(cargo, "w").write(text)
 
+    run(os.path.join(ROOT, "tools", "trim_build.sh"))
     run("cargo", "build", "--release", "-p", "app", cwd=DESKTOP)
     binary = os.path.join(DESKTOP, "target", "release", "luminance")
     archive = pack(version, binary)
