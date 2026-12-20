@@ -174,6 +174,8 @@ impl App {
         let Some(client) = self.client.clone() else { return };
         self.spawn(async move { client.item(&item_id, Source::Network).await }, move |app, r| {
             if let Ok(item) = r {
+                // The group's queue decides what follows, not the show's episodes.
+                app.queued_after = Some(None);
                 app.play_media_from(&Media::from(&item), start, Vec::new(), None);
             }
         });

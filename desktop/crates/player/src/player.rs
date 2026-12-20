@@ -195,6 +195,8 @@ impl Player {
     pub fn load_at(&self, url: &str, start: f64) -> Result<(), MpvError> {
         let start = if start > 0.0 { format!("{start:.3}") } else { "none".into() };
         self.mpv.set_property("start", start.as_str())?;
+        // keep-open pauses at the end of a file, and the pause would carry over to this one.
+        self.mpv.set_property("pause", false)?;
         self.mpv.command("loadfile", &[url, "replace"])
     }
 

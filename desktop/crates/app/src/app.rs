@@ -89,6 +89,8 @@ pub struct App {
     pub refresh_switched: Option<crate::display::Switched>,
     /// Episodes played one after another with no button pressed (for "still watching?").
     pub autoplay_streak: u32,
+    /// Set while the next item of a queue starts: the series of the one before it, if any.
+    pub queued_after: Option<Option<String>>,
     pub sub_search: crate::screens::player_more::SubSearch,
     /// The user's libraries, as last fetched.
     pub libraries: Vec<Media>,
@@ -185,6 +187,7 @@ impl App {
             speaker_last_playing: None,
             refresh_switched: None,
             autoplay_streak: 0,
+            queued_after: None,
             sub_search: Default::default(),
             libraries: Vec::new(),
             quick_code: String::new(),

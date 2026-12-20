@@ -152,6 +152,15 @@ impl App {
     /// Plays `m` from `start_at` seconds; `version` picks a media source.
     pub fn play_media_from(&mut self, m: &Media, start_at: f64, queue: Vec<String>, version: Option<String>) {
         let Some(client) = self.client.clone() else { return };
+        // An episode with nothing after it: the rest of its show follows. Not after a
+        // playlist's other items, which end where the playlist does.
+        let queued_after = self.queued_after.take();
+        if queue.is_empty()
+            && m.kind == "Episode"
+            && queued_after.is_none_or(|prev| prev.is_some() && prev == m.series_id)
+        {
+            self.queue_rest_of_series(m);
+        }
         // A version or quality change continues the same item with the same settings.
         let mut same_item = false;
         if let Some(old) = self.playback.take() {
@@ -450,6 +459,20 @@ impl App {
         self.back();
     }
 
+    /// Fills the queue of an episode that started without one (resumed from Continue
+    /// Watching, its own page or the phone) with the episodes after it, across seasons.
+    fn queue_rest_of_series(&mut self, m: &Media) {
+        let (Some(client), Some(series)) = (self.client.clone(), m.series_id.clone()) else { return };
+        let id = m.id.clone();
+        self.spawn(async move { client.episodes(&series, None, Source::Network).await }, move |app, r| {
+            let Ok(eps) = r else { return };
+            let Some(at) = eps.iter().position(|e| e.id == id) else { return };
+            if let Some(pb) = app.playback.as_mut().filter(|pb| pb.media.id == id && pb.queue.is_empty()) {
+                pb.queue = eps[at + 1..].iter().map(|e| e.id.clone()).collect();
+            }
+        });
+    }
+
     pub(crate) fn play_next_in_queue(&mut self) {
         let Some(pb) = self.playback.take() else { return };
         self.mpris_send(MprisUpdate::Stopped);
@@ -465,8 +488,12 @@ impl App {
         }
         let next = queue.remove(0);
         let Some(client) = self.client.clone() else { return };
+        let series = pb.media.series_id.clone();
         self.spawn(async move { client.item(&next, Source::Network).await }, move |app, r| match r {
-            Ok(item) => app.play_media(&Media::from(&item), false, queue),
+            Ok(item) => {
+                app.queued_after = Some(series);
+                app.play_media(&Media::from(&item), false, queue)
+            }
             Err(e) => {
                 app.notify(format!("Couldn't start the next episode: {e}"));
                 let _ = app.player.stop();
