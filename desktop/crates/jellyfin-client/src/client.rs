@@ -565,10 +565,17 @@ impl JellyfinClient {
         if !query.person_ids.is_empty() {
             q.push(("personIds", query.person_ids.join(",")));
         }
-        q.push(("fields", LIST_FIELDS.into()));
+        if !query.ids.is_empty() {
+            q.push(("ids", query.ids.join(",")));
+        }
+        q.push(("fields", query.fields.clone().unwrap_or_else(|| LIST_FIELDS.into())));
         q.push(("enableUserData", "true".into()));
         q.push(("enableTotalRecordCount", "true".into()));
-        Self::image_query(&mut q);
+        if query.no_images {
+            q.push(("enableImages", "false".into()));
+        } else {
+            Self::image_query(&mut q);
+        }
         self.get_cached("/Items", q, source, |r: QueryResult<Item>| ItemsPage {
             items: r.items,
             total: r.total_record_count,

@@ -58,9 +58,18 @@ pub struct RowDef {
 /// Rows in the user's order: the ones they arranged first, then the rest in the usual order.
 /// Upcoming and Favourites start hidden; rows of hidden libraries are left out.
 pub fn home_layout(prefs: &HomeSettings, views: &[Media]) -> Vec<RowDef> {
+    let suggestion = |key: &str| {
+        crate::screens::suggest::ROWS
+            .iter()
+            .find(|(k, ..)| *k == key)
+            .map(|(k, t, shown)| RowDef { key: k.to_string(), title: t.to_string(), shown: *shown })
+            .unwrap()
+    };
     let mut defaults: Vec<RowDef> = vec![
         RowDef { key: "resume".into(), title: "Continue Watching".into(), shown: true },
         RowDef { key: "nextup".into(), title: "Next Up".into(), shown: true },
+        suggestion("suggest:because"),
+        suggestion("suggest:picked"),
         RowDef { key: "upcoming".into(), title: "Upcoming episodes".into(), shown: false },
         RowDef { key: "favourites".into(), title: "Favourites".into(), shown: false },
     ];
@@ -68,6 +77,9 @@ pub fn home_layout(prefs: &HomeSettings, views: &[Media]) -> Vec<RowDef> {
         if is_video_library(&v.collection_type) && v.collection_type != "musicvideos" && !prefs.hidden_libraries.contains(&v.id) {
             defaults.push(RowDef { key: format!("latest:{}", v.id), title: format!("Latest in {}", v.name), shown: true });
         }
+    }
+    for key in ["mood:short", "mood:rated", "mood:fresh", "mood:again"] {
+        defaults.push(suggestion(key));
     }
     let mut out: Vec<RowDef> = Vec::new();
     for p in &prefs.rows {
@@ -91,6 +103,10 @@ pub async fn fetch_home(client: JellyfinClient, source: Source, prefs: HomeSetti
     for (i, row) in layout.iter().enumerate() {
         let (c, key) = (client.clone(), row.key.clone());
         jobs.spawn(async move {
+            if key.starts_with("mood:") || key.starts_with("suggest:") {
+                let (title, items) = crate::screens::suggest::row(&c, &key, source).await.unwrap_or_default();
+                return (i, title, items.iter().map(Media::from).collect::<Vec<_>>());
+            }
             let items = match key.as_str() {
                 "resume" => c.resume(24, source).await,
                 "nextup" => c.next_up(24, source).await,
@@ -112,22 +128,22 @@ pub async fn fetch_home(client: JellyfinClient, source: Source, prefs: HomeSetti
                     None => Ok(Vec::new()),
                 },
             };
-            (i, items.map(|v| v.iter().map(Media::from).collect::<Vec<_>>()).unwrap_or_default())
+            (i, None, items.map(|v| v.iter().map(Media::from).collect::<Vec<_>>()).unwrap_or_default())
         });
     }
-    let mut got: Vec<(usize, Vec<Media>)> = Vec::new();
+    let mut got: Vec<(usize, Option<String>, Vec<Media>)> = Vec::new();
     while let Some(Ok(r)) = jobs.join_next().await {
         got.push(r);
     }
-    got.sort_by_key(|(i, _)| *i);
+    got.sort_by_key(|(i, ..)| *i);
     let resume_ids: Vec<String> = layout
         .iter()
         .position(|r| r.key == "resume")
-        .and_then(|i| got.iter().find(|(j, _)| *j == i))
-        .map(|(_, items)| items.iter().map(|m| m.id.clone()).collect())
+        .and_then(|i| got.iter().find(|(j, ..)| *j == i))
+        .map(|(_, _, items)| items.iter().map(|m| m.id.clone()).collect())
         .unwrap_or_default();
     let mut rows = Vec::new();
-    for (i, mut items) in got {
+    for (i, title, mut items) in got {
         let def = &layout[i];
         if def.key == "nextup" {
             // Don't repeat what's already in Continue Watching.
@@ -137,7 +153,7 @@ pub async fn fetch_home(client: JellyfinClient, source: Source, prefs: HomeSetti
             continue;
         }
         let wide = matches!(def.key.as_str(), "resume" | "nextup" | "upcoming");
-        rows.push((def.key.clone(), def.title.clone(), wide, items));
+        rows.push((def.key.clone(), title.unwrap_or_else(|| def.title.clone()), wide, items));
     }
     Ok(HomeFetch { views, rows })
 }

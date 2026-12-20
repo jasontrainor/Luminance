@@ -136,7 +136,8 @@ def build_library():
             "LocalTrailerCount": 1 if n == 0 else 0, "SpecialFeatureCount": 2 if n == 0 else 0,
             "RemoteTrailers": [{"Url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Name": "Official trailer"}] if n == 0 else [],
             "UserData": {"Played": n == 5, "PlaybackPositionTicks": int(200 * TICKS) if n == 1 else 0,
-                         "PlayedPercentage": 30.0 if n == 1 else None, "IsFavorite": n == 2},
+                         "PlayedPercentage": 30.0 if n == 1 else None, "IsFavorite": n == 2,
+                         "LastPlayedDate": "2026-12-01T20:00:00Z" if n == 5 else None},
         }, movies["Id"])
     shows_data = [("The Angry Beavers", 1997, 7.6, "TV-Y7", "Two beaver brothers leave home and set up a bachelor pad in the woods."),
                   ("Lodge Life", 2020, 7.0, "TV-G", "Life, chores and chaos in the biggest lodge on the river."),
@@ -165,7 +166,8 @@ def build_library():
                      "ParentBackdropItemId": sid, "ParentBackdropImageTags": [f"b{s_n + 6}"],
                      "SeriesPrimaryImageTag": f"p{s_n + 6}", "ParentThumbItemId": sid, "ParentThumbImageTag": f"t{s_n + 6}",
                      "UserData": {"Played": played, "PlaybackPositionTicks": pos,
-                                  "PlayedPercentage": 45.0 if pos else None}}, se_id)
+                                  "PlayedPercentage": 45.0 if pos else None,
+                                  "LastPlayedDate": f"2026-12-{season * 6 + ep:02d}T20:00:00Z" if played else None}}, se_id)
 
 
 def add_many(count):
@@ -187,7 +189,8 @@ def add_many(count):
             "Genres": rnd.sample(genres, 2), "Tags": ["Kids"] if n % 5 == 0 else [],
             "ImageTags": image_tags(n % 12), "BackdropImageTags": [f"b{n % 12}"], "IsFolder": False,
             "MediaType": "Video", "DateCreated": f"2026-{rnd.randint(1, 12):02d}-{rnd.randint(1, 28):02d}T00:00:00Z",
-            "UserData": {"Played": n % 4 == 0, "PlaybackPositionTicks": 0, "IsFavorite": n % 7 == 0, "PlayCount": n % 4},
+            "UserData": {"Played": n % 4 == 0, "PlaybackPositionTicks": 0, "IsFavorite": n % 7 == 0, "PlayCount": n % 4,
+                         "LastPlayedDate": f"2026-11-{n % 28 + 1:02d}T20:00:00Z" if n % 4 == 0 else None},
         }, movies)
 
 
@@ -205,6 +208,9 @@ def apply_filters(items, q):
         items = [i for i in items if ud(i).get("IsFavorite")]
     if "IsResumable" in flt:
         items = [i for i in items if ud(i).get("PlaybackPositionTicks")]
+    if arg("ids"):
+        want = set(arg("ids").split(","))
+        items = [i for i in items if i["Id"] in want]
     if arg("genres"):
         want = set(arg("genres").split("|"))
         items = [i for i in items if want & set(i.get("Genres", []))]
@@ -230,7 +236,8 @@ def apply_filters(items, q):
     keys = {"SortName": lambda i: i["Name"].lower(), "CommunityRating": lambda i: i.get("CommunityRating") or 0,
             "DateCreated": lambda i: i.get("DateCreated", ""), "ProductionYear": lambda i: i.get("ProductionYear") or 0,
             "PremiereDate": lambda i: i.get("ProductionYear") or 0, "Runtime": lambda i: i.get("RunTimeTicks") or 0,
-            "OfficialRating": lambda i: i.get("OfficialRating") or "", "PlayCount": lambda i: ud(i).get("PlayCount") or 0}
+            "OfficialRating": lambda i: i.get("OfficialRating") or "", "PlayCount": lambda i: ud(i).get("PlayCount") or 0,
+            "DatePlayed": lambda i: ud(i).get("LastPlayedDate") or ""}
     if sort == "Random":
         import random
         random.shuffle(items)

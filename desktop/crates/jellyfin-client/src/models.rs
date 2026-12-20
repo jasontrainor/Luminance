@@ -117,6 +117,8 @@ pub struct UserData {
     pub unplayed_item_count: Option<i32>,
     /// Number of times played.
     pub play_count: Option<i32>,
+    /// When last played (ISO 8601).
+    pub last_played_date: Option<String>,
 }
 
 /// A cast or crew member.
@@ -821,6 +823,12 @@ pub struct ItemsQuery {
     pub person_ids: Vec<String>,
     /// Names sorting at or after this (sort name).
     pub name_starts_with_or_greater: Option<String>,
+    /// Only these items.
+    pub ids: Vec<String>,
+    /// Extra fields instead of the usual list fields (None keeps the usual ones).
+    pub fields: Option<String>,
+    /// Leave images out (for lookups whose results aren't shown).
+    pub no_images: bool,
 }
 
 /// The values a library's items use, for building filter choices.

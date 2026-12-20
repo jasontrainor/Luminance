@@ -16,5 +16,6 @@ pub mod playback;
 pub mod player_more;
 pub mod prefs;
 pub mod settings;
+pub mod suggest;
 pub mod trickplay;
 pub mod upnext;
