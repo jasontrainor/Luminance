@@ -55,6 +55,8 @@ remote                                     desktop
 | `set_subtitle_track` | `index` or `null` (off) | |
 | `browse` | `request_id`, `path`, `parent_id?`, `start?`, `limit?`, `search?` | See below; answered by `browse_result` |
 | `details` | `request_id`, `item_id` | Cast, crew and links of an item; answered by `details_result` |
+| `settings` | `request_id`, `page?` | A page of the desktop's settings; answered by `settings_result` |
+| `settings_change` | `request_id`, `page`, `id`, `value?` | Changes a row; answered by the page as it is after |
 | `play_item` | `item_id`, `resume` (bool) | Plays on the desktop |
 | `get_state` | — | Desktop replies with `state` |
 
@@ -82,6 +84,7 @@ A row: `{title, items}`.
 | `state` | `screen` (`home` `library` `item` `player` `settings` `login`), `now_playing` (object or `null`), `text_field` (object or `null`, may be missing) |
 | `browse_result` | as above |
 | `details_result` | `request_id`, `item` (see below) |
+| `settings_result` | `request_id`, `id`, `title`, `parent?`, `rows` (see below) |
 | `error` | `code`, `message`, `request_id?` |
 | `pong` | — |
 
@@ -109,6 +112,22 @@ community_rating?, genres, people, links}`. A person is `{id, name, role?, kind,
 `/image/<id>?type=Primary`. A link is `{name, url}` (IMDb, TMDB, ...). For an episode, `people`
 holds the episode's cast and crew, then the show's regular cast (`show_cast: true`), and `links` the episode's pages
 then the show's (named with `· show`).
+
+### settings
+
+The desktop's Settings screen, page by page, plus `player` (speed, timing, aspect, zoom,
+chapters, version, quality, the Custom sound values) while something plays. `page` is a page key
+(`top` when omitted); a `link` row's `page` names the page it opens. A row is
+`{id, kind, label, hint?, section?, value?, on?, options?, current?, page?}`, `kind` one of:
+
+- `link`: opens `page` (ask for it with `settings`).
+- `toggle`: `on`; change with `value` `true` or `false`.
+- `choice`: `options` (`{key, label}`) and `current`; change with an option's key.
+- `action`: does something on the desktop; change with no `value`.
+- `stepper`: `value` shows the setting; change with `+1` or `-1`.
+
+`settings_change` answers with the page as it is after the change (or `error`, `not_found` for
+a row or page that doesn't exist). `section`, when set, heads a group starting at that row.
 
 ## Error codes
 

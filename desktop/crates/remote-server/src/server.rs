@@ -702,6 +702,13 @@ impl Connection {
             ClientMessage::Details { request_id, item_id } => {
                 return self.on_details(request_id, item_id).await;
             }
+            ClientMessage::Settings { request_id, page } => {
+                return self.on_settings(request_id, page, None).await;
+            }
+            ClientMessage::SettingsChange { request_id, page, id, value } => {
+                let change = crate::SettingChange { id, value };
+                return self.on_settings(request_id, Some(page), Some(change)).await;
+            }
             ClientMessage::Nav { action } => RemoteCommand::Nav(action),
             ClientMessage::Text { text, submit } => RemoteCommand::Text { text, submit },
             ClientMessage::Playback { action, value } => {
@@ -827,6 +834,20 @@ impl Connection {
         let event = Event::Details { item_id, reply };
         self.forward(event, request_id, answer, |request_id, item| {
             ServerMessage::DetailsResult { request_id, item }
+        })
+        .await
+    }
+
+    async fn on_settings(
+        &mut self,
+        request_id: String,
+        page: Option<String>,
+        change: Option<crate::SettingChange>,
+    ) -> Flow {
+        let (reply, answer) = oneshot::channel();
+        let event = Event::Settings { page, change, reply };
+        self.forward(event, request_id, answer, |request_id, page| {
+            ServerMessage::SettingsResult { request_id, page }
         })
         .await
     }

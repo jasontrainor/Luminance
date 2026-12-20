@@ -290,6 +290,9 @@ impl App {
                 }
             }
             Event::Command(cmd) => self.remote_command(cmd),
+            Event::Settings { page, change, reply } => {
+                let _ = reply.send(self.remote_settings(page, change));
+            }
             Event::Browse { .. } | Event::Details { .. } => {}
         }
     }

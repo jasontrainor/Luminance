@@ -1,0 +1,59 @@
+{
+  "type": "settings_result",
+  "request_id": "r12",
+  "id": "player",
+  "title": "Player",
+  "parent": "top",
+  "rows": [
+    {
+      "id": "speed",
+      "kind": "stepper",
+      "label": "Speed",
+      "section": "Playback",
+      "value": "1×"
+    },
+    {
+      "id": "sub-sync",
+      "kind": "stepper",
+      "label": "Subtitle timing",
+      "hint": "Move subtitles earlier or later",
+      "value": "+100 ms"
+    },
+    {
+      "id": "quality",
+      "kind": "choice",
+      "label": "Quality",
+      "value": "Original",
+      "options": [
+        {
+          "key": "0",
+          "label": "Original"
+        },
+        {
+          "key": "1",
+          "label": "120 Mbps"
+        }
+      ],
+      "current": "0"
+    },
+    {
+      "id": "level-shows",
+      "kind": "toggle",
+      "label": "Level each show",
+      "section": "Sound",
+      "on": true
+    },
+    {
+      "id": "compare",
+      "kind": "action",
+      "label": "Compare presets on this scene"
+    },
+    {
+      "id": "open:audio",
+      "kind": "link",
+      "label": "Audio",
+      "hint": "Output device, speakers, passthrough",
+      "page": "audio"
+    }
+  ]
+}

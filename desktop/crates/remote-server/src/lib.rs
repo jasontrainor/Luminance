@@ -22,7 +22,7 @@ use tokio::sync::{mpsc, oneshot};
 
 pub use protocol::{
     AudioPresetName, BrowseItem, BrowsePath, BrowseRequest, BrowseResult, BrowseRow, Details,
-    DetailsLink, DetailsPerson, ErrorCode,
+    DetailsLink, DetailsPerson, ErrorCode, SettingKind, SettingOption, SettingRow, SettingsPage,
     NavAction, NowPlaying, PlaybackAction, Screen, State, TextField, Track,
 };
 pub use store::{PairedDevice, generate_instance_id};
@@ -112,6 +112,16 @@ pub type BrowseReply = oneshot::Sender<Result<BrowseResult, (ErrorCode, String)>
 /// Reply channel for [`Event::Details`].
 pub type DetailsReply = oneshot::Sender<Result<Details, (ErrorCode, String)>>;
 
+/// Reply channel for [`Event::Settings`].
+pub type SettingsReply = oneshot::Sender<Result<SettingsPage, (ErrorCode, String)>>;
+
+/// A change asked for in `settings_change`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingChange {
+    pub id: String,
+    pub value: Option<String>,
+}
+
 /// Something the app has to know about or act on.
 #[derive(Debug)]
 pub enum Event {
@@ -127,6 +137,12 @@ pub enum Event {
     Details {
         item_id: String,
         reply: DetailsReply,
+    },
+    /// A settings page, after `change` if there is one. Answer like [`Event::Browse`].
+    Settings {
+        page: Option<String>,
+        change: Option<SettingChange>,
+        reply: SettingsReply,
     },
     /// `Some(pin)`: show the PIN on the TV. `None`: hide it (paired, expired after 2 minutes,
     /// or the remote that asked went away).

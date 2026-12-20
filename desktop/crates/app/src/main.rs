@@ -12,6 +12,7 @@ mod nav;
 mod osk;
 mod picker;
 mod remote;
+mod remote_settings;
 mod screens;
 mod sessions;
 mod syncplay;

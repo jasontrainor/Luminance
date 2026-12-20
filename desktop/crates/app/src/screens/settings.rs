@@ -29,7 +29,7 @@ pub enum Page {
 }
 
 impl Page {
-    fn title(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         match self {
             Page::Top => "Settings",
             Page::Display => "Display",
@@ -47,7 +47,7 @@ impl Page {
     }
 
     /// The page Back goes to.
-    fn parent(self) -> Option<Page> {
+    pub(crate) fn parent(self) -> Option<Page> {
         match self {
             Page::Top => None,
             Page::SpeakerTest => Some(Page::Audio),
@@ -151,7 +151,7 @@ impl App {
         self.page_rows(self.settings_ui.page)
     }
 
-    fn page_rows(&self, page: Page) -> Vec<Row> {
+    pub(crate) fn page_rows(&self, page: Page) -> Vec<Row> {
         match page {
             Page::Top => vec![
                 Row::link(Page::Display, "Start mode, clock"),
@@ -446,7 +446,7 @@ impl App {
         self.refresh_settings();
     }
 
-    fn set_toggle(&mut self, id: &Id, on: bool) {
+    pub(crate) fn set_toggle(&mut self, id: &Id, on: bool) {
         match id {
             Id::RememberSound => self.settings.remember_audio_preset = on,
             Id::RememberVolume => self.settings.remember_volume = on,
@@ -460,7 +460,7 @@ impl App {
         }
     }
 
-    fn set_choice(&mut self, id: &Id, key: &str) {
+    pub(crate) fn set_choice(&mut self, id: &Id, key: &str) {
         match id {
             Id::StartMode => {
                 self.settings.start_mode = if key == "fullscreen" { StartMode::Fullscreen } else { StartMode::Windowed }
@@ -473,7 +473,7 @@ impl App {
         }
     }
 
-    fn settings_action(&mut self, id: &Id) {
+    pub(crate) fn settings_action(&mut self, id: &Id) {
         match id {
             Id::Device(d) => {
                 if let Some(r) = &self.remote {

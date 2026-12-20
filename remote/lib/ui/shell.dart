@@ -15,6 +15,7 @@ import 'now_playing.dart';
 import 'pairing_view.dart';
 import 'remote_view.dart';
 import 'theme.dart';
+import 'tv_settings.dart';
 import 'widgets.dart';
 
 /// Main screen once a desktop is chosen: header, Remote/Browse tabs,
@@ -382,6 +383,18 @@ class _SettingsSheet extends StatelessWidget {
               value: s.settings.touchpad,
               onChanged: s.settings.setTouchpad,
             ),
+            if (s.client.isConnected)
+              ListTile(
+                leading: const Icon(Icons.tv_rounded),
+                title: const Text('TV settings'),
+                subtitle: const Text('Everything in Luminance\'s Settings'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  final nav = Navigator.of(context);
+                  nav.pop();
+                  openTvSettings(nav.context);
+                },
+              ),
             const Divider(height: 24),
             const UpdateTile(),
             ListTile(

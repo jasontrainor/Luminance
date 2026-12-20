@@ -47,6 +47,12 @@
       "$ref": "#/$defs/details"
     },
     {
+      "$ref": "#/$defs/settings"
+    },
+    {
+      "$ref": "#/$defs/settings_change"
+    },
+    {
       "$ref": "#/$defs/play_item"
     },
     {
@@ -69,6 +75,9 @@
     },
     {
       "$ref": "#/$defs/details_result"
+    },
+    {
+      "$ref": "#/$defs/settings_result"
     },
     {
       "$ref": "#/$defs/error"
@@ -861,6 +870,159 @@
                     "type": "string"
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "required": [
+        "type",
+        "request_id"
+      ],
+      "properties": {
+        "type": {
+          "const": "settings"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "page": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "settings_change": {
+      "type": "object",
+      "required": [
+        "type",
+        "request_id",
+        "page",
+        "id"
+      ],
+      "properties": {
+        "type": {
+          "const": "settings_change"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "settings_result": {
+      "type": "object",
+      "required": [
+        "type",
+        "request_id",
+        "id",
+        "title",
+        "rows"
+      ],
+      "properties": {
+        "type": {
+          "const": "settings_result"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "kind",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "link",
+                  "toggle",
+                  "choice",
+                  "action",
+                  "stepper"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "hint": {
+                "type": "string"
+              },
+              "section": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "on": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "key",
+                    "label"
+                  ],
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "current": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "page": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           }

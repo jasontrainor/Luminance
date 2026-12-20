@@ -26,6 +26,8 @@ pub const CLIENT_MESSAGE_TYPES: &[&str] = &[
     "set_subtitle_track",
     "browse",
     "details",
+    "settings",
+    "settings_change",
     "play_item",
     "get_state",
 ];
@@ -80,6 +82,22 @@ pub enum ClientMessage {
     Browse(BrowseRequest),
     /// An item's details (cast, links); answered by `details_result` or `error`.
     Details { request_id: String, item_id: String },
+    /// A page of the desktop's settings (`page` omitted: the top page); answered by
+    /// `settings_result` or `error`.
+    Settings {
+        request_id: String,
+        #[serde(default)]
+        page: Option<String>,
+    },
+    /// Changes one row of a settings page; answered by the page as it is afterwards.
+    SettingsChange {
+        request_id: String,
+        page: String,
+        id: String,
+        /// Toggle: `true`/`false`. Choice: an option key. Stepper: `+1`/`-1`. Action: none.
+        #[serde(default)]
+        value: Option<String>,
+    },
     /// Play an item on the desktop.
     PlayItem { item_id: String, resume: bool },
     /// Ask for a `state` message.
@@ -110,6 +128,12 @@ pub enum ServerMessage {
         request_id: String,
         #[serde(flatten)]
         result: BrowseResult,
+    },
+    /// Reply to `settings` and `settings_change`.
+    SettingsResult {
+        request_id: String,
+        #[serde(flatten)]
+        page: SettingsPage,
     },
     /// Reply to `details`.
     DetailsResult {
@@ -404,4 +428,61 @@ pub struct DetailsPerson {
 pub struct DetailsLink {
     pub name: String,
     pub url: String,
+}
+
+/// A page of settings, as the desktop's Settings screen shows it (or the player's options).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct SettingsPage {
+    /// Page key: `top`, `audio`, ..., or `player` while something plays.
+    pub id: String,
+    pub title: String,
+    /// The page Back goes to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    pub rows: Vec<SettingRow>,
+}
+
+/// One setting. What it holds depends on `kind`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettingRow {
+    pub id: String,
+    pub kind: SettingKind,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub hint: String,
+    /// Heading of the group this row starts.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub section: String,
+    /// What it's set to, as text (all kinds but toggles).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub value: String,
+    /// Toggles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<bool>,
+    /// Choices: the options, and the key of the current one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<SettingOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<String>,
+    /// Links: the page they open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
+}
+
+/// `link` opens `page`; `toggle` flips; `choice` picks one of `options`; `action` does
+/// something; `stepper` goes up or down a step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SettingKind {
+    Link,
+    Toggle,
+    Choice,
+    Action,
+    Stepper,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettingOption {
+    pub key: String,
+    pub label: String,
 }

@@ -333,6 +333,16 @@ sealed class Message {
         'set_audio_track' => SetAudioTrack(_req<num>(j, 'index').toInt()),
         'set_subtitle_track' => SetSubtitleTrack(_optInt(j, 'index')),
         'browse' => Browse.fromJson(j),
+        'settings' => SettingsRequest(
+          requestId: _req<String>(j, 'request_id'),
+          page: j['page'] as String?,
+        ),
+        'settings_change' => SettingsChange(
+          requestId: _req<String>(j, 'request_id'),
+          page: _req<String>(j, 'page'),
+          id: _req<String>(j, 'id'),
+          value: j['value'] as String?,
+        ),
         'details' => DetailsRequest(
           requestId: _req<String>(j, 'request_id'),
           itemId: _req<String>(j, 'item_id'),
@@ -352,6 +362,7 @@ sealed class Message {
         'state' => DesktopState.fromJson(j),
         'browse_result' => BrowseResult.fromJson(j),
         'details_result' => DetailsResult.fromJson(j),
+        'settings_result' => SettingsResult.fromJson(j),
         'error' => ErrorMessage(
           code: _req<String>(j, 'code'),
           message: (j['message'] as String?) ?? '',
@@ -579,6 +590,41 @@ class DetailsRequest extends Message {
   Json toJson() => {'type': type, 'request_id': requestId, 'item_id': itemId};
 }
 
+/// Asks for a page of the desktop's settings; answered by [SettingsResult].
+class SettingsRequest extends Message {
+  const SettingsRequest({required this.requestId, this.page});
+  final String requestId;
+  final String? page;
+  @override
+  String get type => 'settings';
+  @override
+  Json toJson() => {'type': type, 'request_id': requestId, 'page': page};
+}
+
+/// Changes one setting; answered by the page as it is after.
+class SettingsChange extends Message {
+  const SettingsChange({
+    required this.requestId,
+    required this.page,
+    required this.id,
+    this.value,
+  });
+  final String requestId;
+  final String page;
+  final String id;
+  final String? value;
+  @override
+  String get type => 'settings_change';
+  @override
+  Json toJson() => {
+    'type': type,
+    'request_id': requestId,
+    'page': page,
+    'id': id,
+    'value': value,
+  };
+}
+
 class PlayItem extends Message {
   const PlayItem({required this.itemId, required this.resume});
   final String itemId;
@@ -720,6 +766,131 @@ class DetailsResult extends Message {
     'type': type,
     'request_id': requestId,
     'item': item.toJson(),
+  };
+}
+
+class SettingsResult extends Message {
+  const SettingsResult({required this.requestId, required this.page});
+  final String requestId;
+  final SettingsPage page;
+
+  factory SettingsResult.fromJson(Json j) => SettingsResult(
+    requestId: _req<String>(j, 'request_id'),
+    page: SettingsPage.fromJson(j),
+  );
+
+  @override
+  String get type => 'settings_result';
+  @override
+  Json toJson() => {'type': type, 'request_id': requestId, ...page.toJson()};
+}
+
+/// A page of the desktop's settings.
+class SettingsPage {
+  const SettingsPage({
+    required this.id,
+    required this.title,
+    required this.rows,
+    this.parent,
+  });
+  final String id;
+  final String title;
+  final String? parent;
+  final List<SettingRow> rows;
+
+  factory SettingsPage.fromJson(Json j) => SettingsPage(
+    id: _req<String>(j, 'id'),
+    title: _req<String>(j, 'title'),
+    parent: j['parent'] as String?,
+    rows: _req<List>(
+      j,
+      'rows',
+    ).map((e) => SettingRow.fromJson(e as Json)).toList(growable: false),
+  );
+
+  Json toJson() => {
+    'id': id,
+    'title': title,
+    'parent': parent,
+    'rows': rows.map((r) => r.toJson()).toList(),
+  };
+}
+
+enum SettingKind {
+  link,
+  toggle,
+  choice,
+  action,
+  stepper,
+  unknown;
+
+  static SettingKind fromWire(String s) =>
+      values.firstWhere((k) => k.name == s, orElse: () => unknown);
+}
+
+class SettingOption {
+  const SettingOption({required this.key, required this.label});
+  final String key;
+  final String label;
+  factory SettingOption.fromJson(Json j) => SettingOption(
+    key: _req<String>(j, 'key'),
+    label: _req<String>(j, 'label'),
+  );
+  Json toJson() => {'key': key, 'label': label};
+}
+
+class SettingRow {
+  const SettingRow({
+    required this.id,
+    required this.kind,
+    required this.label,
+    this.hint = '',
+    this.section = '',
+    this.value = '',
+    this.on,
+    this.options = const [],
+    this.current,
+    this.page,
+  });
+  final String id;
+  final SettingKind kind;
+  final String label;
+  final String hint;
+
+  /// Heading of the group this row starts.
+  final String section;
+  final String value;
+  final bool? on;
+  final List<SettingOption> options;
+  final String? current;
+  final String? page;
+
+  factory SettingRow.fromJson(Json j) => SettingRow(
+    id: _req<String>(j, 'id'),
+    kind: SettingKind.fromWire(_req<String>(j, 'kind')),
+    label: _req<String>(j, 'label'),
+    hint: (j['hint'] as String?) ?? '',
+    section: (j['section'] as String?) ?? '',
+    value: (j['value'] as String?) ?? '',
+    on: j['on'] as bool?,
+    options: ((j['options'] as List?) ?? const [])
+        .map((e) => SettingOption.fromJson(e as Json))
+        .toList(growable: false),
+    current: j['current'] as String?,
+    page: j['page'] as String?,
+  );
+
+  Json toJson() => {
+    'id': id,
+    'kind': kind.name,
+    'label': label,
+    if (hint.isNotEmpty) 'hint': hint,
+    if (section.isNotEmpty) 'section': section,
+    if (value.isNotEmpty) 'value': value,
+    'on': on,
+    if (options.isNotEmpty) 'options': options.map((o) => o.toJson()).toList(),
+    'current': current,
+    'page': page,
   };
 }
 

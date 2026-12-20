@@ -24,6 +24,8 @@ const expectedClass = <String, Type>{
   'set_subtitle_track': SetSubtitleTrack,
   'browse': Browse,
   'details': DetailsRequest,
+  'settings': SettingsRequest,
+  'settings_change': SettingsChange,
   'play_item': PlayItem,
   'get_state': GetState,
   'welcome': Welcome,
@@ -32,6 +34,7 @@ const expectedClass = <String, Type>{
   'state': DesktopState,
   'browse_result': BrowseResult,
   'details_result': DetailsResult,
+  'settings_result': SettingsResult,
   'error': ErrorMessage,
   'pong': Pong,
 };

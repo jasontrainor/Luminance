@@ -439,6 +439,8 @@ class RemoteClient extends ChangeNotifier {
         _pending.remove(msg.requestId)?.complete(msg);
       case DetailsResult():
         _pending.remove(msg.requestId)?.complete(msg);
+      case SettingsResult():
+        _pending.remove(msg.requestId)?.complete(msg);
       case ErrorMessage():
         _onError(msg);
       case Pong():
@@ -583,6 +585,18 @@ class RemoteClient extends ChangeNotifier {
     );
     return f;
   }
+
+  /// A page of the desktop's settings (`top` when [page] is null).
+  Future<SettingsPage> settings([String? page]) => _request<SettingsResult>(
+    (id) => SettingsRequest(requestId: id, page: page),
+  ).then((r) => r.page);
+
+  /// Changes a setting; gives the page as it is after.
+  Future<SettingsPage> changeSetting(String page, String id, [String? value]) =>
+      _request<SettingsResult>(
+        (rid) =>
+            SettingsChange(requestId: rid, page: page, id: id, value: value),
+      ).then((r) => r.page);
 
   /// Sends a request and waits for the reply with the same `request_id`.
   Future<T> _request<T extends Message>(Message Function(String id) build) {

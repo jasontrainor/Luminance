@@ -322,6 +322,33 @@ void main() {
     await settle();
     expect(opened, ['https://www.imdb.com/title/tt0627531']);
 
+    // Player settings: the desktop's player options, changed from the phone.
+    await tester.scrollUntilVisible(
+      find.text('Player settings'),
+      -200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Player settings'));
+    await settle(300);
+    expect(desktop.ofType('settings').last['page'], 'player');
+    expect(find.text('Subtitle timing'), findsOneWidget);
+    await shot('14_player_settings');
+    await tester.tap(find.byTooltip('More').first);
+    await settle(300);
+    final step = desktop.ofType('settings_change').last;
+    expect(
+      [step['page'], step['id'], step['value']],
+      ['player', 'speed', '+1'],
+    );
+    await tester.tap(find.text('Quality'));
+    await settle(300);
+    await tester.tap(find.text('120 Mbps'));
+    await settle(300);
+    final pick = desktop.ofType('settings_change').last;
+    expect([pick['id'], pick['value']], ['quality', '1']);
+    await tester.tap(find.byType(BackButton));
+    await settle(300);
+
     // Tear down: leave the app, stop timers and sockets.
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() async {

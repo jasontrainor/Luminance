@@ -107,6 +107,16 @@ class FakeDesktop {
               send(ws, {'type': 'pong'});
             case 'get_state':
               if (paired) send(ws, stateMsg);
+            case 'settings':
+            case 'settings_change':
+              // The shared example page, whatever was asked.
+              final page = jsonDecode(
+                File('../protocol/examples/settings_result.json')
+                    .readAsStringSync(),
+              ) as Map<String, dynamic>;
+              page['request_id'] = m['request_id'];
+              page['id'] = m['page'] ?? 'top';
+              send(ws, page);
             case 'details':
               // The shared example, answering this request.
               final reply = jsonDecode(

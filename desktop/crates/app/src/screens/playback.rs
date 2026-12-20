@@ -762,7 +762,7 @@ impl App {
         p.set_skip_forward_text(self.settings.playback.skip_forward_seconds.to_string().into());
     }
 
-    fn panel_choices(&self, panel: Panel) -> Vec<ChoiceVm> {
+    pub(crate) fn panel_choices(&self, panel: Panel) -> Vec<ChoiceVm> {
         match panel {
             Panel::More | Panel::Chapters | Panel::Versions | Panel::Quality | Panel::SubtitleSearch => self.more_choices(panel),
             Panel::Sound => {
@@ -941,7 +941,7 @@ impl App {
     }
 
     /// Steps one Custom value and applies it at once.
-    fn adjust_custom(&mut self, row: usize, dir: f32) {
+    pub(crate) fn adjust_custom(&mut self, row: usize, dir: f32) {
         let (_, step, min, max, ..) = CUSTOM_ROWS[row];
         let v = (custom_value(&self.settings.custom_sound, row) + step * dir).clamp(min, max);
         set_custom_value(&mut self.settings.custom_sound, row, v);

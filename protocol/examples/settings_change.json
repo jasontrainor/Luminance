@@ -1,0 +1,7 @@
+{
+  "type": "settings_change",
+  "request_id": "r12",
+  "page": "player",
+  "id": "sub-sync",
+  "value": "+1"
+}

@@ -656,6 +656,15 @@ async fn main() {
                         }
                         let _ = reply.send(result);
                     }
+                    Event::Settings { page, change, reply } => {
+                        println!("settings {page:?} {change:?}");
+                        let _ = reply.send(Ok(remote_server::SettingsPage {
+                            id: page.unwrap_or_else(|| "top".into()),
+                            title: "Settings".into(),
+                            parent: None,
+                            rows: Vec::new(),
+                        }));
+                    }
                     Event::Details { item_id, reply } => {
                         println!("details {item_id}");
                         let _ = reply.send(lib.details(&item_id));

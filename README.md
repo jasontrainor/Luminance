@@ -71,6 +71,9 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
 **Everything else**
 - Mouse, keyboard, any gamepad, or the phone remote; on-screen keyboard, or **type on the
   phone**: its keyboard opens by itself when a text field opens on the TV.
+- **The TV's settings on the phone**: every Settings page (TV settings in the phone's menu), and
+  while something plays, **Player settings** (speed, audio and subtitle timing, aspect, zoom,
+  chapters, version, quality, the Custom sound values).
 - The phone's Now Playing screen shows **about this episode**: the story, cast photos, crew,
   and links to IMDb and other sites (opened in the IMDb app or the browser).
 - Quick Connect sign-in and LAN discovery; **several saved accounts** to switch between;

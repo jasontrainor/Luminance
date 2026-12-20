@@ -8,6 +8,7 @@ import '../connection/remote_client.dart';
 import '../protocol/messages.dart';
 import 'app_scope.dart';
 import 'details_section.dart';
+import 'tv_settings.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -362,6 +363,16 @@ class _NowPlayingBody extends StatelessWidget {
           tracks: np.subtitleTracks,
           allowOff: true,
           onPick: client.setSubtitleTrack,
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.tune_rounded, color: Palette.accent),
+          title: const Text('Player settings'),
+          subtitle: const Text(
+            'Speed, timing, zoom, chapters, quality, custom sound',
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => openTvSettings(context, 'player'),
         ),
         DetailsSection(key: ValueKey(np.itemId), itemId: np.itemId),
       ],
