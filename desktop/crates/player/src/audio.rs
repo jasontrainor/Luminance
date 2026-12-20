@@ -146,19 +146,24 @@ impl AudioPreset {
         }
     }
 
+    /// The part of a show's levelling gain this preset applies. Original only turns a loud
+    /// show down: raising one would need a limiter to stop it clipping, and a limiter
+    /// squashes the loud moments, so the sound would no longer be the original.
+    pub fn level_gain(&self, gain_db: f32) -> f32 {
+        if *self == AudioPreset::Off { gain_db.min(0.0) } else { gain_db }
+    }
+
     /// The full `af` chain: a loudness meter on the original sound, the show's levelling gain,
     /// this preset, and a second meter on what comes out. The meters pass audio through
     /// untouched; mpv reports their readings as `af-metadata/<label>`.
     pub fn metered_af(&self, channel_layout: &str, gain_db: f32) -> String {
+        let gain_db = self.level_gain(gain_db);
         let mut stages: Vec<String> = Vec::new();
         if gain_db.abs() >= 0.1 {
             stages.push(format!("volume={gain_db:.1}dB"));
         }
-        match self.filter_graph(channel_layout) {
-            Some(graph) => stages.push(graph),
-            // Raising the level can clip without a limiter after it.
-            None if gain_db >= 0.1 => stages.push(LIMITER.to_string()),
-            None => {}
+        if let Some(graph) = self.filter_graph(channel_layout) {
+            stages.push(graph);
         }
         let mut chain = format!("@{METER_IN}:lavfi=[{METER}]");
         if !stages.is_empty() {
@@ -338,8 +343,13 @@ mod tests {
         let off = AudioPreset::Off.metered_af("stereo", 0.0);
         assert_eq!(off.matches("ebur128").count(), 2);
         assert!(!off.contains("volume="));
+        // Original never raises (that would need a limiter), only lowers.
         let raised = AudioPreset::Off.metered_af("stereo", 3.5);
-        assert!(raised.contains("volume=3.5dB,alimiter"), "{raised}");
+        assert!(!raised.contains("volume=") && !raised.contains("alimiter"), "{raised}");
+        let lowered = AudioPreset::Off.metered_af("stereo", -3.5);
+        assert!(lowered.contains("volume=-3.5dB]") && !lowered.contains("alimiter"), "{lowered}");
+        let normal = AudioPreset::Normalize.metered_af("stereo", 3.5);
+        assert!(normal.contains("volume=3.5dB,dynaudnorm"), "{normal}");
         let night = AudioPreset::Night.metered_af("5.1", -2.0);
         assert!(night.contains("volume=-2.0dB,acompressor"), "{night}");
     }

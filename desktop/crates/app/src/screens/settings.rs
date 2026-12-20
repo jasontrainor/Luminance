@@ -216,7 +216,7 @@ impl App {
                         "Level each show",
                         self.settings.audio.level_shows,
                         format!(
-                            "Learns how loud each show is while it plays, and starts the next episode at an even level · {} learned",
+                            "Learns how loud each show is and starts the next episode at an even level (Original only turns loud shows down) · {} learned",
                             self.settings.loudness.len()
                         ),
                     ),

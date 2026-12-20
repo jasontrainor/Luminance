@@ -129,6 +129,9 @@ impl App {
                     l.plays,
                     if l.plays == 1 { "play" } else { "plays" }
                 ),
+                Some(l) if player::level_gain(l.lufs) > 0.0 => {
+                    "This show is quiet · Original keeps it as made; a sound preset raises it".into()
+                }
                 Some(_) => "This show is already at an even level".into(),
                 None => "Learning how loud this show is, for next time".into(),
             }

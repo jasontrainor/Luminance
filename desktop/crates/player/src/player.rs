@@ -277,9 +277,9 @@ impl Player {
         self.apply_audio_chain(&self.channel_layout())
     }
 
-    /// The levelling gain in effect, in dB.
+    /// The levelling gain in effect, in dB (the current preset may apply only part of it).
     pub fn level_gain(&self) -> f32 {
-        self.gain_db.get()
+        self.preset.get().level_gain(self.gain_db.get())
     }
 
     /// Sets the levelling gain (dB, before the preset). Applies at once.
