@@ -2,7 +2,7 @@
 # Fetches libmpv and its ffmpeg libraries for Android from the mpv-android project's release
 # APKs (same build mpv-android ships) into mpv-libs/<abi>/. Not committed: GPL binaries.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")"  # libraries go to androidtv/mpv-libs
 RELEASE=${MPV_ANDROID_RELEASE:-2026-09-17}
 for ABI in armeabi-v7a arm64-v8a; do
   [ -f "mpv-libs/$ABI/libmpv.so" ] && continue

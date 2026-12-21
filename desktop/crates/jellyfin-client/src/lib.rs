@@ -19,7 +19,7 @@ mod models;
 mod profile;
 mod studios;
 
-pub use client::{DeviceInfo, JellyfinClient, Session, Source, auth_header, default_cache_dir, normalize_server_url};
+pub use client::{DeviceInfo, JellyfinClient, Session, Source, auth_header, default_cache_dir, http_builder, normalize_server_url};
 pub use account::UserInfo;
 pub use studios::{StudioArt, studio_art_url};
 pub use error::{Error, Result};

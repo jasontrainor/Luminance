@@ -199,6 +199,10 @@ impl App {
 
     /// Once a day, when nothing's playing.
     pub(crate) fn update_tick(&mut self) {
+        // The Android TV app doesn't update itself yet (it would install an APK, like the remote).
+        if cfg!(target_os = "android") {
+            return;
+        }
         if !self.settings.check_updates || self.playback.is_some() || self.update != UpdateState::Idle || self.client.is_none() {
             return;
         }
@@ -214,6 +218,9 @@ impl App {
     }
 
     pub(crate) fn update_rows(&self) -> Vec<Row> {
+        if cfg!(target_os = "android") {
+            return Vec::new();
+        }
         let status = match &self.update {
             UpdateState::Idle => Row::action(Id::Key("update"), "Check for an update now", "Check", ""),
             UpdateState::Checking => Row::action(Id::Key("update"), "Checking for an update…", "", ""),

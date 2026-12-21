@@ -7,4 +7,6 @@ __pycache__/
 # Android TV test app
 androidtv/probe/luminance-tv-probe.apk
 androidtv/probe/luminance-tv-probe.apk.idsig
-androidtv/probe/mpv-libs/
+androidtv/mpv-libs/
+androidtv/app/luminance-tv.apk
+androidtv/app/luminance-tv.apk.idsig

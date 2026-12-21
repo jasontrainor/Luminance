@@ -9,8 +9,8 @@ BT=$SDK/build-tools/36.1.0
 NDK=${ANDROID_NDK:-$(ls -d "$SDK"/ndk/* | sort -V | tail -1)}
 TC=$NDK/toolchains/llvm/prebuilt/linux-x86_64
 ABI=armeabi-v7a
-./fetch_mpv.sh
-LIBS=$PWD/mpv-libs/$ABI
+../fetch_mpv.sh
+LIBS=$(cd .. && pwd)/mpv-libs/$ABI
 
 # Cross-compiling: linker and C/C++ compilers from the NDK. Skia (Slint's Android renderer)
 # has no prebuilt for 32-bit Android and builds from source; the mpv bindings are generated

@@ -353,12 +353,14 @@ impl App {
         }
     }
 
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub fn mpris_set_paused(&mut self, paused: bool) {
         if self.playback.is_some() {
             let _ = self.player.set_pause(paused);
         }
     }
 
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub fn mpris_stop(&mut self) {
         if self.playback.is_some() {
             self.stop_playback();

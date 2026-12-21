@@ -9,25 +9,41 @@ anyhow = "1.0.105"
 dirs = "7.0.0"
 flate2 = "1.1.11"
 futures-util = "0.3.34"
-gilrs = "0.11.2"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 jellyfin-client = { path = "../jellyfin-client" }
-mpris-server = { version = "0.11", features = ["tokio"] }
 player = { path = "../player" }
 remote-server = { path = "../remote-server" }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "http2"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
-slint = { version = "1.19", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-2", "unstable-winit-030"] }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2"] }
 tar = "0.4.47"
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "sync", "macros", "time"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots", "connect"] }
 toml = "1.2.3"
 uuid = { version = "1.29.3", features = ["v4"] }
 
+# Linux (and later other desktops): winit window, OpenGL via femtovg (mpv draws into it),
+# gamepads, MPRIS media controls.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+gilrs = "0.11.2"
+mpris-server = { version = "0.11", features = ["tokio"] }
+slint = { version = "1.19", default-features = false, features = ["backend-winit", "renderer-femtovg", "unstable-winit-030"] }
+
+# Android TV: Slint's Android backend (Skia), JNI for the video layer and audio outputs, and
+# mpv bindings generated for the target (the crate's pregenerated ones are 64-bit only).
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+libmpv2-sys = { version = "4", features = ["use-bindgen"] }
+slint = { version = "1.19", default-features = false, features = ["backend-android-activity-06"] }
+
 [build-dependencies]
 slint-build = "1.19"
+
+[lib]
+name = "luminance_app"
+path = "src/lib.rs"
 
 [[bin]]
 name = "luminance"

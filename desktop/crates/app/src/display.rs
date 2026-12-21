@@ -85,6 +85,10 @@ fn set_mode(output: &str, mode: &str) -> Result<(), String> {
 
 /// Switches the primary display for `fps`. Blocking (runs a command); call off the UI thread.
 pub fn match_rate(fps: f64) -> Result<Option<Switched>, String> {
+    // KDE's kscreen-doctor; Android TV switches through the video surface instead (later).
+    if cfg!(target_os = "android") {
+        return Ok(None);
+    }
     let o = read()?;
     let current = o.modes.iter().find(|m| m.id == o.current_mode_id).ok_or("current mode unknown")?;
     let Some(best) = best_mode(&o.modes, current, fps) else { return Ok(None) };

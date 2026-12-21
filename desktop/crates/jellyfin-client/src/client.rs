@@ -198,9 +198,30 @@ struct PlaybackInfoResponse {
 
 pub(crate) type Query = Vec<(&'static str, String)>;
 
+/// An HTTP client builder that can check HTTPS certificates on every platform the app runs on.
+///
+/// On Android, reqwest's platform verifier needs Java set-up the app doesn't ship, so the
+/// system's own trusted roots are read from `/system/etc/security/cacerts` instead.
+pub fn http_builder() -> reqwest::ClientBuilder {
+    let builder = reqwest::Client::builder();
+    #[cfg(target_os = "android")]
+    let builder = {
+        let certs: Vec<reqwest::Certificate> = std::fs::read_dir("/system/etc/security/cacerts")
+            .map(|rd| {
+                rd.flatten()
+                    .filter_map(|e| std::fs::read(e.path()).ok())
+                    .filter_map(|pem| reqwest::Certificate::from_pem(&pem).ok())
+                    .collect()
+            })
+            .unwrap_or_default();
+        builder.tls_certs_only(certs)
+    };
+    builder
+}
+
 impl JellyfinClient {
     fn build(base: String, device: DeviceInfo, session: Option<Session>, cache_dir: Option<PathBuf>) -> Result<Self> {
-        let http = reqwest::Client::builder()
+        let http = http_builder()
             .timeout(Duration::from_secs(10))
             .connect_timeout(Duration::from_secs(3))
             .pool_idle_timeout(Duration::from_secs(90))

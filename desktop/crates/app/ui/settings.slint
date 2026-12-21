@@ -300,6 +300,50 @@ export struct SubPreviewVm {
     raise: float,
 }
 
+// One subtitle (one or more lines) in the look the subtitle settings choose. Used by the
+// settings preview, and by the player where the app draws subtitles itself (Android TV,
+// where the video is on the TV's own video layer and mpv can't draw on it).
+export component SubtitleLine inherits Rectangle {
+    in property <SubPreviewVm> look;
+    in property <string> text;
+    in property <length> font-size;
+    in property <length> limit-width;
+    property <bool> box: root.look.background == "box";
+    property <length> pad-x: self.box ? 10px * Theme.s : 0;
+    property <length> pad-y: self.box ? 4px * Theme.s : 0;
+    width: min(sample.preferred-width, root.limit-width - 2 * self.pad-x) + 2 * self.pad-x;
+    height: sample.preferred-height + 2 * self.pad-y;
+    background: self.box ? #000000c0 : transparent;
+    // Drop shadow.
+    if root.look.background == "shadow": Text {
+        x: sample.x + 3px * Theme.s;
+        y: sample.y + 3px * Theme.s;
+        width: sample.width;
+        text: root.text;
+        font-size: root.font-size;
+        font-family: sample.font-family;
+        font-weight: 600;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+        color: #000000a0;
+    }
+    sample := Text {
+        x: root.pad-x;
+        y: root.pad-y;
+        width: parent.width - 2 * root.pad-x;
+        text: root.text;
+        font-size: root.font-size;
+        font-family: root.look.font == "" ? "sans-serif" : root.look.font;
+        font-weight: 600;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+        color: root.look.color;
+        stroke: root.look.background == "box" ? transparent : #000000;
+        stroke-width: root.look.background == "outline" ? 3px * Theme.s : (root.look.background == "shadow" ? 1px * Theme.s : 0);
+        stroke-style: outside;
+    }
+}
+
 // A frame with a sample line, styled like the subtitle settings.
 export component SubtitlePreview inherits Rectangle {
     in property <SubPreviewVm> look;
@@ -313,33 +357,13 @@ export component SubtitlePreview inherits Rectangle {
         background: @linear-gradient(180deg, #2c3a2c 0%, #18201a 100%);
     }
     // mpv's default subtitle size is about 1/14 of the picture height.
-    property <length> fs: root.height * 0.068 * root.look.scale;
-    Rectangle {
-        property <bool> box: root.look.background == "box";
-        y: parent.height * (0.9 - root.look.raise) - self.height;
+    SubtitleLine {
+        look: root.look;
+        text: "This is how subtitles look.";
+        font-size: root.height * 0.068 * root.look.scale;
+        limit-width: parent.width * 0.9;
         x: (parent.width - self.width) / 2;
-        width: sample.preferred-width + (self.box ? 20px * Theme.s : 0);
-        height: sample.preferred-height + (self.box ? 8px * Theme.s : 0);
-        background: self.box ? #000000c0 : transparent;
-        // Drop shadow.
-        if root.look.background == "shadow": Text {
-            x: (parent.width - sample.width) / 2 + 3px * Theme.s;
-            y: (parent.height - sample.height) / 2 + 3px * Theme.s;
-            text: sample.text;
-            font-size: root.fs;
-            font-family: sample.font-family;
-            font-weight: 600;
-            color: #000000a0;
-        }
-        sample := Text {
-            text: "This is how subtitles look.";
-            font-size: root.fs;
-            font-family: root.look.font == "" ? "sans-serif" : root.look.font;
-            font-weight: 600;
-            color: root.look.color;
-            stroke: root.look.background == "box" ? transparent : #000000;
-            stroke-width: root.look.background == "outline" ? 3px * Theme.s : (root.look.background == "shadow" ? 1px * Theme.s : 0);
-            stroke-style: outside;
-        }
+        y: parent.height * (0.9 - root.look.raise) - self.height;
     }
 }
+

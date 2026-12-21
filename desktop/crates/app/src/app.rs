@@ -80,6 +80,8 @@ pub struct App {
     pub player: Rc<Player>,
     /// Audio outputs, read when the Audio settings page opens.
     pub audio_devices: Vec<player::AudioDevice>,
+    /// What the connected outputs report they can play, read with `audio_devices`.
+    pub audio_caps: Vec<crate::audio_caps::OutputCaps>,
     /// The output the sound goes to now (for lip sync per output).
     pub audio_output: Option<crate::screens::lipsync::AudioOutput>,
     /// The speaker test's own audio player, while its page is open.
@@ -202,6 +204,7 @@ impl App {
             rt,
             player,
             audio_devices: Vec::new(),
+            audio_caps: Vec::new(),
             audio_output: None,
             speaker_test: None,
             speaker_last_playing: None,
@@ -675,9 +678,13 @@ impl App {
         if hide == self.cursor_hidden {
             return;
         }
-        let Some(ui) = self.ui() else { return };
-        use slint::winit_030::WinitWindowAccessor;
-        ui.window().with_winit_window(|w| w.set_cursor_visible(!hide));
+        // No pointer on a TV.
+        #[cfg(not(target_os = "android"))]
+        {
+            let Some(ui) = self.ui() else { return };
+            use slint::winit_030::WinitWindowAccessor;
+            ui.window().with_winit_window(|w| w.set_cursor_visible(!hide));
+        }
         self.cursor_hidden = hide;
     }
 

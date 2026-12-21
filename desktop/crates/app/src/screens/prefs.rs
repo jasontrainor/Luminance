@@ -93,6 +93,15 @@ pub(crate) fn subtitle_look(s: &crate::settings::SubtitleSettings) -> (Vec<(&'st
 
 impl App {
     pub(crate) fn video_rows(&self) -> Vec<Row> {
+        // Android TV decodes onto its own video layer: these are mpv rendering settings.
+        if cfg!(target_os = "android") {
+            return vec![Row::action(
+                Id::Key("video-layer"),
+                "Picture",
+                "",
+                "Video goes straight to the TV's own video layer: full resolution, with HDR and motion handled by the TV's picture settings",
+            )];
+        }
         let v = &self.settings.video;
         vec![
             Row::choice(
@@ -148,20 +157,43 @@ impl App {
             Row::link(Page::SpeakerTest, "Play a sound from each speaker in turn"),
             self.lip_sync_row(),
         ];
-        for (i, (codec, label)) in PASSTHROUGH.iter().enumerate() {
-            let row = Row::toggle(
-                Id::KeyArg("passthrough", codec.to_string()),
-                label,
-                a.passthrough.iter().any(|c| c == codec),
-                if i == 0 {
-                    "Send this format untouched to an AV receiver or soundbar. Sound presets and volume don't apply to it."
-                } else {
-                    ""
-                },
+        // What the TV, receiver or soundbar says it accepts.
+        if self.audio_caps.is_empty() {
+            rows.push(
+                Row::action(
+                    Id::Key("audio-caps"),
+                    "No details reported",
+                    "Check again",
+                    "TVs and receivers report what they accept over HDMI; built-in and analogue outputs usually don't",
+                )
+                .in_section("What the output can play"),
             );
+        }
+        for (i, caps) in self.audio_caps.iter().enumerate() {
+            let row = Row::action(Id::KeyArg("audio-caps", i.to_string()), caps.title(), "", caps.summary());
+            rows.push(if i == 0 { row.in_section("What the output can play") } else { row });
+        }
+        for (i, (codec, label)) in PASSTHROUGH.iter().enumerate() {
+            let mut hint = self.passthrough_hint(codec);
+            if i == 0 {
+                hint = format!(
+                    "Send this format untouched to an AV receiver or soundbar. Sound presets and volume don't apply to it. {hint}"
+                );
+            }
+            let row = Row::toggle(Id::KeyArg("passthrough", codec.to_string()), label, a.passthrough.iter().any(|c| c == codec), hint);
             rows.push(if i == 0 { row.in_section("Passthrough (HDMI / optical)") } else { row });
         }
         rows
+    }
+
+    /// Whether the connected output says it takes `codec` ("" when nothing is reported).
+    fn passthrough_hint(&self, codec: &str) -> String {
+        let Some(first) = self.audio_caps.first() else { return String::new() };
+        match self.audio_caps.iter().find(|c| c.supports(codec)) {
+            Some(c) => format!("Supported by {}.", c.title()),
+            None if cfg!(target_os = "android") => format!("Not supported by {}: left decoded, so you still hear it.", first.title()),
+            None => format!("Not reported by {}: you may hear nothing.", first.title()),
+        }
     }
 
     /// Layout the speaker test uses: the Speakers setting, or 5.1 when that's automatic.
@@ -517,6 +549,10 @@ impl App {
             "quick-connect" => self.start_quick_connect_approval(),
             "test-one" => self.speaker_test_play(arg.as_deref()),
             "update" => self.update_action(),
+            "audio-caps" => {
+                self.audio_caps = crate::audio_caps::detect();
+                self.refresh_settings();
+            }
             k => {
                 self.profile_action(k);
             }
@@ -529,6 +565,7 @@ impl App {
         }
         if page == Page::Audio {
             self.audio_devices = self.player.audio_devices();
+            self.audio_caps = crate::audio_caps::detect();
             self.refresh_audio_output();
         }
     }
@@ -581,8 +618,20 @@ impl App {
         let p = &self.player;
         let _ = p.set("audio-device", if a.device.is_empty() { "auto" } else { &a.device });
         let _ = p.set("audio-channels", if a.channels == "auto" { "auto-safe" } else { &a.channels });
-        let spdif: Vec<&str> =
-            PASSTHROUGH.iter().map(|(c, _)| *c).filter(|c| a.passthrough.iter().any(|x| x == c)).collect();
+        // On Android a format the output can't take plays as silence: those stay decoded.
+        #[cfg(target_os = "android")]
+        let caps = crate::audio_caps::detect();
+        let spdif: Vec<&str> = PASSTHROUGH
+            .iter()
+            .map(|(c, _)| *c)
+            .filter(|c| a.passthrough.iter().any(|x| x == c))
+            .filter(|_c| {
+                #[cfg(target_os = "android")]
+                return caps.iter().any(|o| o.supports(_c));
+                #[cfg(not(target_os = "android"))]
+                true
+            })
+            .collect();
         let _ = p.set("audio-spdif", &spdif.join(","));
 
         let v = &self.settings.video;
@@ -608,6 +657,18 @@ impl App {
             let _ = p.set("interpolation", "yes");
             let _ = p.set("tscale", "oversample");
         } else {
+            let _ = p.set("video-sync", "audio");
+            let _ = p.set("interpolation", "no");
+        }
+        // Where the app draws subtitles itself, in the same look.
+        if let Some(ui) = self.ui() {
+            ui.global::<crate::PlayerState>().set_caption_look(subtitle_look(sub).1);
+        }
+        // Android TV: the TV's decoder straight onto its video layer; the picture settings
+        // above are for mpv's own rendering, which isn't used there.
+        #[cfg(target_os = "android")]
+        {
+            let _ = p.set("hwdec", "mediacodec");
             let _ = p.set("video-sync", "audio");
             let _ = p.set("interpolation", "no");
         }

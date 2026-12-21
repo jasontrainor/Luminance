@@ -1,0 +1,23 @@
+[package]
+name = "luminance-tv"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Luminance for Android TV: the desktop app's library with the TV's video layer"
+
+[lib]
+name = "luminance"
+crate-type = ["cdylib"]
+
+[dependencies]
+luminance_app = { package = "app", path = "../../desktop/crates/app" }
+jni = "0.21"
+slint = { version = "1.19", default-features = false, features = ["std", "backend-android-activity-06"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[workspace]

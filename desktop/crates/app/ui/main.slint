@@ -8,7 +8,7 @@ import { HomeScreen, GridScreen, HeroVm } from "home.slint";
 import { ItemScreen, DetailVm, SectionVm, InfoRowVm } from "item.slint";
 import { PlayerOverlay, ClipVm, MeterVm } from "player.slint";
 import { LoginScreen } from "login.slint";
-import { SettingsScreen, SettingVm, SpeakerDiagram, SpeakerVm, SubtitlePreview, SubPreviewVm } from "settings.slint";
+import { SettingsScreen, SettingVm, SpeakerDiagram, SpeakerVm, SubtitlePreview, SubtitleLine, SubPreviewVm } from "settings.slint";
 import { Osk, KeyVm, KeyRowVm } from "osk.slint";
 
 export { Theme, CardVm, RowVm, ButtonVm, HeroVm, DetailVm, ChoiceVm, SettingVm, KeyVm, KeyRowVm, SpeakerVm, SubPreviewVm, ClipVm, MeterVm, SectionVm }
@@ -120,6 +120,10 @@ export global ItemState {
 
 export global PlayerState {
     in property <bool> overlay-visible: true;
+    // Subtitle text the app draws itself (Android TV: mpv can't draw on the video layer).
+    // Empty on the desktop, where mpv draws subtitles into the picture.
+    in property <string> caption;
+    in property <SubPreviewVm> caption-look;
     in property <bool> paused;
     in property <bool> buffering;
     in property <float> position;
@@ -430,6 +434,18 @@ export component MainWindow inherits Window {
         info-scroll-up: ItemState.info-scroll-up;
         info-scroll-down: ItemState.info-scroll-down;
         info-close => { ItemState.info-close(); }
+    }
+
+    if root.screen == Screen.player && PlayerState.caption != "": SubtitleLine {
+        look: PlayerState.caption-look;
+        text: PlayerState.caption;
+        font-size: root.height * 0.068 * PlayerState.caption-look.scale;
+        limit-width: root.width * 0.86;
+        x: (root.width - self.width) / 2;
+        // Above the controls while they show, as mpv's own subtitles move up.
+        y: root.height * (0.94 - PlayerState.caption-look.raise) - self.height
+            - (PlayerState.overlay-visible ? 150px * Theme.s : 0);
+        animate y { duration: 150ms; }
     }
 
     if root.screen == Screen.player: PlayerOverlay {
