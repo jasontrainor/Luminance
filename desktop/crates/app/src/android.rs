@@ -122,6 +122,16 @@ pub fn video_surface(env: &mut JNIEnv, surface: &JObject, width: i32, height: i3
     mpv_set("android-surface-size", &format!("{width}x{height}"));
 }
 
+/// Closes the app the Android way (the activity finishes; `run_android` then returns).
+pub fn finish() {
+    let (Some(vm), Some(activity)) = (VM.get(), ACTIVITY.get()) else { return };
+    if let Ok(mut env) = vm.attach_current_thread()
+        && env.call_method(activity.as_obj(), "finish", "()V", &[]).is_err()
+    {
+        let _ = env.exception_clear();
+    }
+}
+
 /// A key Slint doesn't map (media keys, gamepad buttons), as a navigation action name.
 pub fn key(env: &mut JNIEnv, action: &JString) {
     let Ok(name) = env.get_string(action) else { return };

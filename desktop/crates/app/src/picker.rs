@@ -20,6 +20,8 @@ pub enum Purpose {
     ProfilePicture { files: Vec<std::path::PathBuf>, has_picture: bool },
     /// A channel's guide; which programmes are on now.
     Guide { channel: Box<crate::data::Media>, on_now: Vec<bool> },
+    /// Back on the home screen (Android TV): close the app, or stay.
+    CloseApp,
 }
 
 pub struct Picker {
@@ -117,6 +119,12 @@ impl App {
             Purpose::ProfilePicture { files, has_picture } => {
                 if i < files.len() || has_picture {
                     self.profile_picture_chosen(files, i);
+                }
+            }
+            Purpose::CloseApp => {
+                if i == 0 {
+                    #[cfg(target_os = "android")]
+                    crate::android::finish();
                 }
             }
             Purpose::Guide { channel, on_now } => {

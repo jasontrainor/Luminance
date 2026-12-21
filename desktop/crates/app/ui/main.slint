@@ -249,7 +249,10 @@ export global SettingsState {
 
 export component MainWindow inherits Window {
     title: "Luminance";
-    background: #000;
+    // Android TV: the video is on a layer behind the window, so the player screen leaves
+    // the window see-through. On the desktop mpv draws into the window, over this black.
+    in property <bool> video-layer: false;
+    background: root.video-layer && root.screen == Screen.player ? transparent : #000;
     preferred-width: 1280px;
     preferred-height: 720px;
     min-width: 800px;

@@ -411,6 +411,17 @@ impl App {
         self.push_remote_state();
     }
 
+    /// "Close Luminance?" with Close first.
+    fn confirm_close(&mut self) {
+        let choice = |label: &str| crate::ChoiceVm { label: label.into(), ..Default::default() };
+        self.open_picker(
+            crate::picker::Purpose::CloseApp,
+            "Close Luminance?",
+            "",
+            vec![choice("Close Luminance"), choice("Stay")],
+        );
+    }
+
     pub fn back(&mut self) {
         if self.screen == Screen::Item && self.item_back() {
             return;
@@ -439,6 +450,8 @@ impl App {
                 self.push_remote_state();
             }
             None if self.screen != Screen::Home && self.client.is_some() => self.open_tab(0),
+            // Android TV: Back with nowhere left to go asks before closing, as TV apps do.
+            None if cfg!(target_os = "android") => self.confirm_close(),
             None => {}
         }
     }

@@ -97,6 +97,8 @@ fn run() -> anyhow::Result<()> {
     let video_ready = video::attach(&ui, player.clone())?;
     #[cfg(target_os = "android")]
     let video_ready = android::attach_video(&player);
+    #[cfg(target_os = "android")]
+    ui.set_video_layer(true);
     let remote_on = settings.remote_enabled;
     let _app = App::install(App::new(&ui, runtime.handle().clone(), player, video_ready, settings));
 
