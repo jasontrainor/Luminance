@@ -1,0 +1,27 @@
+[package]
+name = "luminance-tv-probe"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Android TV feasibility test: mpv video under a Slint UI, live sound presets"
+
+[lib]
+name = "luminance_tv"
+crate-type = ["cdylib"]
+
+[dependencies]
+player = { path = "../../desktop/crates/player" }
+jni = "0.21"
+libmpv2-sys = { version = "4", features = ["use-bindgen"] }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06", "renderer-femtovg"] }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[workspace]

@@ -3,3 +3,8 @@ target/
 /remote/.dart_tool/
 __pycache__/
 *.pyc
+
+# Android TV test app
+androidtv/probe/luminance-tv-probe.apk
+androidtv/probe/luminance-tv-probe.apk.idsig
+androidtv/probe/mpv-libs/

@@ -1,0 +1,125 @@
+// Android TV feasibility test: a Luminance-style panel drawn over mpv's video.
+
+export component Probe inherits Window {
+    in property <[string]> rows;
+    in property <int> focus-index: 0;
+    in property <string> info;
+    in property <string> status;
+    in property <bool> panel-visible: true;
+    // The current subtitle line(s), drawn by the app (mpv can't draw on the video layer).
+    in property <string> subtitle;
+    callback key(string) -> bool;
+
+    background: transparent;
+    title: "Luminance TV test";
+    forward-focus: fs;
+
+    fs := FocusScope {
+        key-pressed(event) => {
+            if (root.key(event.text)) {
+                return accept;
+            }
+            reject
+        }
+
+        // Menu panel, left.
+        if root.panel-visible: Rectangle {
+            x: 24px;
+            y: 24px;
+            width: 330px;
+            height: parent.height - 48px;
+            background: #101014e0;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: #ffffff22;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 4px;
+                alignment: start;
+
+                Text {
+                    text: "Luminance · Android TV test 2";
+                    color: #ffb000;
+                    font-size: 17px;
+                    font-weight: 700;
+                }
+
+                Text {
+                    text: root.status;
+                    color: #ffffffaa;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+
+                Rectangle { height: 8px; }
+
+                for row[i] in root.rows: Rectangle {
+                    height: 28px;
+                    border-radius: 6px;
+                    background: i == root.focus-index ? #ff7a00 : transparent;
+                    animate background { duration: 90ms; }
+
+                    Text {
+                        x: 10px;
+                        text: row;
+                        color: i == root.focus-index ? #000000 : #ffffffdd;
+                        font-size: 13px;
+                        font-weight: i == root.focus-index ? 700 : 400;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle { height: 10px; }
+
+                Text {
+                    text: "D-pad: move · OK: choose · ◀ ▶: seek 10 s · Back: exit (panel hidden: any key shows it)";
+                    color: #ffffff77;
+                    font-size: 10px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // Subtitles, bottom centre, in the desktop's default look.
+        if root.subtitle != "": Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: parent.height - self.height - 40px;
+            width: min(sub-text.preferred-width + 24px, parent.width - 120px);
+            height: sub-text.preferred-height + 10px;
+            background: #000000a0;
+            border-radius: 6px;
+
+            sub-text := Text {
+                x: 12px;
+                width: parent.width - 24px;
+                text: root.subtitle;
+                color: white;
+                font-size: 24px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+
+        // Technical info, right.
+        if root.panel-visible: Rectangle {
+            x: parent.width - self.width - 24px;
+            y: 24px;
+            width: 360px;
+            height: info-text.preferred-height + 24px;
+            background: #101014d0;
+            border-radius: 12px;
+
+            info-text := Text {
+                x: 12px;
+                y: 12px;
+                width: parent.width - 24px;
+                text: root.info;
+                color: #ffffffdd;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
