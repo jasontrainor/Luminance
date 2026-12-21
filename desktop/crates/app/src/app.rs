@@ -82,6 +82,11 @@ pub struct App {
     pub audio_devices: Vec<player::AudioDevice>,
     /// What the connected outputs report they can play, read with `audio_devices`.
     pub audio_caps: Vec<crate::audio_caps::OutputCaps>,
+    /// Ambient light: the link status last shown in Settings, the last Test result, and the
+    /// address being typed.
+    pub ambient_shown: crate::ambient::Status,
+    pub ambient_test: Option<Result<(), String>>,
+    pub ambient_address: String,
     /// The output the sound goes to now (for lip sync per output).
     pub audio_output: Option<crate::screens::lipsync::AudioOutput>,
     /// The speaker test's own audio player, while its page is open.
@@ -205,6 +210,9 @@ impl App {
             player,
             audio_devices: Vec::new(),
             audio_caps: Vec::new(),
+            ambient_shown: Default::default(),
+            ambient_test: None,
+            ambient_address: String::new(),
             audio_output: None,
             speaker_test: None,
             speaker_last_playing: None,
@@ -677,6 +685,8 @@ impl App {
         }
         self.player_tick();
         self.screensaver_tick();
+        #[cfg(not(target_os = "android"))]
+        self.ambient_tick();
         self.speaker_test_tick();
         self.syncplay_tick();
         self.search_tick();

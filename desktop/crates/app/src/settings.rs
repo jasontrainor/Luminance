@@ -64,6 +64,25 @@ impl Default for VideoSettings {
     }
 }
 
+/// Ambient light: the playing picture sent to HyperHDR, which lights LEDs behind the TV.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct AmbientSettings {
+    pub enabled: bool,
+    /// HyperHDR's FlatBuffers server, "host:port".
+    pub address: String,
+    /// HyperHDR priority, 50–250: lower wins over its other inputs (its own capture is 240+).
+    pub priority: i32,
+    /// Pictures per second.
+    pub fps: u32,
+}
+
+impl Default for AmbientSettings {
+    fn default() -> Self {
+        Self { enabled: false, address: "localhost:19400".into(), priority: 100, fps: 25 }
+    }
+}
+
 /// Audio output.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -224,6 +243,7 @@ pub struct Settings {
     /// Look for a new version once a day.
     pub check_updates: bool,
     pub video: VideoSettings,
+    pub ambient: AmbientSettings,
     pub audio: AudioSettings,
     pub subtitles: SubtitleSettings,
     pub playback: PlaybackSettings,
@@ -251,6 +271,7 @@ impl Default for Settings {
             screensaver_minutes: 0,
             check_updates: true,
             video: VideoSettings::default(),
+            ambient: AmbientSettings::default(),
             audio: AudioSettings::default(),
             subtitles: SubtitleSettings::default(),
             playback: PlaybackSettings::default(),

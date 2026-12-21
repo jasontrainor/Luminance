@@ -146,6 +146,7 @@ version = "0.3.0"
 dependencies = [
  "anyhow",
  "dirs",
+ "flatbuffers",
  "flate2",
  "futures-util",
  "gilrs",
@@ -1386,6 +1387,16 @@ dependencies = [
  "displaydoc",
  "smallvec",
  "writeable",
+]
+
+[[package]]
+name = "flatbuffers"
+version = "26.12.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b0b29c95a6f9bbe80ede8bc6954f7d58185a9efa2b6de5d37f5fc4234c52a60"
+dependencies = [
+ "bitflags 2.13.2",
+ "rustc_version",
 ]
 
 [[package]]

@@ -130,6 +130,7 @@ impl App {
                 v.match_refresh,
                 "Switches the TV to suit the video while it plays (KDE Plasma); the screen may blank briefly.",
             ),
+            Row::link(Page::Ambient, &self.ambient_summary()),
         ]
     }
 
@@ -475,6 +476,10 @@ impl App {
                 }
             }
             ("smooth", _) => self.settings.video.smooth_motion = on,
+            ("ambient", _) => {
+                self.settings.ambient.enabled = on;
+                self.ambient_test = None;
+            }
             ("level-shows", _) => self.settings.audio.level_shows = on,
             ("check-updates", _) => self.settings.check_updates = on,
             ("sub-override", _) => self.settings.subtitles.override_styled = on,
@@ -538,6 +543,8 @@ impl App {
             "bitrate" => self.settings.playback.max_bitrate_mbps = value.parse().unwrap_or(0),
             "screensaver" => self.settings.screensaver_minutes = value.parse().unwrap_or(0),
             "quality" => self.settings.video.quality = value.into(),
+            "ambient-priority" => self.settings.ambient.priority = value.parse().unwrap_or(100),
+            "ambient-fps" => self.settings.ambient.fps = value.parse().unwrap_or(25),
             _ => {}
         }
     }
@@ -549,6 +556,8 @@ impl App {
             "quick-connect" => self.start_quick_connect_approval(),
             "test-one" => self.speaker_test_play(arg.as_deref()),
             "update" => self.update_action(),
+            "ambient-address" => self.ambient_edit_address(),
+            "ambient-test" => self.ambient_run_test(),
             "audio-caps" => {
                 self.audio_caps = crate::audio_caps::detect();
                 self.refresh_settings();

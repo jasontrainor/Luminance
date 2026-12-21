@@ -21,6 +21,8 @@ pub enum OskTarget {
     CurrentPassword,
     NewPassword,
     ConfirmPassword,
+    /// Settings › Video › Ambient light: HyperHDR's address.
+    AmbientAddress,
 }
 
 impl OskTarget {
@@ -49,6 +51,7 @@ fn osk_title(target: OskTarget) -> &'static str {
         OskTarget::QuickCode => "Quick Connect code",
         OskTarget::PlaylistName => "New playlist's name",
         OskTarget::AccountName => "Your new name",
+        OskTarget::AmbientAddress => "HyperHDR address (host:port)",
         OskTarget::CurrentPassword => "Current password (leave empty if there's none)",
         OskTarget::NewPassword => "New password",
         OskTarget::ConfirmPassword => "New password again",
@@ -154,6 +157,7 @@ impl App {
             Some(OskTarget::CurrentPassword) => self.profile.current_password.clone(),
             Some(OskTarget::NewPassword) => self.profile.new_password.clone(),
             Some(OskTarget::ConfirmPassword) => self.profile.confirm_password.clone(),
+            Some(OskTarget::AmbientAddress) => self.ambient_address.clone(),
             None => String::new(),
         }
     }
@@ -171,6 +175,7 @@ impl App {
             Some(OskTarget::CurrentPassword) => self.profile.current_password = text,
             Some(OskTarget::NewPassword) => self.profile.new_password = text,
             Some(OskTarget::ConfirmPassword) => self.profile.confirm_password = text,
+            Some(OskTarget::AmbientAddress) => self.ambient_address = text,
             None => {}
         }
         self.sync_osk();
@@ -295,6 +300,7 @@ impl App {
             Some(
                 t @ (OskTarget::AccountName | OskTarget::CurrentPassword | OskTarget::NewPassword | OskTarget::ConfirmPassword),
             ) => self.profile_osk_done(t),
+            Some(OskTarget::AmbientAddress) => self.ambient_address_typed(),
             Some(OskTarget::Search) | None => {}
         }
     }

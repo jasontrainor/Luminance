@@ -22,12 +22,30 @@ fn gl_proc_address(lookup: &GlLookup, name: &str) -> *mut c_void {
     unsafe { (*lookup.0)(&name) as *mut c_void }
 }
 
+/// Where the video sits in the window (GL coordinates, y up, black bars left out), and the
+/// size to send it at: `ambient::SEND_WIDTH` wide, the height following the video's shape.
+/// A rectangle in GL coordinates: (x0, y0, x1, y1).
+type GlRect = (i32, i32, i32, i32);
+
+fn video_area(player: &Player) -> Option<(GlRect, i32, i32)> {
+    let n = |k: &str| player.get_f64(&format!("osd-dimensions/{k}")).unwrap_or(0.0).round() as i32;
+    let (w, h, ml, mr, mt, mb) = (n("w"), n("h"), n("ml"), n("mr"), n("mt"), n("mb"));
+    let (vw, vh) = (w - ml - mr, h - mt - mb);
+    if vw <= 0 || vh <= 0 || player.get("video-params/w").is_none_or(|v| v.is_empty()) {
+        return None;
+    }
+    let out_w = crate::ambient::SEND_WIDTH as i32;
+    let out_h = ((out_w as f64 * vh as f64 / vw as f64).round() as i32).clamp(8, out_w * 2);
+    Some(((ml, mb, w - mr, h - mt), out_w, out_h))
+}
+
 /// Hooks mpv rendering into the window. Returns a flag that turns true once mpv can show video;
 /// files must not be loaded before then, or mpv starts without a video output.
 pub fn attach<T: ComponentHandle + 'static>(ui: &T, player: Rc<Player>) -> Result<Rc<Cell<bool>>, slint::SetRenderingNotifierError> {
     let video_ready = Rc::new(Cell::new(false));
     let mut render_ctx: Option<RenderContext<'static>> = None;
     let mut gl_fns: Option<gl::Gl> = None;
+    let mut grabber = gl::Grabber::default();
     // Debug aid: LUMINANCE_SNAPSHOT=/some/dir saves a frame of the window every
     // LUMINANCE_SNAPSHOT_EVERY seconds (default 5), up to 12 frames.
     let snapshot_dir = std::env::var_os("LUMINANCE_SNAPSHOT").map(std::path::PathBuf::from);
@@ -73,6 +91,14 @@ pub fn attach<T: ComponentHandle + 'static>(ui: &T, player: Rc<Player>) -> Resul
                 let fbo = gl_fns.map_or(0, |g| g.current_framebuffer());
                 if let Err(e) = ctx.render::<GlLookup>(fbo, size.width as i32, size.height as i32, true) {
                     eprintln!("mpv render: {e}");
+                }
+                // Ambient light: the picture as mpv drew it, before the interface goes on top.
+                if let Some(g) = gl_fns
+                    && crate::ambient::wants_frame()
+                    && let Some((src, w, h)) = video_area(&player)
+                    && let Some(rgb) = grabber.grab(&g, fbo, src, w, h)
+                {
+                    crate::ambient::deliver(crate::ambient::Frame { width: w as u32, height: h as u32, rgb });
                 }
             }
         }

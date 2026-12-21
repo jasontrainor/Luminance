@@ -17,6 +17,7 @@ pub enum Page {
     Top,
     Display,
     Video,
+    Ambient,
     Audio,
     SpeakerTest,
     Subtitles,
@@ -34,6 +35,7 @@ impl Page {
             Page::Top => "Settings",
             Page::Display => "Display",
             Page::Video => "Video",
+            Page::Ambient => "Ambient light",
             Page::Audio => "Audio",
             Page::SpeakerTest => "Speaker test",
             Page::Subtitles => "Languages & subtitles",
@@ -51,6 +53,7 @@ impl Page {
         match self {
             Page::Top => None,
             Page::SpeakerTest => Some(Page::Audio),
+            Page::Ambient => Some(Page::Video),
             Page::Startup => Some(Page::About),
             _ => Some(Page::Top),
         }
@@ -269,6 +272,7 @@ impl App {
             Page::Account => self.account_rows(),
             Page::About => self.about_rows(),
             Page::Startup => self.startup_rows(),
+            Page::Ambient => self.ambient_rows(),
         }
     }
 

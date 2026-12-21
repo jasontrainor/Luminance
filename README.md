@@ -22,7 +22,8 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
 - **App volume** (not the system's): mouse wheel over the video, the volume bar, or the phone.
   Remembered per show.
 - **Output device, speaker layout** (stereo, 5.1, 7.1) and **passthrough** of Dolby Digital,
-  Dolby Digital Plus, TrueHD, DTS and DTS-HD to a receiver or soundbar.
+  Dolby Digital Plus, TrueHD, DTS and DTS-HD to a receiver or soundbar. Settings › Audio shows
+  what the connected TV or receiver says it can play, and marks each format supported or not.
 - **Speaker test**: a burst of noise from each speaker in turn, with a room diagram.
 - **Loudness learning per show**: how loud each show is gets measured while it plays, and its
   next episode starts at an even level.
@@ -36,6 +37,10 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
 **Picture**
 - Hardware decoding, picture quality (fast / balanced / high), smooth motion, and
   **refresh-rate matching** on KDE Plasma (23.976 Hz for film, back afterwards).
+- **Ambient light with HyperHDR** (Settings › Video › Ambient light, off by default): the
+  playing picture goes to HyperHDR's Flatbuffers server, so LEDs behind the TV follow the
+  film. Only the video, never the menus or subtitles; the lights go back to HyperHDR's other
+  sources when playback stops. Address, priority and update rate are settings, with a test.
 
 **Languages and subtitles**
 - Preferred audio and subtitle languages; subtitles Smart (on when the audio isn't your
