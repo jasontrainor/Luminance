@@ -51,6 +51,38 @@ pub fn init(app: &slint::android::AndroidApp) {
             std::env::set_var("HOME", &base);
         }
     }
+    // The interface's icons are symbols (▶ ✓ ★ ↺ ⓘ …). Android keeps them in fallback fonts
+    // that Slint's font library doesn't pick up from fonts.xml, so the fonts are listed for
+    // Slint: the TV's own Roboto first (it stays the interface font, every weight), then
+    // the symbol and emoji fonts for what Roboto lacks. Must be set before Slint loads fonts.
+    let fonts = std::path::Path::new("/system/fonts");
+    let mut list: Vec<std::path::PathBuf> = Vec::new();
+    if fonts.join("Roboto-Regular.ttf").exists() {
+        list.push(fonts.join("Roboto-Regular.ttf"));
+        let mut weights: Vec<std::path::PathBuf> = std::fs::read_dir(fonts)
+            .map(|rd| rd.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default();
+        weights.retain(|p| {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            name.starts_with("Roboto-") && name.ends_with(".ttf") && name != "Roboto-Regular.ttf"
+        });
+        weights.sort();
+        list.extend(weights);
+        for f in [
+            "NotoSansSymbols-Regular.ttf",
+            "NotoSansSymbols-Regular-Subsetted.ttf",
+            "NotoSansSymbols-Regular-Subsetted2.ttf",
+            "NotoColorEmoji.ttf",
+        ] {
+            if fonts.join(f).exists() {
+                list.push(fonts.join(f));
+            }
+        }
+        if let Ok(paths) = std::env::join_paths(&list) {
+            // SAFETY: as above, before other threads.
+            unsafe { std::env::set_var("SLINT_FONT_PATH", paths) };
+        }
+    }
     // SAFETY: the VM and activity pointers come from the running activity and stay valid
     // for the life of the process.
     unsafe {
