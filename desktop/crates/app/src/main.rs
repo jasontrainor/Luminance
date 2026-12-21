@@ -338,6 +338,7 @@ fn wire_callbacks(ui: &MainWindow) {
 
     let s = ui.global::<SettingsState>();
     s.on_hovered(|i| with_app(move |a| a.settings_hovered(i)));
+    s.on_unhovered(|i| with_app(move |a| a.settings_unhovered(i)));
     s.on_activated(|i| with_app(move |a| a.settings_activate(i)));
     s.on_back_clicked(|| with_app(|a| a.settings_back_clicked()));
     s.on_speaker_clicked(|i| with_app(move |a| a.speaker_clicked(i)));

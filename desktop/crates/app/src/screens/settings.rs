@@ -136,6 +136,9 @@ pub struct Picker {
     pub focus: i32,
 }
 
+/// `SettingsData::focus` when no row is highlighted (the pointer left the rows).
+pub const NO_FOCUS: i32 = -100;
+
 #[derive(Default)]
 pub struct SettingsData {
     pub page: Page,
@@ -144,6 +147,11 @@ pub struct SettingsData {
     /// Focus to return to on each page when going back.
     pub return_focus: Vec<(Page, i32)>,
     pub picker: Option<Picker>,
+    /// Focus from before the pointer moved onto the rows, put back when it leaves them.
+    pub hover_restore: Option<i32>,
+    /// Keys, the gamepad or the phone moved focus here: leaving a row with the pointer puts
+    /// the highlight back where they left it. Mouse only: nothing stays highlighted.
+    pub keys_used: bool,
 }
 
 impl App {
@@ -315,6 +323,7 @@ impl App {
         self.settings_ui.return_focus.push((from, focus));
         self.settings_ui.page = page;
         self.settings_ui.focus = 0;
+        self.settings_ui.hover_restore = None;
         self.settings_ui.picker = None;
         self.settings_page_opened(page);
         self.refresh_settings();
@@ -326,6 +335,7 @@ impl App {
         let Some(parent) = self.settings_ui.page.parent() else { return false };
         self.settings_page_closed(self.settings_ui.page);
         self.settings_ui.page = parent;
+        self.settings_ui.hover_restore = None;
         self.settings_ui.focus =
             self.settings_ui.return_focus.iter().find(|(p, _)| *p == parent).map(|(_, f)| *f).unwrap_or(0);
         self.settings_ui.picker = None;
@@ -347,6 +357,15 @@ impl App {
     pub fn settings_nav(&mut self, nav: Nav) {
         if self.settings_ui.picker.is_some() {
             return self.settings_picker_nav(nav);
+        }
+        self.settings_ui.keys_used = true;
+        self.settings_ui.hover_restore = None;
+        // Nothing highlighted (the pointer left): the first press brings the highlight back.
+        if self.settings_ui.focus == NO_FOCUS && nav != Nav::Back {
+            self.settings_ui.focus = 0;
+            self.refresh_settings();
+            self.reveal_settings();
+            return;
         }
         let n = self.settings_rows().len() as i32;
         if self.settings_ui.focus < 0 {
@@ -390,7 +409,23 @@ impl App {
 
     pub fn settings_hovered(&mut self, i: i32) {
         if self.settings_ui.focus != i && self.settings_ui.picker.is_none() {
+            if self.settings_ui.hover_restore.is_none() {
+                let before = if self.settings_ui.keys_used { self.settings_ui.focus } else { NO_FOCUS };
+                self.settings_ui.hover_restore = Some(before);
+            }
             self.settings_ui.focus = i;
+            self.refresh_settings();
+        }
+    }
+
+    /// The pointer left row `i`. Moving onto the next row is a hover there; leaving the rows
+    /// altogether puts the highlight back (or clears it).
+    pub fn settings_unhovered(&mut self, i: i32) {
+        if self.settings_ui.focus != i || self.settings_ui.picker.is_some() {
+            return;
+        }
+        if let Some(before) = self.settings_ui.hover_restore.take() {
+            self.settings_ui.focus = before;
             self.refresh_settings();
         }
     }

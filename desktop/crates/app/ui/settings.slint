@@ -58,6 +58,7 @@ export component SettingsScreen inherits Rectangle {
     callback picker-dismissed();
 
     callback hovered(int);
+    callback unhovered(int);
     callback activated(int);
     callback back-clicked();
     callback tab-hovered(int);
@@ -73,7 +74,7 @@ export component SettingsScreen inherits Rectangle {
         y: 12px * Theme.s;
         tabs: root.tabs;
         active: root.active-tab;
-        focused: root.focus-index < 0 ? root.focus-tab : -1;
+        focused: root.focus-index == -1 ? root.focus-tab : -1;
         hovered(i) => { root.tab-hovered(i); }
         unhovered(i) => { root.tab-unhovered(i); }
         clicked(i) => { root.tab-clicked(i); }
@@ -176,7 +177,7 @@ export component SettingsScreen inherits Rectangle {
                     touch := TouchArea {
                         mouse-cursor: pointer;
                         clicked => { root.activated(i); }
-                        changed has-hover => { if (self.has-hover) { root.hovered(i); } }
+                        changed has-hover => { if (self.has-hover) { root.hovered(i); } else { root.unhovered(i); } }
                     }
                 }
             }

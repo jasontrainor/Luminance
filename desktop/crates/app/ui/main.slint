@@ -223,6 +223,7 @@ export global SettingsState {
     in property <string> footer;
     in property <int> reveal;
     callback hovered(int);
+    callback unhovered(int);
     callback activated(int);
     in property <string> title: "Settings";
     in property <bool> sub-page;
@@ -521,6 +522,7 @@ export component MainWindow inherits Window {
         active-tab: Tabs.active;
         focus-tab: Tabs.focus;
         hovered(i) => { SettingsState.hovered(i); }
+        unhovered(i) => { SettingsState.unhovered(i); }
         activated(i) => { SettingsState.activated(i); }
         tab-hovered(i) => { Tabs.hovered(i); }
         tab-unhovered(i) => { Tabs.unhovered(i); }
