@@ -39,10 +39,24 @@ javac --release 11 -Xlint:-options -cp "$SDK/platforms/android-34/android.jar" -
   $(find "$OUT/classes" -name '*.class')
 
 "$BT/aapt2" compile --dir android/res -o "$OUT/res.zip"
+# The app's version is the desktop workspace's (the same app; Settings › About shows it).
+VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' ../../desktop/Cargo.toml | head -1)
+IFS=. read -r MA MI PA <<< "$VERSION"
 "$BT/aapt2" link -o "$OUT/base.apk" --manifest android/AndroidManifest.xml \
+  --version-name "$VERSION" --version-code $((MA * 10000 + MI * 100 + PA)) --replace-version \
   -I "$SDK/platforms/android-34/android.jar" "$OUT/res.zip"
 (cd "$OUT" && zip -q -r base.apk lib classes.dex)
 "$BT/zipalign" -f -p 4 "$OUT/base.apk" "$OUT/aligned.apk"
-"$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
-  --key-pass pass:android --out luminance-tv.apk "$OUT/aligned.apk"
+# Signed with the release key when KEY_PROPERTIES names a key.properties (storeFile,
+# storePassword, keyAlias, keyPassword; passwords go to apksigner through the environment),
+# else with this machine's debug key.
+if [ -n "${KEY_PROPERTIES:-}" ]; then
+  prop() { sed -n "s/^$1=//p" "$KEY_PROPERTIES"; }
+  KS_PASS=$(prop storePassword) KEY_PASS=$(prop keyPassword) "$BT/apksigner" sign \
+    --ks "$(prop storeFile)" --ks-key-alias "$(prop keyAlias)" --ks-pass env:KS_PASS --key-pass env:KEY_PASS \
+    --out luminance-tv.apk "$OUT/aligned.apk"
+else
+  "$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
+    --key-pass pass:android --out luminance-tv.apk "$OUT/aligned.apk"
+fi
 ls -la luminance-tv.apk

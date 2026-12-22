@@ -146,6 +146,12 @@ GitHub release tagged `remote-v1.0.1` with the APK. Installed remotes check the 
 start (at most twice a day, or from Settings → Check for updates), offer the update, download
 it and open Android's installer. Phones can only download releases from a public repo.
 
+### Releasing an Android TV update
+
+After a desktop release (the TV app shares its version): `python3 -I tools/release_tv.py
+"What changed"` builds `androidtv/app`, signs it with the release key and publishes
+`androidtv-vX.Y.Z` with the APK.
+
 ### Releasing a desktop update
 
 ```sh
