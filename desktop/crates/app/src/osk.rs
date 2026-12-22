@@ -84,6 +84,9 @@ pub enum Typed {
 pub fn typed_key(text: &str) -> Option<Typed> {
     match text {
         "\u{8}" | "\u{7f}" => Some(Typed::Backspace),
+        // On Android TV the remote's OK arrives as Enter: it must press the highlighted key
+        // (handled as "select"), not finish the text as a real keyboard's Enter does.
+        "\n" | "\r" if cfg!(target_os = "android") => None,
         "\n" | "\r" => Some(Typed::Done),
         t if !t.is_empty()
             && t.chars().all(|c| !c.is_control() && !('\u{e000}'..='\u{f8ff}').contains(&c)) =>
