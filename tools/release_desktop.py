@@ -97,6 +97,11 @@ def main():
     name = f"luminance-{version}-linux-x86_64.tar.gz"
     checksum = f"{hashlib.sha256(archive).hexdigest()}  {name}\n".encode()
 
+    # The Android TV app builds the same crates: its lockfile carries the new version too.
+    tv = os.path.join(ROOT, "androidtv", "app")
+    if os.path.exists(os.path.join(tv, "Cargo.lock")):
+        run("cargo", "metadata", "--format-version", "1", "--offline", "--manifest-path",
+            os.path.join(tv, "Cargo.toml"), capture=True)
     run("git", "commit", "-am", f"Desktop {version}")
     run("git", "push")
     sha = run("git", "rev-parse", "HEAD", capture=True).strip()
