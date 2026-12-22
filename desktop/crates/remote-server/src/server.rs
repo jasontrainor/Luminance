@@ -137,7 +137,14 @@ fn advertise(
     config: &Config,
     port: u16,
 ) -> Result<(mdns_sd::ServiceDaemon, String), mdns_sd::Error> {
-    let host: String = crate::default_display_name()
+    // The mDNS host name follows the display name when there is one: on Android the
+    // system hostname is just "localhost".
+    let base = if config.display_name.is_empty() {
+        crate::default_display_name()
+    } else {
+        config.display_name.clone()
+    };
+    let host: String = base
         .chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' {

@@ -175,6 +175,25 @@ pub fn key(env: &mut JNIEnv, action: &JString) {
 
 /// Audio outputs and their abilities, from `TvActivity.audioOutputs()`: one line per output,
 /// `type|name|encodings|channel counts|sample rates|direct formats`.
+/// The TV's name from its settings, else its model: shown on the phone remote and in
+/// Jellyfin's dashboard (Android has no `/etc/hostname`).
+pub fn device_name() -> Option<String> {
+    let (vm, activity) = (VM.get()?, ACTIVITY.get()?);
+    let mut env = vm.attach_current_thread().ok()?;
+    match env
+        .call_method(activity.as_obj(), "deviceName", "()Ljava/lang/String;", &[])
+        .and_then(|v| v.l())
+        .and_then(|o| env.get_string(&JString::from(o)).map(String::from))
+    {
+        Ok(name) => Some(name.trim().to_string()).filter(|n| !n.is_empty()),
+        Err(e) => {
+            let _ = env.exception_clear();
+            eprintln!("device name: {e}");
+            None
+        }
+    }
+}
+
 pub fn audio_outputs() -> Vec<OutputCaps> {
     let (Some(vm), Some(activity)) = (VM.get(), ACTIVITY.get()) else { return Vec::new() };
     let Ok(mut env) = vm.attach_current_thread() else { return Vec::new() };

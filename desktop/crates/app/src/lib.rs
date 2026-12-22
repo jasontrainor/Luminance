@@ -110,7 +110,15 @@ fn run() -> anyhow::Result<()> {
     #[cfg(not(target_os = "android"))]
     gamepad::start(
         |n| {
-            let _ = slint::invoke_from_event_loop(move || with_app(move |a| a.nav(n)));
+            let _ = slint::invoke_from_event_loop(move || {
+                with_app(move |a| {
+                    // The controller is shared with every other app (a game, an emulator): only
+                    // act on it while Luminance's window has the focus.
+                    if a.window_focused() {
+                        a.nav(n)
+                    }
+                })
+            });
         },
         |name| {
             let _ = slint::invoke_from_event_loop(move || {

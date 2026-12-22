@@ -721,6 +721,15 @@ impl App {
         self.cursor_hidden = hide;
     }
 
+    /// Whether Luminance's window has the keyboard focus (gamepad input is ignored otherwise).
+    /// Unknown (no window yet) counts as focused.
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn window_focused(&self) -> bool {
+        use slint::winit_030::WinitWindowAccessor;
+        let Some(ui) = self.ui() else { return true };
+        ui.window().with_winit_window(|w| w.has_focus()).unwrap_or(true)
+    }
+
     pub fn save_settings(&self) {
         if let Ok(mut p) = crate::screens::home::HOME_PREFS.lock() {
             *p = Some(self.settings.home.clone());
@@ -763,6 +772,10 @@ pub fn sync_list<T: Clone + PartialEq + 'static>(current: ModelRc<T>, new: Vec<T
 }
 
 pub fn hostname_or(fallback: &str) -> String {
+    #[cfg(target_os = "android")]
+    if let Some(name) = crate::android::device_name() {
+        return name;
+    }
     std::fs::read_to_string("/etc/hostname")
         .ok()
         .map(|s| s.trim().to_string())

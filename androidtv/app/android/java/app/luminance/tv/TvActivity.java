@@ -11,6 +11,7 @@ import android.media.AudioTrack;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.Surface;
@@ -153,6 +154,17 @@ public class TvActivity extends NativeActivity {
      * The last field is what AudioTrack can pass through on the current route (HDMI and
      * optical outputs only); it's what decides whether passthrough is heard.
      */
+    /** The TV's name as set in its settings ("Living Room TV"), else its model. Called from Rust. */
+    public String deviceName() {
+        try {
+            String name = Settings.Global.getString(getContentResolver(), Settings.Global.DEVICE_NAME);
+            if (name != null && !name.trim().isEmpty()) return name.trim();
+        } catch (Exception e) {
+            Log.w("Luminance", "device name", e);
+        }
+        return Build.MODEL;
+    }
+
     public String audioOutputs() {
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         if (am == null) {
