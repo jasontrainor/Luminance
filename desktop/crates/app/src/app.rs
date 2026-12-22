@@ -155,6 +155,11 @@ pub struct App {
     pub opening_tab: bool,
     /// Jellyfin's studio logo list, once fetched.
     pub studio_art: Option<std::sync::Arc<jellyfin_client::StudioArt>>,
+    /// Each library's episodes for theme matching, fetched once per session (by library id).
+    pub episode_index: std::collections::HashMap<String, std::sync::Arc<Vec<crate::screens::themes::Episode>>>,
+    /// "Search episode stories": the words being typed, and for which library.
+    pub theme_words: String,
+    pub pending_theme_library: Option<Option<String>>,
     pub tabs: Vec<Tab>,
     pub active_tab: usize,
     pub tab_focus: usize,
@@ -253,6 +258,9 @@ impl App {
             grid_stack: Vec::new(),
             opening_tab: false,
             studio_art: None,
+            episode_index: Default::default(),
+            theme_words: String::new(),
+            pending_theme_library: None,
             tabs: vec![Tab::Home, Tab::Search, Tab::Settings],
             active_tab: 0,
             tab_focus: 0,

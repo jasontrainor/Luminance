@@ -22,6 +22,8 @@ pub enum Purpose {
     Guide { channel: Box<crate::data::Media>, on_now: Vec<bool> },
     /// Back on the home screen (Android TV): close the app, or stay.
     CloseApp,
+    /// Episodes by theme: the themes, then "Search episode stories…".
+    EpisodeThemes { library_id: Option<String> },
 }
 
 pub struct Picker {
@@ -121,6 +123,7 @@ impl App {
                     self.profile_picture_chosen(files, i);
                 }
             }
+            Purpose::EpisodeThemes { library_id } => self.theme_chosen(library_id, i),
             Purpose::CloseApp => {
                 if i == 0 {
                     #[cfg(target_os = "android")]

@@ -41,6 +41,14 @@ GROUP = {}    # the SyncPlay group, when there is one
 ME = {"Name": "tester", "Password": "", "Image": None}
 # Studios for films and networks for shows: real names (logos online) and one made up.
 MOVIE_STUDIOS = ["Warner Bros. Pictures", "A24", "Beaver Lodge Films"]
+# (show, season, episode) -> (title, story or None, first aired)
+THEMED = {
+    (0, 1, 5): ("A Very Beaver Christmas", "Norb and Dag build a dam for Santa.", "1998-12-18"),
+    (1, 2, 4): ("The Holiday Party", None, "1999-12-20"),
+    (2, 1, 3): ("Pilot Part 3", "Everyone dresses up for Halloween and the lodge gets haunted.", "2000-10-30"),
+    (1, 1, 6): ("Summer Holiday", "They go on holiday to the lake.", "1999-07-04"),
+    (0, 2, 6): ("The Wedding", "Dag is best man at a river wedding.", "1999-05-01"),
+}
 NETWORKS = ["HBO", "AMC", "Netflix"]
 
 
@@ -178,11 +186,13 @@ def build_library():
                 played = s_n == 0 and (season == 1 or ep < 3)
                 pos = int(300 * TICKS) if (s_n == 0 and season == 2 and ep == 3) else 0
                 eid = nid("ep", name, str(season), str(ep))
-                add({"Id": eid, "Name": f"Episode title {season}.{ep}", "Type": "Episode", "IndexNumber": ep,
+                # A few themed episodes, for Episodes by theme.
+                title, story, aired = THEMED.get((s_n, season, ep), (f"Episode title {season}.{ep}", None, f"{year}-0{season + 2}-{ep + 10}"))
+                add({"Id": eid, "Name": title, "PremiereDate": f"{aired}T00:00:00Z", "Type": "Episode", "IndexNumber": ep,
                      "ParentIndexNumber": season, "SeriesId": sid, "SeriesName": name, "SeasonId": se_id,
                      "SeasonName": f"Season {season}",
                      "People": [person("Guest Otter", "GuestStar", "Otto", 5), person("Cee Director", "Director", None, 9)],
-                     "ProviderIds": {"Imdb": f"tt06275{season}{ep}"}, "Overview": f"In this episode, things happen to {name}. Then more things happen.",
+                     "ProviderIds": {"Imdb": f"tt06275{season}{ep}"}, "Overview": story or f"In this episode, things happen to {name}. Then more things happen.",
                      "RunTimeTicks": int(RUNTIME * TICKS), "ProductionYear": year, "IsFolder": False, "MediaType": "Video",
                      "ImageTags": {"Primary": f"e{(season * 7 + ep + s_n) % 12}"},
                      "ParentBackdropItemId": sid, "ParentBackdropImageTags": [f"b{s_n + 6}"],
@@ -508,7 +518,16 @@ class H(BaseHTTPRequestHandler):
                 items = [dict(v) for v in ITEMS.values() if v["Type"] in types]
             elif parent and types:
                 items = [dict(v) for v in ITEMS.values() if v["Type"] in types and (parent in (nid("lib", "movies"), nid("lib", "shows")))]
-                items = [i for i in items if i["Id"] in CHILDREN.get(parent, [])]
+                if q.get("recursive", ["false"])[0] == "true":
+                    below, todo = set(), [parent]
+                    while todo:
+                        for c in CHILDREN.get(todo.pop(), []):
+                            if c not in below:
+                                below.add(c)
+                                todo.append(c)
+                    items = [i for i in items if i["Id"] in below]
+                else:
+                    items = [i for i in items if i["Id"] in CHILDREN.get(parent, [])]
             else:
                 items = [item_by_id(i) for i in CHILDREN.get(parent, [])]
             if q.get("personIds"):

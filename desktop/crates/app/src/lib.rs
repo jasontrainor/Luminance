@@ -166,7 +166,8 @@ fn run() -> anyhow::Result<()> {
     }
 
     // Debug aid: LUMINANCE_SCRIPT="wait:2 down down select wait:5 back" plays navigation actions;
-    // `text:some_words` types into the active text field (underscores become spaces).
+    // `text:some_words` types into the active text field (underscores become spaces), and
+    // `submit:some_words` also finishes it.
     if let Ok(script) = std::env::var("LUMINANCE_SCRIPT") {
         run_script(&script);
     }
@@ -197,10 +198,11 @@ fn run_script(script: &str) {
             at += Duration::from_secs_f64(secs);
             continue;
         }
-        if let Some(text) = word.strip_prefix("text:") {
+        // `text:` types into the field; `submit:` types and finishes, as the phone's Send does.
+        if let Some((text, submit)) = word.strip_prefix("text:").map(|t| (t, false)).or(word.strip_prefix("submit:").map(|t| (t, true))) {
             at += Duration::from_millis(400);
             let text = text.replace('_', " ");
-            slint::Timer::single_shot(at, move || with_app(move |a| a.remote_text(&text, false)));
+            slint::Timer::single_shot(at, move || with_app(move |a| a.remote_text(&text, submit)));
             continue;
         }
         let Some(n) = Nav::parse(word) else {

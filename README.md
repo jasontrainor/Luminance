@@ -81,6 +81,10 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
 - **Studios** (film libraries) and **Networks** (show libraries) pages of logo cards, each
   opening what came from there. Logos come from the server, else from Jellyfin's public
   studio artwork collection.
+- **Episodes by theme** (Themes, in a show library): every Christmas, Halloween,
+  Thanksgiving, New Year, Valentine's, Easter, wedding or birthday episode of every show in one
+  grid, matched on titles, stories and when they first aired; or **search episode stories** for
+  any word ("road trip", "dressed up").
 - Favourites, Playlists (add to playlist, Play all), Collections and **Live TV** (channels,
   guide, recordings) tabs; search by films, shows, episodes or people.
 

@@ -61,6 +61,8 @@ pub struct GridData {
     pub jump_to: Option<i32>,
     /// The Studios / Networks page: which library.
     pub studios: crate::screens::studios::StudioScope,
+    /// Episodes by theme: which library and theme.
+    pub themes: crate::screens::themes::ThemeScope,
 }
 
 /// `GridData::focus` for the toolbar row.
@@ -384,7 +386,14 @@ impl App {
     /// Search results mix posters and episodes; episodes look better wide, but one grid
     /// can only have one card shape, so search uses posters.
     fn grid_wide(&self) -> bool {
-        matches!(self.grid.custom, Some(crate::screens::livetv::CustomGrid::Channels | crate::screens::livetv::CustomGrid::Studios))
+        matches!(
+            self.grid.custom,
+            Some(
+                crate::screens::livetv::CustomGrid::Channels
+                    | crate::screens::livetv::CustomGrid::Studios
+                    | crate::screens::livetv::CustomGrid::Themes
+            )
+        )
     }
 
     pub(crate) fn sync_grid(&self, full: bool) {
@@ -452,6 +461,9 @@ impl App {
                 return vec![("guide", "Guide".into(), "≡"), ("recordings", "Recordings".into(), "●")];
             }
             Some(crate::screens::livetv::CustomGrid::Recordings | crate::screens::livetv::CustomGrid::Studios) => return Vec::new(),
+            Some(crate::screens::livetv::CustomGrid::Themes) => {
+                return vec![("themes", "Other themes".into(), "★")];
+            }
             None => {}
         }
         if self.grid.keep_order {
@@ -474,7 +486,10 @@ impl App {
         if self.grid.view_key.is_some() {
             match self.grid.kind {
                 LibKind::Movies => tools.push(("studios", "Studios".into(), "▦")),
-                LibKind::Shows => tools.push(("studios", "Networks".into(), "▦")),
+                LibKind::Shows => {
+                    tools.push(("studios", "Networks".into(), "▦"));
+                    tools.push(("themes", "Themes".into(), "★"));
+                }
                 LibKind::Other => {}
             }
         }
@@ -685,6 +700,7 @@ impl App {
             }
             "recordings" => self.open_recordings(),
             "studios" => self.open_studios(),
+            "themes" => self.open_theme_picker(),
             t if t.starts_with("type:") => {
                 self.grid.search_type = t.trim_start_matches("type:").replace("all", "");
                 self.grid.searched_for = "\u{0}".into(); // search again

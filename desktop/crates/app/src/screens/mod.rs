@@ -21,6 +21,7 @@ pub mod profile;
 pub mod screensaver;
 pub mod settings;
 pub mod studios;
+pub mod themes;
 pub mod suggest;
 pub mod trickplay;
 pub mod upnext;

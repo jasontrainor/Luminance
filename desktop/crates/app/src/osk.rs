@@ -23,6 +23,8 @@ pub enum OskTarget {
     ConfirmPassword,
     /// Settings › Video › Ambient light: HyperHDR's address.
     AmbientAddress,
+    /// Episodes by theme: words to look for in episode stories.
+    ThemeWords,
 }
 
 impl OskTarget {
@@ -52,6 +54,7 @@ fn osk_title(target: OskTarget) -> &'static str {
         OskTarget::PlaylistName => "New playlist's name",
         OskTarget::AccountName => "Your new name",
         OskTarget::AmbientAddress => "HyperHDR address (host:port)",
+        OskTarget::ThemeWords => "Find episodes about…",
         OskTarget::CurrentPassword => "Current password (leave empty if there's none)",
         OskTarget::NewPassword => "New password",
         OskTarget::ConfirmPassword => "New password again",
@@ -161,6 +164,7 @@ impl App {
             Some(OskTarget::NewPassword) => self.profile.new_password.clone(),
             Some(OskTarget::ConfirmPassword) => self.profile.confirm_password.clone(),
             Some(OskTarget::AmbientAddress) => self.ambient_address.clone(),
+            Some(OskTarget::ThemeWords) => self.theme_words.clone(),
             None => String::new(),
         }
     }
@@ -179,6 +183,7 @@ impl App {
             Some(OskTarget::NewPassword) => self.profile.new_password = text,
             Some(OskTarget::ConfirmPassword) => self.profile.confirm_password = text,
             Some(OskTarget::AmbientAddress) => self.ambient_address = text,
+            Some(OskTarget::ThemeWords) => self.theme_words = text,
             None => {}
         }
         self.sync_osk();
@@ -304,6 +309,7 @@ impl App {
                 t @ (OskTarget::AccountName | OskTarget::CurrentPassword | OskTarget::NewPassword | OskTarget::ConfirmPassword),
             ) => self.profile_osk_done(t),
             Some(OskTarget::AmbientAddress) => self.ambient_address_typed(),
+            Some(OskTarget::ThemeWords) => self.theme_words_typed(),
             Some(OskTarget::Search) | None => {}
         }
     }

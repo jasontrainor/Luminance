@@ -14,6 +14,8 @@ pub enum CustomGrid {
     Recordings,
     /// A library's studios or networks (see `studios.rs`).
     Studios,
+    /// Episodes by theme, from every show (see `themes.rs`).
+    Themes,
 }
 
 impl App {
@@ -45,7 +47,7 @@ impl App {
         self.sync_grid(true);
         self.grid.empty_text = Some(match kind {
             CustomGrid::Channels => "No channels".into(),
-            CustomGrid::Recordings | CustomGrid::Studios => "No recordings".into(),
+            CustomGrid::Recordings | CustomGrid::Studios | CustomGrid::Themes => "No recordings".into(),
         });
         self.show(crate::Screen::Grid, remember);
         self.load_custom_grid();
@@ -56,6 +58,9 @@ impl App {
         if self.grid.custom == Some(CustomGrid::Studios) {
             return self.load_studios();
         }
+        if self.grid.custom == Some(CustomGrid::Themes) {
+            return self.load_themes();
+        }
         let (Some(client), Some(kind)) = (self.client.clone(), self.grid.custom) else { return };
         self.grid.loading = true;
         self.grid.query_gen += 1;
@@ -64,7 +69,9 @@ impl App {
             async move {
                 match kind {
                     CustomGrid::Channels => client.live_channels(Source::Network).await,
-                    CustomGrid::Recordings | CustomGrid::Studios => client.recordings(Source::Network).await,
+                    CustomGrid::Recordings | CustomGrid::Studios | CustomGrid::Themes => {
+                        client.recordings(Source::Network).await
+                    }
                 }
             },
             move |app, r| {
