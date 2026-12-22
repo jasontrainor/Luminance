@@ -175,6 +175,32 @@ pub fn key(env: &mut JNIEnv, action: &JString) {
 
 /// Audio outputs and their abilities, from `TvActivity.audioOutputs()`: one line per output,
 /// `type|name|encodings|channel counts|sample rates|direct formats`.
+/// Hands a downloaded update to Android's package installer (`TvActivity.installApk`).
+/// `Ok(true)`: the installer has it; `Ok(false)`: the user must first allow Luminance to
+/// install apps (the setting has been opened).
+pub fn install_apk(path: &std::path::Path) -> anyhow::Result<bool> {
+    use anyhow::Context;
+    let (vm, activity) = (VM.get().context("no Java VM")?, ACTIVITY.get().context("no activity")?);
+    let mut env = vm.attach_current_thread()?;
+    let arg = env.new_string(path.to_string_lossy())?;
+    let reply = env
+        .call_method(activity.as_obj(), "installApk", "(Ljava/lang/String;)Ljava/lang/String;", &[(&arg).into()])
+        .and_then(|v| v.l())
+        .and_then(|o| env.get_string(&JString::from(o)).map(String::from));
+    let reply = match reply {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = env.exception_clear();
+            anyhow::bail!("the installer couldn't start: {e}");
+        }
+    };
+    match reply.as_str() {
+        "started" => Ok(true),
+        "permission" => Ok(false),
+        other => anyhow::bail!("{}", other.trim_start_matches("error: ")),
+    }
+}
+
 /// The TV's name from its settings, else its model: shown on the phone remote and in
 /// Jellyfin's dashboard (Android has no `/etc/hostname`).
 pub fn device_name() -> Option<String> {

@@ -1,9 +1,13 @@
-//! Desktop self-update from the project's GitHub releases.
+//! Self-update from the project's GitHub releases.
 //!
-//! Releases tagged `desktop-vX.Y.Z` carry `luminance-X.Y.Z-linux-x86_64.tar.gz` (the program,
-//! its launcher entry and icon) and that file's `.sha256`. Luminance looks once a day, says
-//! when a newer one is out, and when asked downloads it, checks the checksum, puts the new
-//! program in place of the old one and restarts. See tools/release_desktop.py.
+//! Desktop: releases tagged `desktop-vX.Y.Z` carry `luminance-X.Y.Z-linux-x86_64.tar.gz` (the
+//! program, its launcher entry and icon) and that file's `.sha256`. Luminance looks once a
+//! day, says when a newer one is out, and when asked downloads it, checks the checksum, puts
+//! the new program in place of the old one and restarts. See tools/release_desktop.py.
+//!
+//! Android TV: releases tagged `androidtv-vX.Y.Z` carry `luminance-tv-X.Y.Z.apk` and its
+//! `.sha256`; the checked APK goes to Android's package installer, which replaces the app.
+//! See tools/release_tv.py.
 
 use crate::app::App;
 use crate::screens::settings::{Id, Row};
@@ -18,7 +22,13 @@ const RELEASES: &str = "https://api.github.com/repos/jasontrainor/Luminance/rele
 /// How often to look, at most.
 const CHECK_EVERY: Duration = Duration::from_secs(20 * 3600);
 /// The program in a release archive.
+#[cfg(not(target_os = "android"))]
 const PROGRAM: &str = "luminance";
+/// This platform's releases: tag prefix, and the end of the download's name.
+#[cfg(not(target_os = "android"))]
+const PLATFORM: (&str, &str) = ("desktop-v", "-linux-x86_64.tar.gz");
+#[cfg(target_os = "android")]
+const PLATFORM: (&str, &str) = ("androidtv-v", ".apk");
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Release {
@@ -59,15 +69,20 @@ fn parse_version(v: &str) -> Option<(u32, u32, u32)> {
     Some((it.next()??, it.next()??, it.next()??))
 }
 
-/// The newest desktop release newer than `current` that has a Linux archive and checksum.
+/// The newest release for this platform newer than `current` that has its download and
+/// checksum.
 pub fn newest(releases: &Value, current: &str) -> Option<Release> {
+    newest_for(releases, current, PLATFORM)
+}
+
+fn newest_for(releases: &Value, current: &str, (tag, asset): (&str, &str)) -> Option<Release> {
     let current = parse_version(current)?;
     releases
         .as_array()?
         .iter()
         .filter(|r| !r["draft"].as_bool().unwrap_or(false) && !r["prerelease"].as_bool().unwrap_or(false))
         .filter_map(|r| {
-            let version = r["tag_name"].as_str()?.strip_prefix("desktop-v")?.to_string();
+            let version = r["tag_name"].as_str()?.strip_prefix(tag)?.to_string();
             let parsed = parse_version(&version)?;
             let assets = r["assets"].as_array()?;
             let url = |suffix: &str| {
@@ -76,8 +91,8 @@ pub fn newest(releases: &Value, current: &str) -> Option<Release> {
                     (name.ends_with(suffix)).then(|| a["browser_download_url"].as_str().map(str::to_string)).flatten()
                 })
             };
-            let archive_url = url("-linux-x86_64.tar.gz")?;
-            let sha_url = url("-linux-x86_64.tar.gz.sha256")?;
+            let archive_url = url(asset)?;
+            let sha_url = url(&format!("{asset}.sha256"))?;
             let notes = r["body"].as_str().unwrap_or("").trim().to_string();
             Some((parsed, Release { version, notes, archive_url, sha_url }))
         })
@@ -87,7 +102,7 @@ pub fn newest(releases: &Value, current: &str) -> Option<Release> {
 }
 
 fn http() -> anyhow::Result<reqwest::Client> {
-    Ok(reqwest::Client::builder()
+    Ok(jellyfin_client::http_builder()
         .user_agent(concat!("Luminance/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(300))
         .build()?)
@@ -120,6 +135,22 @@ async fn install(r: Release) -> anyhow::Result<()> {
     tokio::task::spawn_blocking(move || put_in_place(&archive)).await?
 }
 
+/// Android TV: the checked APK goes to Android's installer, which asks to confirm and then
+/// replaces (and closes) the app.
+#[cfg(target_os = "android")]
+fn put_in_place(apk: &[u8]) -> anyhow::Result<()> {
+    let dir = dirs::cache_dir().context("no cache folder")?.join("luminance").join("update");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("luminance-tv.apk");
+    std::fs::write(&path, apk).context("saving the update")?;
+    if !crate::android::install_apk(&path)? {
+        bail!("Allow Luminance to install apps (the setting has opened), then try again");
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "android"))]
 fn put_in_place(archive: &[u8]) -> anyhow::Result<()> {
     let exe = exe_path().context("can't tell where Luminance is installed")?;
     let dir = exe.parent().context("no install folder")?;
@@ -153,6 +184,7 @@ fn put_in_place(archive: &[u8]) -> anyhow::Result<()> {
 }
 
 /// A file by name anywhere under `dir`.
+#[cfg(not(target_os = "android"))]
 fn find(dir: &Path, name: &str) -> Option<PathBuf> {
     for entry in std::fs::read_dir(dir).ok()?.flatten() {
         let p = entry.path();
@@ -199,10 +231,6 @@ impl App {
 
     /// Once a day, when nothing's playing.
     pub(crate) fn update_tick(&mut self) {
-        // The Android TV app doesn't update itself yet (it would install an APK, like the remote).
-        if cfg!(target_os = "android") {
-            return;
-        }
         if !self.settings.check_updates || self.playback.is_some() || self.update != UpdateState::Idle || self.client.is_none() {
             return;
         }
@@ -218,9 +246,6 @@ impl App {
     }
 
     pub(crate) fn update_rows(&self) -> Vec<Row> {
-        if cfg!(target_os = "android") {
-            return Vec::new();
-        }
         let status = match &self.update {
             UpdateState::Idle => Row::action(Id::Key("update"), "Check for an update now", "Check", ""),
             UpdateState::Checking => Row::action(Id::Key("update"), "Checking for an update…", "", ""),
@@ -237,9 +262,17 @@ impl App {
                 Id::Key("update"),
                 format!("Update to {}", r.version),
                 "Install",
-                r.notes.lines().find(|l| !l.trim().is_empty()).unwrap_or("Downloads and installs it, then restarts").to_string(),
+                r.notes.lines().find(|l| !l.trim().is_empty()).unwrap_or(INSTALL_HINT).to_string(),
             ),
             UpdateState::Installing(r) => Row::action(Id::Key("update"), format!("Installing {}…", r.version), "", ""),
+            // Android's installer has it: it asks to confirm, then replaces and closes the app.
+            // Choosing the row again hands it over again (if the prompt was dismissed).
+            UpdateState::Installed(v) if cfg!(target_os = "android") => Row::action(
+                Id::Key("update"),
+                format!("Installing {v}…"),
+                "Install again",
+                "Confirm the update when Android asks; Luminance then closes. Open it again to use the new version",
+            ),
             UpdateState::Installed(v) => {
                 Row::action(Id::Key("update"), format!("{v} is installed"), "Restart", "Restart Luminance to start using it")
             }
@@ -271,6 +304,7 @@ impl App {
                     app.refresh_about();
                 });
             }
+            UpdateState::Installed(_) if cfg!(target_os = "android") => self.check_for_updates(false),
             UpdateState::Installed(_) => self.restart(),
             UpdateState::Checking | UpdateState::Installing(_) | UpdateState::Available(_) => {}
             _ => self.check_for_updates(false),
@@ -293,6 +327,12 @@ impl App {
         }
     }
 }
+
+const INSTALL_HINT: &str = if cfg!(target_os = "android") {
+    "Downloads it and hands it to Android to install"
+} else {
+    "Downloads and installs it, then restarts"
+};
 
 fn now_secs() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -322,6 +362,19 @@ mod tests {
         assert!(r.sha_url.ends_with(".sha256"));
         assert_eq!(newest(&list, "0.10.0"), None);
         assert_eq!(parse_version("1.2"), None);
+    }
+
+    #[test]
+    fn picks_newest_tv_release() {
+        let list = Value::Array(vec![
+            release("desktop-v0.9.0", &["luminance-0.9.0-linux-x86_64.tar.gz", "luminance-0.9.0-linux-x86_64.tar.gz.sha256"]),
+            release("androidtv-v0.4.0", &["luminance-tv-0.4.0.apk"]), // no checksum
+            release("androidtv-v0.4.1", &["luminance-tv-0.4.1.apk", "luminance-tv-0.4.1.apk.sha256"]),
+        ]);
+        let r = newest_for(&list, "0.3.0", ("androidtv-v", ".apk")).unwrap();
+        assert_eq!(r.version, "0.4.1");
+        assert!(r.archive_url.ends_with("luminance-tv-0.4.1.apk"));
+        assert!(r.sha_url.ends_with("luminance-tv-0.4.1.apk.sha256"));
     }
 
     #[test]

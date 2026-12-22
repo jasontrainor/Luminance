@@ -14,6 +14,7 @@ Needs a GitHub token with access to the repo, from GITHUB_TOKEN or git's credent
 """
 
 import json
+import hashlib
 import os
 import re
 import subprocess
@@ -85,7 +86,12 @@ def main():
     name = f"luminance-tv-{version}.apk"
     upload = rel["upload_url"].split("{")[0] + f"?name={name}"
     with open(apk, "rb") as f:
-        api("POST", upload, tok, data=f.read(), content_type="application/vnd.android.package-archive")
+        data = f.read()
+    api("POST", upload, tok, data=data, content_type="application/vnd.android.package-archive")
+    # The TV's updater installs only a download that matches this.
+    digest = hashlib.sha256(data).hexdigest()
+    upload = rel["upload_url"].split("{")[0] + f"?name={name}.sha256"
+    api("POST", upload, tok, data=f"{digest}  {name}\n".encode(), content_type="text/plain")
     print(f"Released {tag}: {rel['html_url']}")
 
 

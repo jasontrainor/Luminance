@@ -19,8 +19,9 @@ Same screens, Jellyfin client, sound presets and phone-remote server; what diffe
 - **Remote and gamepad:** D-pad, OK and Back go through Slint; media keys, Info, Search and
   gamepad buttons through `TvActivity.dispatchKeyEvent`. The phone remote finds the TV over
   mDNS (the activity holds a Wi-Fi multicast lock).
-- **Not yet:** refresh-rate matching, self-update (would install an APK, as the remote does),
-  Android media session (Assistant "pause"), Back leaving the app from Home, a release key.
+- **Self-update:** from `androidtv-v*` GitHub releases (`update.rs`), installed through
+  `TvActivity.installApk` (PackageInstaller session).
+- **Not yet:** refresh-rate matching, Android media session (Assistant "pause").
 
 ```sh
 ./build_apk.sh                      # 32-bit ARM (armeabi-v7a), signed with the debug key

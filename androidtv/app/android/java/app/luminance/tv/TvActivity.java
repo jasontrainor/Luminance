@@ -1,6 +1,18 @@
 package app.luminance.tv;
 
 import android.app.NativeActivity;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageInstaller;
+import android.net.Uri;
+import android.widget.Toast;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.UUID;
 import android.content.Context;
 import android.graphics.PixelFormat;
 import android.media.AudioAttributes;
@@ -87,8 +99,103 @@ public class TvActivity extends NativeActivity {
         }
     }
 
+    private static final String INSTALL_STATUS = "app.luminance.tv.INSTALL_STATUS";
+    /** Only our own installer callbacks are acted on. */
+    private final String installNonce = UUID.randomUUID().toString();
+    private BroadcastReceiver installReceiver;
+
+    /**
+     * Self-update: hands a downloaded APK to Android's package installer (no "open with"
+     * choice). Android asks to confirm the update; on Android 12+, once Luminance has
+     * installed itself, later updates go through without asking. Called from Rust on a worker
+     * thread. Returns "started", "permission" (the user must allow installing apps first; the
+     * setting is opened), or "error: ...".
+     */
+    public String installApk(String path) {
+        try {
+            if (!getPackageManager().canRequestPackageInstalls()) {
+                runOnUiThread(this::openInstallPermission);
+                return "permission";
+            }
+            listenForInstall();
+            PackageInstaller installer = getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams params =
+                    new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            params.setAppPackageName(getPackageName());
+            if (Build.VERSION.SDK_INT >= 31) {
+                params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+            }
+            File apk = new File(path);
+            params.setSize(apk.length());
+            int id = installer.createSession(params);
+            try (PackageInstaller.Session session = installer.openSession(id)) {
+                try (InputStream in = new FileInputStream(apk);
+                     OutputStream out = session.openWrite("luminance.apk", 0, apk.length())) {
+                    byte[] buf = new byte[1 << 16];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    session.fsync(out);
+                }
+                Intent status = new Intent(INSTALL_STATUS).setPackage(getPackageName()).putExtra("nonce", installNonce);
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                session.commit(PendingIntent.getBroadcast(this, id, status, flags).getIntentSender());
+            }
+            return "started";
+        } catch (Exception e) {
+            Log.w("Luminance", "install", e);
+            return "error: " + e.getMessage();
+        }
+    }
+
+    private void openInstallPermission() {
+        Toast.makeText(this, "Allow Luminance to install apps, then choose Install again", Toast.LENGTH_LONG).show();
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            // Some TVs keep it under Security instead.
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS));
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private synchronized void listenForInstall() {
+        if (installReceiver != null) return;
+        installReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (!installNonce.equals(intent.getStringExtra("nonce"))) return;
+                int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+                if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                    Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                    if (confirm != null) {
+                        confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(confirm);
+                    }
+                } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
+                    Toast.makeText(context, "Update cancelled", Toast.LENGTH_LONG).show();
+                } else if (status != PackageInstaller.STATUS_SUCCESS) {
+                    String why = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+                    Toast.makeText(context, "Update not installed" + (why != null ? ": " + why : ""), Toast.LENGTH_LONG).show();
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(INSTALL_STATUS);
+        // Exported so the system's installer can reach it; the nonce keeps others out.
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(installReceiver, filter, Context.RECEIVER_EXPORTED);
+        } else {
+            registerReceiver(installReceiver, filter);
+        }
+    }
+
     @Override
     protected void onDestroy() {
+        if (installReceiver != null) {
+            unregisterReceiver(installReceiver);
+        }
         if (multicast != null && multicast.isHeld()) {
             multicast.release();
         }

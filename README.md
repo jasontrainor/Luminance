@@ -144,13 +144,17 @@ python3 -I tools/release_remote.py 1.0.1 "What changed"
 This sets the version, builds the signed APK, commits and pushes the bump, and publishes a
 GitHub release tagged `remote-v1.0.1` with the APK. Installed remotes check the releases on
 start (at most twice a day, or from Settings → Check for updates), offer the update, download
-it and open Android's installer. Phones can only download releases from a public repo.
+it and hand it to Android's package installer (Android asks to confirm; on Android 12+ later
+updates go through without asking once the app has updated itself). Phones can only
+download releases from a public repo.
 
 ### Releasing an Android TV update
 
 After a desktop release (the TV app shares its version): `python3 -I tools/release_tv.py
 "What changed"` builds `androidtv/app`, signs it with the release key and publishes
-`androidtv-vX.Y.Z` with the APK.
+`androidtv-vX.Y.Z` with the APK and its `.sha256`. The TV looks once a day and offers it in
+Settings → About; the checked APK goes to Android's package installer, which asks to confirm,
+replaces the app and closes it.
 
 ### Releasing a desktop update
 
