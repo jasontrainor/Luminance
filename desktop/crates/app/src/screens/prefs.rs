@@ -548,6 +548,7 @@ impl App {
             "quality" => self.settings.video.quality = value.into(),
             "ambient-priority" => self.settings.ambient.priority = value.parse().unwrap_or(100),
             "ambient-fps" => self.settings.ambient.fps = value.parse().unwrap_or(25),
+            "ambient-offset" => self.settings.ambient.offset_ms = value.parse().unwrap_or(0),
             _ => {}
         }
     }

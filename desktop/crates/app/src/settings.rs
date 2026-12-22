@@ -75,11 +75,14 @@ pub struct AmbientSettings {
     pub priority: i32,
     /// Pictures per second.
     pub fps: u32,
+    /// Lights ahead of (positive) or behind the picture, in ms, where they come from a copy
+    /// of the film (Android TV): evens out the TV's own picture delay.
+    pub offset_ms: i32,
 }
 
 impl Default for AmbientSettings {
     fn default() -> Self {
-        Self { enabled: false, address: "localhost:19400".into(), priority: 100, fps: 25 }
+        Self { enabled: false, address: "localhost:19400".into(), priority: 100, fps: 25, offset_ms: 0 }
     }
 }
 

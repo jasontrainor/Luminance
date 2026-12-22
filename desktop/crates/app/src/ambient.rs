@@ -354,7 +354,7 @@ impl App {
             }
         }
         let (Some((item, source)), Some(out)) = (target, sender) else { return };
-        let pos = self.player.get_f64("time-pos").unwrap_or(0.0);
+        let pos = self.player.get_f64("time-pos").unwrap_or(0.0) + f64::from(self.settings.ambient.offset_ms) / 1000.0;
         let paused = self.player.state().paused;
         if let Some(f) = &self.ambient_feed {
             f.sync(pos, paused);
@@ -449,8 +449,30 @@ impl App {
                 &s.fps.to_string(),
                 "More follows fast scenes closer; HyperHDR smooths the lights between them",
             ),
-            Row::action(Id::Key("ambient-test"), "Status", "Test", status),
         ]
+        .into_iter()
+        .chain(uses_feed().then(|| {
+            let steps: Vec<(String, String)> = [-500, -300, -200, -100, 0, 100, 200, 300, 500]
+                .iter()
+                .map(|ms: &i32| {
+                    let label = match ms {
+                        0 => "In step".to_string(),
+                        m if *m > 0 => format!("{:.1} s earlier", f64::from(*m) / 1000.0),
+                        m => format!("{:.1} s later", f64::from(-*m) / 1000.0),
+                    };
+                    (ms.to_string(), label)
+                })
+                .collect();
+            Row::choice_owned(
+                Id::Key("ambient-offset"),
+                "Lights timing",
+                steps,
+                &s.offset_ms.to_string(),
+                "If the lights change before or after the picture does, move them to match",
+            )
+        }))
+        .chain(std::iter::once(Row::action(Id::Key("ambient-test"), "Status", "Test", status)))
+        .collect()
     }
 
     pub(crate) fn ambient_edit_address(&mut self) {
