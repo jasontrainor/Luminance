@@ -6,6 +6,7 @@
 #[cfg(target_os = "android")]
 pub mod android;
 mod ambient;
+mod ambient_feed;
 mod app;
 mod audio_caps;
 mod data;

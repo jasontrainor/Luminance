@@ -6,12 +6,11 @@
 //! Closing the connection makes HyperHDR drop this input, so stopping playback hands the LEDs
 //! back to whatever HyperHDR shows otherwise.
 //!
-//! Linux only in practice: on Android TV the video is on the TV's own layer, which can't be read.
+//! On Android TV the video is on the TV's own layer, which can't be read: there the frames come
+//! from a tiny copy of the film that Jellyfin sends alongside it (`ambient_feed`).
 //!
 //! Protocol: `sources/flatbufserver/hyperhdr_request.fbs` in HyperHDR (v20); each message is a
 //! 4-byte big-endian length, then a `Request` FlatBuffer. Replies come back the same way.
-
-#![cfg_attr(target_os = "android", allow(dead_code))]
 
 use crate::app::App;
 use flatbuffers::{FlatBufferBuilder, TableFinishedWIPOffset, WIPOffset};
@@ -181,6 +180,12 @@ impl Link {
     }
 
     /// Hands over a frame; dropped if the previous one hasn't gone yet (the link is behind).
+    /// Where another thread can send frames (the ambient feed).
+    pub fn sender(&self) -> SyncSender<Frame> {
+        self.tx.clone()
+    }
+
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub fn send(&self, frame: Frame) {
         match self.tx.try_send(frame) {
             Ok(()) | Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => {}
@@ -269,6 +274,8 @@ fn run(address: String, priority: i32, rx: Receiver<Frame>, status: Arc<Mutex<St
 #[derive(Default)]
 pub struct Tap {
     pub link: Option<Link>,
+    /// Frames come from the ambient feed instead of the renderer.
+    pub feed: bool,
     pub every: Duration,
     pub last: Option<Instant>,
 }
@@ -278,11 +285,13 @@ thread_local! {
 }
 
 /// Whether the renderer should grab a frame now.
+#[cfg_attr(target_os = "android", allow(dead_code))]
 pub fn wants_frame() -> bool {
-    TAP.with_borrow(|t| t.link.is_some() && t.last.is_none_or(|l| l.elapsed() >= t.every))
+    TAP.with_borrow(|t| t.link.is_some() && !t.feed && t.last.is_none_or(|l| l.elapsed() >= t.every))
 }
 
 /// A frame from the renderer.
+#[cfg_attr(target_os = "android", allow(dead_code))]
 pub fn deliver(frame: Frame) {
     TAP.with_borrow_mut(|t| {
         t.last = Some(Instant::now());
@@ -299,7 +308,9 @@ impl App {
         let s = &self.settings.ambient;
         let want = s.enabled && self.playback.is_some();
         let (address, priority, fps) = (s.address.clone(), s.priority, s.fps.clamp(1, 60));
+        let feed = uses_feed();
         let changed = TAP.with_borrow_mut(|t| {
+            t.feed = feed;
             t.every = Duration::from_secs_f64(1.0 / f64::from(fps));
             let current = t.link.as_ref().map(|l| (l.address.clone(), l.priority));
             let target = want.then(|| (address.clone(), priority));
@@ -310,10 +321,56 @@ impl App {
             t.last = None;
             true
         });
+        if feed {
+            self.ambient_feed_tick(fps);
+        }
         let status = self.ambient_status();
         if (changed || status != self.ambient_shown) && self.screen == crate::Screen::Settings {
             self.ambient_shown = status;
             self.refresh_settings();
+        }
+    }
+
+    /// Starts, keeps in step, or stops the tiny copy the lights come from (Android TV).
+    fn ambient_feed_tick(&mut self, fps: u32) {
+        let sender = TAP.with_borrow(|t| t.link.as_ref().map(|l| l.sender()));
+        // What should be followed: the playing item, once the main player has started it.
+        let target = self.playback.as_ref().filter(|pb| pb.loaded).and_then(|pb| {
+            let info = pb.info.as_ref()?;
+            // Live TV has no fixed timeline to follow.
+            if info.media_source.live_stream_id.is_some() {
+                return None;
+            }
+            Some((info.item_id.clone(), info.media_source.id.clone()))
+        });
+        let target = target.filter(|_| sender.is_some());
+        if let Some(f) = &self.ambient_feed
+            && target.as_ref().is_none_or(|(id, _)| *id != f.item_id)
+        {
+            let f = self.ambient_feed.take().unwrap_or_else(|| unreachable!());
+            if let Some(c) = self.client.clone() {
+                let device = c.ambient_device_id();
+                self.spawn(async move { c.stop_encoding(&device, &f.play_session).await }, |_, _| {});
+            }
+        }
+        let (Some((item, source)), Some(out)) = (target, sender) else { return };
+        let pos = self.player.get_f64("time-pos").unwrap_or(0.0);
+        let paused = self.player.state().paused;
+        if let Some(f) = &self.ambient_feed {
+            f.sync(pos, paused);
+            return;
+        }
+        let session = uuid::Uuid::new_v4().simple().to_string();
+        // LUMINANCE_AMBIENT_FEED=<file or URL> plays that instead (testing without a server).
+        let url = match std::env::var("LUMINANCE_AMBIENT_FEED") {
+            Ok(u) if u != "1" => Some(u),
+            _ => self
+                .client
+                .as_ref()
+                .and_then(|c| c.ambient_stream_url(&item, source.as_deref(), &session, SEND_WIDTH, fps.min(30)).ok()),
+        };
+        if let Some(url) = url {
+            self.ambient_feed = Some(crate::ambient_feed::Feed::start(url, pos, SEND_WIDTH, fps, out, session, item));
         }
     }
 
@@ -323,6 +380,12 @@ impl App {
 }
 
 use crate::screens::settings::{Id, Row};
+
+/// Frames come from a tiny copy of the film rather than the screen: always on Android TV
+/// (the video layer can't be read); on the desktop only for testing (LUMINANCE_AMBIENT_FEED).
+fn uses_feed() -> bool {
+    cfg!(target_os = "android") || std::env::var_os("LUMINANCE_AMBIENT_FEED").is_some()
+}
 
 impl App {
     /// One line for the Video page's link.
@@ -356,13 +419,21 @@ impl App {
                 Id::Key("ambient"),
                 "Send the picture to HyperHDR",
                 s.enabled,
-                "LEDs behind the TV follow what's playing. Only the video goes: not the menus or subtitles.",
+                if uses_feed() {
+                    "LEDs behind the TV follow what's playing. The TV can't share its picture, so Jellyfin sends a tiny copy of the film alongside it (the server converts it while you watch; hardware transcoding makes that light)."
+                } else {
+                    "LEDs behind the TV follow what's playing. Only the video goes: not the menus or subtitles."
+                },
             ),
             Row::action(
                 Id::Key("ambient-address"),
                 "HyperHDR address",
                 s.address.clone(),
-                "Its Flatbuffers server (HyperHDR › Network services; port 19400 unless changed)",
+                if cfg!(target_os = "android") && (s.address.starts_with("localhost") || s.address.starts_with("127.")) {
+                    "Use the address of the computer running HyperHDR, e.g. 192.168.1.20:19400 (its Flatbuffers server)"
+                } else {
+                    "Its Flatbuffers server (HyperHDR › Network services; port 19400 unless changed)"
+                },
             ),
             Row::choice(
                 Id::Key("ambient-priority"),

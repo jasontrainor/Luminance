@@ -95,12 +95,15 @@ impl App {
     pub(crate) fn video_rows(&self) -> Vec<Row> {
         // Android TV decodes onto its own video layer: these are mpv rendering settings.
         if cfg!(target_os = "android") {
-            return vec![Row::action(
-                Id::Key("video-layer"),
-                "Picture",
-                "",
-                "Video goes straight to the TV's own video layer: full resolution, with HDR and motion handled by the TV's picture settings",
-            )];
+            return vec![
+                Row::action(
+                    Id::Key("video-layer"),
+                    "Picture",
+                    "",
+                    "Video goes straight to the TV's own video layer: full resolution, with HDR and motion handled by the TV's picture settings",
+                ),
+                Row::link(Page::Ambient, &self.ambient_summary()),
+            ];
         }
         let v = &self.settings.video;
         vec![

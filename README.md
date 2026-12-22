@@ -40,7 +40,10 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
 - **Ambient light with HyperHDR** (Settings › Video › Ambient light, off by default): the
   playing picture goes to HyperHDR's Flatbuffers server, so LEDs behind the TV follow the
   film. Only the video, never the menus or subtitles; the lights go back to HyperHDR's other
-  sources when playback stops. Address, priority and update rate are settings, with a test.
+  sources when playback stops. Address, priority and update rate are settings, with a test. On
+  Android TV, where the picture can't be read, Jellyfin sends a tiny copy of the film
+  alongside it (160 wide, transcoded on the server) and that drives the lights, kept in step
+  with playback.
 
 **Languages and subtitles**
 - Preferred audio and subtitle languages; subtitles Smart (on when the audio isn't your

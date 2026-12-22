@@ -12,6 +12,10 @@ Same screens, Jellyfin client, sound presets and phone-remote server; what diffe
   or not at all for now.
 - **Audio:** Settings › Audio lists each output and what it can play (Android's AudioManager);
   passthrough formats the output can't take stay decoded instead of playing as silence.
+- **Ambient light (HyperHDR):** the TV's video layer can't be read, so a second, silent mpv
+  plays a tiny HLS copy of the item from Jellyfin (160 wide, `ambient_stream_url`), renders it
+  with libmpv's software renderer and sends the frames to HyperHDR; it's kept within 1.5 s of
+  the main player and its transcode is stopped afterwards (`ambient_feed.rs`).
 - **Remote and gamepad:** D-pad, OK and Back go through Slint; media keys, Info, Search and
   gamepad buttons through `TvActivity.dispatchKeyEvent`. The phone remote finds the TV over
   mDNS (the activity holds a Wi-Fi multicast lock).

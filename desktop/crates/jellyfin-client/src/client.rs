@@ -815,6 +815,63 @@ impl JellyfinClient {
         Ok((self.absolute_with_key(t, token), PlayMethod::Transcode))
     }
 
+    /// A tiny, silent-ish copy of an item for ambient light: H.264 at most `width` wide and
+    /// `fps` frames a second, over HLS (so it can seek), under its own play session and a
+    /// device id of its own (so Jellyfin never mistakes it for the real stream). The server
+    /// transcodes it, tone mapping HDR if its settings say so.
+    pub fn ambient_stream_url(
+        &self,
+        item_id: &str,
+        media_source_id: Option<&str>,
+        play_session_id: &str,
+        width: u32,
+        fps: u32,
+    ) -> Result<String> {
+        let s = self.require_session()?;
+        let mut u = url::Url::parse(&format!("{}/Videos/{}/master.m3u8", self.inner.base, urlencode_path(item_id)))
+            .map_err(|e| Error::InvalidUrl(e.to_string()))?;
+        {
+            let mut q = u.query_pairs_mut();
+            if let Some(id) = media_source_id {
+                q.append_pair("MediaSourceId", id);
+            }
+            q.append_pair("DeviceId", &self.ambient_device_id());
+            q.append_pair("PlaySessionId", play_session_id);
+            q.append_pair("VideoCodec", "h264");
+            q.append_pair("AudioCodec", "aac");
+            q.append_pair("AudioBitrate", "32000");
+            q.append_pair("TranscodingMaxAudioChannels", "1");
+            q.append_pair("MaxWidth", &width.to_string());
+            q.append_pair("MaxHeight", &width.to_string());
+            q.append_pair("MaxFramerate", &fps.to_string());
+            q.append_pair("VideoBitrate", "250000");
+            q.append_pair("SegmentContainer", "ts");
+            q.append_pair("MinSegments", "1");
+            q.append_pair("BreakOnNonKeyFrames", "true");
+            q.append_pair("AllowVideoStreamCopy", "false");
+            q.append_pair("AllowAudioStreamCopy", "false");
+            q.append_pair("EnableAutoStreamCopy", "false");
+            q.append_pair("ApiKey", &s.access_token);
+        }
+        Ok(u.to_string())
+    }
+
+    /// The device id the ambient-light copy is requested under.
+    pub fn ambient_device_id(&self) -> String {
+        format!("{}-ambient", self.inner.device.device_id)
+    }
+
+    /// `DELETE /Videos/ActiveEncodings`: stops the server's transcode for that play session
+    /// now, rather than when it notices nobody's asking for segments any more.
+    pub async fn stop_encoding(&self, device_id: &str, play_session_id: &str) -> Result<()> {
+        self.send(
+            self.request(Method::DELETE, "/Videos/ActiveEncodings")
+                .query(&[("deviceId", device_id), ("playSessionId", play_session_id)]),
+        )
+        .await
+        .map(drop)
+    }
+
     /// Make a server-relative URL absolute and make sure it carries the token.
     pub(crate) fn absolute_with_key(&self, url: &str, token: &str) -> String {
         let mut abs = if url.starts_with("http://") || url.starts_with("https://") {

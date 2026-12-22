@@ -87,6 +87,8 @@ pub struct App {
     pub ambient_shown: crate::ambient::Status,
     pub ambient_test: Option<Result<(), String>>,
     pub ambient_address: String,
+    /// Ambient light from a tiny copy of the film (Android TV; see `ambient_feed`).
+    pub ambient_feed: Option<crate::ambient_feed::Feed>,
     /// The output the sound goes to now (for lip sync per output).
     pub audio_output: Option<crate::screens::lipsync::AudioOutput>,
     /// The speaker test's own audio player, while its page is open.
@@ -213,6 +215,7 @@ impl App {
             ambient_shown: Default::default(),
             ambient_test: None,
             ambient_address: String::new(),
+            ambient_feed: None,
             audio_output: None,
             speaker_test: None,
             speaker_last_playing: None,
@@ -685,7 +688,6 @@ impl App {
         }
         self.player_tick();
         self.screensaver_tick();
-        #[cfg(not(target_os = "android"))]
         self.ambient_tick();
         self.speaker_test_tick();
         self.syncplay_tick();

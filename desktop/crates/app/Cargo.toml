@@ -10,6 +10,7 @@ dirs = "7.0.0"
 flatbuffers = "26"
 flate2 = "1.1.11"
 futures-util = "0.3.34"
+libmpv2-sys = "4"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 jellyfin-client = { path = "../jellyfin-client" }
 player = { path = "../player" }
