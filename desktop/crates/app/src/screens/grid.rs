@@ -462,7 +462,16 @@ impl App {
             }
             Some(crate::screens::livetv::CustomGrid::Recordings | crate::screens::livetv::CustomGrid::Studios) => return Vec::new(),
             Some(crate::screens::livetv::CustomGrid::Themes) => {
-                return vec![("themes", "Other themes".into(), "★")];
+                let (play, shuffle) = if self.settings.theme_shuffle {
+                    ("Shuffle play", "Shuffle: On")
+                } else {
+                    ("Play all", "Shuffle: Off")
+                };
+                return vec![
+                    ("playall", play.into(), "▶"),
+                    ("shuffle", shuffle.into(), "⤮"),
+                    ("themes", "Other themes".into(), "★"),
+                ];
             }
             None => {}
         }
@@ -688,6 +697,12 @@ impl App {
                 self.grid.view.clear_filters();
                 self.grid.tool_focus = 1;
                 self.view_changed();
+            }
+            "playall" if self.grid.custom == Some(crate::screens::livetv::CustomGrid::Themes) => self.play_theme_list(),
+            "shuffle" => {
+                self.settings.theme_shuffle = !self.settings.theme_shuffle;
+                self.save_settings();
+                self.sync_grid(false);
             }
             "playall" => {
                 let items = self.grid.items.clone();

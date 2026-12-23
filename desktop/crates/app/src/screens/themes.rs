@@ -367,6 +367,57 @@ impl App {
     }
 }
 
+impl App {
+    /// The episodes shown in the themes list on screen (or under the episode page opened
+    /// from it), when `id` is one of them: what plays after it. The rest of the list in order,
+    /// or every other episode shuffled.
+    pub(crate) fn theme_queue_after(&self, id: &str) -> Vec<String> {
+        let from_list = match self.screen {
+            crate::Screen::Grid => true,
+            crate::Screen::Item => self.history.last() == Some(&crate::Screen::Grid),
+            _ => false,
+        };
+        if !from_list || self.grid.custom != Some(CustomGrid::Themes) {
+            return Vec::new();
+        }
+        let ids: Vec<&str> = self.grid.items.iter().map(|m| m.id.as_str()).collect();
+        let Some(at) = ids.iter().position(|i| *i == id) else { return Vec::new() };
+        if self.settings.theme_shuffle {
+            let mut rest: Vec<String> = ids.iter().filter(|i| **i != id).map(|i| i.to_string()).collect();
+            shuffle(&mut rest);
+            rest
+        } else {
+            ids[at + 1..].iter().map(|i| i.to_string()).collect()
+        }
+    }
+
+    /// "Play all" / "Shuffle play" on a themes list.
+    pub(crate) fn play_theme_list(&mut self) {
+        let items = self.grid.items.clone();
+        if items.is_empty() {
+            return self.notify("Nothing here to play");
+        }
+        let first = if self.settings.theme_shuffle { random_below(items.len()) } else { 0 };
+        // The rest follows through theme_queue_after (the list is on screen).
+        self.play_media(&items[first], false, Vec::new());
+    }
+}
+
+/// A number in `0..n` (n > 0), good enough for shuffling a play queue.
+fn random_below(n: usize) -> usize {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u64(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0));
+    (h.finish() % n as u64) as usize
+}
+
+/// Fisher–Yates.
+fn shuffle<T>(v: &mut [T]) {
+    for i in (1..v.len()).rev() {
+        v.swap(i, random_below(i + 1));
+    }
+}
+
 /// Episodes per request when reading every episode's text.
 const INDEX_PAGE: u32 = 2500;
 
@@ -414,6 +465,16 @@ mod tests {
         assert!(in_season(Some((12, 31)), &[((12, 26), (1, 3))]));
         assert!(in_season(Some((1, 2)), &[((12, 26), (1, 3))]));
         assert!(!in_season(Some((1, 10)), &[((12, 26), (1, 3))]));
+    }
+
+    #[test]
+    fn shuffle_keeps_everything() {
+        let mut v: Vec<u32> = (0..50).collect();
+        shuffle(&mut v);
+        let mut sorted = v.clone();
+        sorted.sort();
+        assert_eq!(sorted, (0..50).collect::<Vec<_>>());
+        assert!(random_below(1) == 0);
     }
 
     #[test]

@@ -155,6 +155,8 @@ impl App {
         // An episode with nothing after it: the rest of its show follows. Not after a
         // playlist's other items, which end where the playlist does.
         let queued_after = self.queued_after.take();
+        // Started from an Episodes-by-theme list: the rest of the list follows.
+        let queue = if queue.is_empty() && queued_after.is_none() { self.theme_queue_after(&m.id) } else { queue };
         if queue.is_empty()
             && m.kind == "Episode"
             && queued_after.is_none_or(|prev| prev.is_some() && prev == m.series_id)

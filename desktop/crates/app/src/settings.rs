@@ -245,6 +245,9 @@ pub struct Settings {
     pub screensaver_minutes: u32,
     /// Look for a new version once a day.
     pub check_updates: bool,
+    /// Episodes by theme: what follows an episode started from the list is the rest of the
+    /// list in a random order (else in the list's order).
+    pub theme_shuffle: bool,
     pub video: VideoSettings,
     pub ambient: AmbientSettings,
     pub audio: AudioSettings,
@@ -273,6 +276,7 @@ impl Default for Settings {
             theme_music: false,
             screensaver_minutes: 0,
             check_updates: true,
+            theme_shuffle: false,
             video: VideoSettings::default(),
             ambient: AmbientSettings::default(),
             audio: AudioSettings::default(),
