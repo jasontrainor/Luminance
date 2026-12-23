@@ -523,6 +523,31 @@ impl JellyfinClient {
         self.get_cached("/Items/Latest", q, source, |r: Vec<Item>| r).await
     }
 
+    /// One page of every episode under `parent` (or the whole server) with only what text
+    /// matching needs: name, series, season/episode numbers, air date and overview. No images,
+    /// user data or disk cache, and a longer time limit, so tens of thousands of episodes
+    /// load quickly even on a TV. Fetch the full items for the ones that match.
+    pub async fn episode_texts(&self, parent: Option<&str>, start: u32, limit: u32) -> Result<ItemsPage> {
+        let s = self.require_session()?;
+        let mut q: Query = vec![("userId", s.user_id)];
+        if let Some(p) = parent {
+            q.push(("parentId", p.to_string()));
+        }
+        q.extend([
+            ("includeItemTypes", "Episode".to_string()),
+            ("recursive", "true".into()),
+            ("startIndex", start.to_string()),
+            ("limit", limit.to_string()),
+            ("fields", "Overview".into()),
+            ("enableImages", "false".into()),
+            ("enableUserData", "false".into()),
+            ("enableTotalRecordCount", "true".into()),
+        ]);
+        let r: QueryResult<Item> =
+            self.send_json(self.request(Method::GET, "/Items").query(&q).timeout(Duration::from_secs(90))).await?;
+        Ok(ItemsPage { items: r.items, total: r.total_record_count, start: r.start_index })
+    }
+
     /// `GET /Items`: one page of a library/folder listing or filtered query.
     pub async fn items(&self, query: &ItemsQuery, source: Source) -> Result<ItemsPage> {
         let s = self.require_session()?;

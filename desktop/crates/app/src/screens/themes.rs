@@ -101,9 +101,10 @@ pub struct ThemeScope {
 }
 
 /// An episode, reduced to what matching needs.
+/// One episode's text, for matching (the full item is fetched only for matches).
 #[derive(Clone, Debug)]
 pub struct Episode {
-    pub media: Media,
+    id: String,
     title: String,
     story: String,
     /// (month, day) it first aired.
@@ -118,7 +119,7 @@ impl Episode {
             Some((p.next()?.parse().ok()?, p.next()?.parse().ok()?))
         });
         Episode {
-            media: Media::from(i),
+            id: i.id.clone(),
             title: i.name.clone().unwrap_or_default().to_lowercase(),
             story: i.overview.clone().unwrap_or_default().to_lowercase(),
             aired,
@@ -218,7 +219,8 @@ fn words_match(ep: &Episode, words: &str) -> u32 {
 }
 
 /// The matching episodes, best first within each show, shows in name order.
-pub fn matches(episodes: &[Episode], scope: &ThemeScope) -> Vec<Media> {
+/// The ids of the matching episodes, by show, season and episode.
+pub fn matches(episodes: &[Episode], scope: &ThemeScope) -> Vec<String> {
     let theme = THEMES.iter().find(|t| t.key == scope.theme);
     let mut found: Vec<&Episode> = episodes
         .iter()
@@ -228,7 +230,7 @@ pub fn matches(episodes: &[Episode], scope: &ThemeScope) -> Vec<Media> {
         })
         .collect();
     found.sort_by(|a, b| a.order.cmp(&b.order));
-    found.into_iter().map(|e| e.media.clone()).collect()
+    found.into_iter().map(|e| e.id.clone()).collect()
 }
 
 impl App {
@@ -298,36 +300,42 @@ impl App {
     pub(crate) fn load_themes(&mut self) {
         let scope = self.grid.themes.clone();
         let key = scope.library_id.clone().unwrap_or_default();
-        if let Some(eps) = self.episode_index.get(&key).cloned() {
-            return self.show_theme_matches(&eps, &scope);
-        }
         let Some(client) = self.client.clone() else { return };
+        let known = self.episode_index.get(&key).cloned();
         self.grid.loading = true;
         self.grid.query_gen += 1;
         let gen_ = self.grid.query_gen;
-        let parent = scope.library_id.clone();
         self.spawn_for_screen(
             async move {
-                let mut all = Vec::new();
-                let mut start = 0;
-                loop {
-                    let q = ItemsQuery {
-                        parent_id: parent.clone(),
-                        include_item_types: vec!["Episode".into()],
-                        recursive: true,
-                        start,
-                        limit: Some(1000),
-                        ..Default::default()
-                    };
-                    let page = client.items(&q, Source::Network).await?;
-                    let n = page.items.len() as u32;
-                    all.extend(page.items.iter().map(Episode::from_item));
-                    start += n;
-                    if n == 0 || start >= page.total {
-                        break;
+                // Every episode's text, once per session: tens of thousands of episodes, so a
+                // lean query (no images, no disk cache) in big pages.
+                let index = match known {
+                    Some(index) => index,
+                    None => {
+                        let mut all = Vec::new();
+                        let mut start = 0;
+                        loop {
+                            let page = client.episode_texts(scope.library_id.as_deref(), start, INDEX_PAGE).await?;
+                            let n = page.items.len() as u32;
+                            all.extend(page.items.iter().map(Episode::from_item));
+                            start += n;
+                            if n == 0 || start >= page.total {
+                                break;
+                            }
+                        }
+                        Arc::new(all)
                     }
+                };
+                // Matching runs here, off the UI thread (slow on a TV with a big library).
+                let ids = matches(&index, &scope);
+                let mut found: std::collections::HashMap<String, Media> = std::collections::HashMap::new();
+                for chunk in ids.chunks(200) {
+                    let q = ItemsQuery { ids: chunk.to_vec(), limit: Some(chunk.len() as u32), ..Default::default() };
+                    let page = client.items(&q, Source::Network).await?;
+                    found.extend(page.items.iter().map(|i| (i.id.clone(), Media::from(i))));
                 }
-                Ok::<_, jellyfin_client::Error>(all)
+                let media: Vec<Media> = ids.iter().filter_map(|id| found.remove(id)).collect();
+                Ok::<_, jellyfin_client::Error>((index, media))
             },
             move |app, r| {
                 if app.grid.query_gen != gen_ {
@@ -335,10 +343,9 @@ impl App {
                 }
                 app.grid.loading = false;
                 match r {
-                    Ok(eps) => {
-                        let eps = Arc::new(eps);
-                        app.episode_index.insert(key, eps.clone());
-                        app.show_theme_matches(&eps, &scope);
+                    Ok((index, media)) => {
+                        app.episode_index.insert(key, index);
+                        app.show_theme_matches(media);
                     }
                     Err(e) => {
                         app.notify(format!("Couldn't load the episodes: {e}"));
@@ -349,8 +356,7 @@ impl App {
         );
     }
 
-    fn show_theme_matches(&mut self, eps: &[Episode], scope: &ThemeScope) {
-        let found = matches(eps, scope);
+    fn show_theme_matches(&mut self, found: Vec<Media>) {
         self.grid.loading = false;
         self.grid.items.clear();
         self.grid.keys.clear();
@@ -361,13 +367,16 @@ impl App {
     }
 }
 
+/// Episodes per request when reading every episode's text.
+const INDEX_PAGE: u32 = 2500;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn ep(title: &str, story: &str, aired: Option<(u32, u32)>) -> Episode {
         Episode {
-            media: Media::default(),
+            id: String::new(),
             title: title.to_lowercase(),
             story: story.to_lowercase(),
             aired,

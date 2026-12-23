@@ -40,8 +40,42 @@ static MPV: AtomicPtr<libmpv2_sys::mpv_handle> = AtomicPtr::new(std::ptr::null_m
 static SURFACE: Mutex<Option<GlobalRef>> = Mutex::new(None);
 static VIDEO_READY: AtomicBool = AtomicBool::new(false);
 
+unsafe extern "C" {
+    fn pipe(fds: *mut i32) -> i32;
+    fn dup2(old: i32, new: i32) -> i32;
+}
+#[link(name = "log")]
+unsafe extern "C" {
+    fn __android_log_write(prio: i32, tag: *const std::ffi::c_char, text: *const std::ffi::c_char) -> i32;
+}
+
+/// The app's messages (`eprintln!`, mpv's) go to the system log, readable with
+/// `adb logcat -s Luminance`. Android sends stderr nowhere otherwise.
+fn stderr_to_logcat() {
+    use std::io::BufRead;
+    use std::os::fd::FromRawFd;
+    let mut fds = [0i32; 2];
+    // SAFETY: plain POSIX calls on fds this process owns; the read end is handed to File.
+    unsafe {
+        if pipe(fds.as_mut_ptr()) != 0 || dup2(fds[1], 2) < 0 {
+            return;
+        }
+    }
+    let read = unsafe { std::fs::File::from_raw_fd(fds[0]) };
+    let _ = std::thread::Builder::new().name("logcat".into()).spawn(move || {
+        const WARN: i32 = 5;
+        for line in std::io::BufReader::new(read).lines().map_while(Result::ok) {
+            if let Ok(text) = std::ffi::CString::new(line) {
+                // SAFETY: both are valid NUL-terminated strings.
+                unsafe { __android_log_write(WARN, c"Luminance".as_ptr(), text.as_ptr()) };
+            }
+        }
+    });
+}
+
 /// Before Slint starts: folders, and the Java VM for ffmpeg and our own calls.
 pub fn init(app: &slint::android::AndroidApp) {
+    stderr_to_logcat();
     if let Some(base) = app.internal_data_path() {
         // SAFETY: called on the main thread before any other thread starts.
         unsafe {

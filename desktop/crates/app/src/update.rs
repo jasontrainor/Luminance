@@ -14,7 +14,7 @@ use crate::screens::settings::{Id, Row};
 use anyhow::{Context, bail};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -185,7 +185,7 @@ fn put_in_place(archive: &[u8]) -> anyhow::Result<()> {
 
 /// A file by name anywhere under `dir`.
 #[cfg(not(target_os = "android"))]
-fn find(dir: &Path, name: &str) -> Option<PathBuf> {
+fn find(dir: &std::path::Path, name: &str) -> Option<PathBuf> {
     for entry in std::fs::read_dir(dir).ok()?.flatten() {
         let p = entry.path();
         if p.is_dir() {
