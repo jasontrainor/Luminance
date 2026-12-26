@@ -3,11 +3,18 @@
 //!
 //! Every chain that alters dynamics ends in a limiter, so nothing ever clips.
 
+use crate::custom::CustomSound;
 use std::fmt::Write as _;
 
 /// Final stage of every processing chain: a brick-wall limiter just under full scale.
 /// `level=0` turns off alimiter's auto-level, which would otherwise raise quiet audio to the limit.
+#[cfg(test)]
 const LIMITER: &str = "alimiter=limit=-1dB:level=0:attack=5:release=50";
+
+/// The limiter with its ceiling in dBFS.
+fn limiter(ceiling_db: f32) -> String {
+    format!("alimiter=limit={ceiling_db}dB:level=0:attack=5:release=50")
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CompressorParams {
@@ -74,7 +81,8 @@ pub enum AudioPreset {
     /// Surround folded to stereo with the center (dialog) channel raised, a presence boost
     /// and light compression.
     DialogBoost,
-    Custom(CompressorParams),
+    /// The user's own chain (see [`crate::custom`]).
+    Custom(CustomSound),
 }
 
 impl AudioPreset {
@@ -113,15 +121,26 @@ impl AudioPreset {
 
     /// The lavfi graph for this preset, given the playing track's channel layout as mpv
     /// reports it in `audio-params/channels` (e.g. "stereo", "5.1(side)", "fl-fr-fc-lfe-bl-br").
-    /// `None` means no filtering.
+    /// `None` means no filtering. Ends in the limiter.
     pub fn filter_graph(&self, channel_layout: &str) -> Option<String> {
+        self.fx_graph(channel_layout).map(|g| format!("{g},{}", limiter(self.ceiling_db())))
+    }
+
+    /// Peak ceiling of this preset's limiter, in dBFS.
+    pub fn ceiling_db(&self) -> f32 {
+        match self {
+            AudioPreset::Custom(c) => c.ceiling_db(),
+            _ => -1.0,
+        }
+    }
+
+    /// The processing without the limiter.
+    fn fx_graph(&self, channel_layout: &str) -> Option<String> {
         match self {
             AudioPreset::Off => None,
-            AudioPreset::Normalize => Some(format!("dynaudnorm=f=250:g=15:m=10:p=0.9,{LIMITER}")),
-            AudioPreset::Night => {
-                Some(format!("{},{LIMITER}", CompressorParams::NIGHT.to_filter()))
-            }
-            AudioPreset::Custom(p) => Some(format!("{},{LIMITER}", p.to_filter())),
+            AudioPreset::Normalize => Some("dynaudnorm=f=250:g=15:m=10:p=0.9".into()),
+            AudioPreset::Night => Some(CompressorParams::NIGHT.to_filter()),
+            AudioPreset::Custom(c) => c.graph(channel_layout),
             AudioPreset::DialogBoost => {
                 let mut graph = String::new();
                 if let Some(pan) = dialog_downmix(channel_layout) {
@@ -131,8 +150,6 @@ impl AudioPreset {
                 // Speech presence boost, one and a half octaves wide around 2 kHz.
                 graph.push_str("equalizer=f=2000:t=o:w=1.5:g=4,");
                 graph.push_str(&CompressorParams::DIALOG.to_filter());
-                graph.push(',');
-                graph.push_str(LIMITER);
                 Some(graph)
             }
         }
@@ -157,7 +174,11 @@ impl AudioPreset {
     /// Whether this preset's output is steered back to the original's typical loudness, so
     /// choosing it changes how even the sound is, not how loud. Custom keeps the user's makeup.
     pub fn matches_loudness(&self) -> bool {
-        matches!(self, AudioPreset::Normalize | AudioPreset::Night | AudioPreset::DialogBoost)
+        match self {
+            AudioPreset::Normalize | AudioPreset::Night | AudioPreset::DialogBoost => true,
+            AudioPreset::Custom(c) => c.keep_loudness(),
+            AudioPreset::Off => false,
+        }
     }
 
     /// Gain before the preset. A matched preset takes the whole levelling gain, so its
@@ -173,7 +194,8 @@ impl AudioPreset {
             AudioPreset::Normalize => -13.5,
             AudioPreset::Night => -14.9 + 0.345 * (lufs + 16.0),
             AudioPreset::DialogBoost => -15.5 + 0.51 * (lufs + 16.0),
-            _ => lufs,
+            AudioPreset::Custom(c) => c.expected_out(lufs),
+            AudioPreset::Off => lufs,
         }
     }
 
@@ -198,19 +220,21 @@ impl AudioPreset {
         if gain_db.abs() >= 0.1 {
             stages.push(format!("volume={gain_db:.1}dB"));
         }
-        let graph = self.filter_graph(channel_layout);
+        let graph = self.fx_graph(channel_layout);
         let matched = self.matches_loudness() && graph.is_some();
         if let Some(graph) = graph {
-            // A matched preset's limiter moves after the match gain.
-            let graph = if matched { graph.trim_end_matches(LIMITER).trim_end_matches(',').to_string() } else { graph };
             stages.push(graph);
+            // A matched preset's limiter moves after the match gain.
+            if !matched {
+                stages.push(limiter(self.ceiling_db()));
+            }
         }
         let mut chain = format!("@{METER_IN}:lavfi=[{METER}]");
         if !stages.is_empty() {
-            let _ = write!(chain, ",@luminance-fx:lavfi=[{}]", stages.join(","));
+            let _ = write!(chain, ",@{FX}:lavfi=[{}]", stages.join(","));
         }
         if matched {
-            let _ = write!(chain, ",@{MATCH}:lavfi=[volume={match_db:.1}dB,{LIMITER}]");
+            let _ = write!(chain, ",@{MATCH}:lavfi=[volume={match_db:.1}dB,{}]", limiter(self.ceiling_db()));
         }
         let _ = write!(chain, ",@{METER_OUT}:lavfi=[{METER}]");
         chain
@@ -219,6 +243,8 @@ impl AudioPreset {
 
 /// mpv filter label of the match stage, whose gain changes with `af-command` while playing.
 pub const MATCH: &str = "luminance-match";
+/// mpv filter label of the processing stage, which `af-command` changes while playing.
+pub const FX: &str = "luminance-fx";
 /// Range of the match gain, in dB.
 pub const MATCH_MIN_DB: f32 = -24.0;
 pub const MATCH_MAX_DB: f32 = 12.0;
@@ -307,6 +333,12 @@ pub fn speakers(channel_layout: &str) -> Vec<String> {
 /// weighted above the fronts. `<` makes ffmpeg renormalize the gains so the sum can't clip.
 /// `None` for layouts without a center plus left/right (stereo is boosted by EQ only).
 fn dialog_downmix(channel_layout: &str) -> Option<String> {
+    dialog_downmix_weighted(channel_layout, 1.6).map(|args| format!("pan={args}"))
+}
+
+/// The `pan` description (without `pan=`) folding to stereo with the centre at `centre`
+/// against the fronts at 1.
+pub(crate) fn dialog_downmix_weighted(channel_layout: &str, centre: f32) -> Option<String> {
     let sp = speakers(channel_layout);
     let has = |name: &str| sp.iter().any(|s| s == name);
     if !(has("FC") && has("FL") && has("FR")) {
@@ -319,8 +351,9 @@ fn dialog_downmix(channel_layout: &str) -> Option<String> {
         ("BL", "BR", 0.6),
         ("FLC", "FRC", 0.8),
     ];
-    let mut left = String::from("1.6*FC");
-    let mut right = String::from("1.6*FC");
+    let centre = (centre * 100.0).round() / 100.0;
+    let mut left = format!("{centre}*FC");
+    let mut right = format!("{centre}*FC");
     for (l, r, w) in pairs {
         if has(l) && has(r) {
             let _ = write!(left, "+{w}*{l}");
@@ -333,7 +366,7 @@ fn dialog_downmix(channel_layout: &str) -> Option<String> {
             let _ = write!(right, "+{w}*{name}");
         }
     }
-    Some(format!("pan=stereo|FL<{left}|FR<{right}"))
+    Some(format!("stereo|FL<{left}|FR<{right}"))
 }
 
 #[cfg(test)]
@@ -402,8 +435,15 @@ mod tests {
         assert!(night.contains("[volume=3.5dB,acompressor"), "{night}");
         assert!(night.contains("makeup=10dB],@luminance-match:lavfi=[volume=-6.0dB,alimiter"), "{night}");
         assert_eq!(night.matches("alimiter").count(), 1);
-        let custom = AudioPreset::Custom(CompressorParams::NIGHT).metered_af("stereo", 3.5, 0.0);
+        let mut own = CustomSound::default();
+        own.set_id("keep-loudness", 0.0);
+        let custom = AudioPreset::Custom(own).metered_af("stereo", 3.5, 0.0);
         assert!(!custom.contains("luminance-match") && !custom.contains("volume=3.5"), "{custom}");
+        assert!(custom.contains("acompressor@comp=") && custom.ends_with("alimiter=limit=-1dB:level=0:attack=5:release=50],@luminance-out:lavfi=[ebur128=metadata=1:framelog=quiet]"), "{custom}");
+        own.set_id("keep-loudness", 1.0);
+        own.set_id("ceiling-db", -3.0);
+        let kept = AudioPreset::Custom(own).metered_af("stereo", 3.5, 0.0);
+        assert!(kept.contains("volume=3.5dB,acompressor") && kept.contains("dB,alimiter=limit=-3dB"), "{kept}");
     }
 
     #[test]
@@ -447,7 +487,7 @@ mod tests {
             return;
         }
         let mut presets = AudioPreset::BUILT_IN.to_vec();
-        presets.push(AudioPreset::Custom(CompressorParams::NIGHT));
+        presets.push(AudioPreset::Custom(CustomSound::default()));
         for layout in ["mono", "stereo", "5.1", "5.1(side)", "7.1"] {
             for p in &presets {
                 let Some(graph) = p.filter_graph(layout) else { continue };

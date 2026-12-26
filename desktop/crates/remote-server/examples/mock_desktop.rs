@@ -608,6 +608,7 @@ async fn main() {
 
     let lib = Library::build();
     let first = lib.get("ep-0-1-1").unwrap().item.clone();
+    let mut sound = mock_sound();
     let mut state = State {
         screen: Screen::Player,
         now_playing: Some(now_playing_for(&first, true, None)),
@@ -694,6 +695,41 @@ async fn main() {
                         };
                         let _ = reply.send(Ok(page));
                     }
+                    Event::Sound { values, reset, reply } => {
+                        println!("sound {values:?} reset={reset:?}");
+                        if reset.is_some() {
+                            sound = mock_sound();
+                        }
+                        for c in &mut sound {
+                            if let Some(v) = values.get(&c.id) {
+                                c.value = v.clamp(c.min, c.max);
+                                c.display = format!("{} {}", c.value, c.unit);
+                            }
+                        }
+                        if !values.is_empty() || reset.is_some() {
+                            if let Some(np) = state.now_playing.as_mut() {
+                                np.audio_preset = AudioPresetName::Custom;
+                            }
+                            handle.set_state(state.clone());
+                        }
+                        let playing = state.now_playing.is_some();
+                        let _ = reply.send(Ok(remote_server::SoundPage {
+                            preset: state.now_playing.as_ref().map_or(AudioPresetName::Off, |np| np.audio_preset),
+                            playing,
+                            controls: sound.clone(),
+                            meter: playing.then(|| remote_server::SoundMeter {
+                                in_momentary: -23.0,
+                                out_momentary: -21.5,
+                                in_short: -24.0,
+                                out_short: -22.0,
+                                range_in: Some(9.0),
+                                range_out: Some(4.0),
+                                level_db: 0.0,
+                                match_db: -3.0,
+                                note: "Learning how loud this show is, for next time".into(),
+                            }),
+                        }));
+                    }
                     Event::SetProfileImage { bytes, content_type, reply } => {
                         println!("profile image: {} bytes of {content_type}", bytes.len());
                         let _ = reply.send(Ok("Profile picture changed (mock)".into()));
@@ -709,4 +745,45 @@ async fn main() {
     }
     println!("mock_desktop: shutting down");
     handle.shutdown().await;
+}
+
+/// A few Custom sound controls, enough for the phone's Sound screen.
+fn mock_sound() -> Vec<remote_server::SoundControl> {
+    use remote_server::{SoundControl, SoundControlKind};
+    let slider = |id: &str, section: &str, label: &str, (min, max, step): (f64, f64, f64), unit: &str, value: f64| SoundControl {
+        id: id.into(),
+        section: section.into(),
+        label: label.into(),
+        hint: String::new(),
+        kind: SoundControlKind::Slider,
+        min,
+        max,
+        step,
+        unit: unit.into(),
+        log: false,
+        value,
+        display: format!("{value} {unit}"),
+        options: Vec::new(),
+        active: true,
+    };
+    let mut v = vec![
+        SoundControl {
+            kind: SoundControlKind::Choice,
+            options: vec!["Off".into(), "Gentle".into(), "Medium".into(), "Strong".into()],
+            display: "Off".into(),
+            ..slider("leveller", "Leveller", "Leveller", (0.0, 3.0, 1.0), "", 0.0)
+        },
+        SoundControl { kind: SoundControlKind::Toggle, display: "On".into(), ..slider("compressor", "Compressor", "Compressor", (0.0, 1.0, 1.0), "", 1.0) },
+        slider("threshold-db", "Compressor", "Threshold", (-60.0, 0.0, 1.0), "dB", -24.0),
+        slider("ratio", "Compressor", "Ratio", (1.0, 20.0, 0.1), ":1", 6.0),
+        slider("knee-db", "Compressor", "Knee", (0.0, 18.0, 0.5), "dB", 9.0),
+        SoundControl { log: true, ..slider("attack-ms", "Compressor", "Attack", (0.5, 200.0, 0.1), "ms", 5.0) },
+        SoundControl { kind: SoundControlKind::Toggle, display: "Off".into(), ..slider("eq", "Equalizer", "Equalizer", (0.0, 1.0, 1.0), "", 0.0) },
+    ];
+    for f in ["31 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"] {
+        let id = format!("eq-{}", f.replace(" Hz", "").replace(" kHz", "k"));
+        v.push(slider(&id, "Equalizer", f, (-12.0, 12.0, 0.5), "dB", 0.0));
+    }
+    v.push(SoundControl { kind: SoundControlKind::Toggle, display: "On".into(), ..slider("keep-loudness", "Output", "Keep loudness", (0.0, 1.0, 1.0), "", 1.0) });
+    v
 }

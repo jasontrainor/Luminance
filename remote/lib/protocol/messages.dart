@@ -66,7 +66,8 @@ enum AudioPreset {
   off('off'),
   normalize('normalize'),
   night('night'),
-  dialogBoost('dialog_boost');
+  dialogBoost('dialog_boost'),
+  custom('custom');
 
   const AudioPreset(this.wire);
   final String wire;
@@ -350,6 +351,15 @@ sealed class Message {
         'playback_info' => PlaybackInfoRequest(
           requestId: _req<String>(j, 'request_id'),
         ),
+        'sound' => SoundRequest(requestId: _req<String>(j, 'request_id')),
+        'set_sound' => SetSound(
+          requestId: _req<String>(j, 'request_id'),
+          values: {
+            for (final e in ((j['values'] as Map?) ?? const {}).entries)
+              e.key as String: (e.value as num).toDouble(),
+          },
+          reset: j['reset'] as String?,
+        ),
         'set_profile_image' => SetProfileImage(
           requestId: _req<String>(j, 'request_id'),
           data: _req<String>(j, 'data'),
@@ -372,6 +382,7 @@ sealed class Message {
         'details_result' => DetailsResult.fromJson(j),
         'settings_result' => SettingsResult.fromJson(j),
         'playback_info_result' => PlaybackInfoResult.fromJson(j),
+        'sound_result' => SoundResult.fromJson(j),
         'profile_image_result' => ProfileImageResult(
           requestId: _req<String>(j, 'request_id'),
           message: _req<String>(j, 'message'),
@@ -649,6 +660,35 @@ class PlaybackInfoRequest extends Message {
   Json toJson() => {'type': type, 'request_id': requestId};
 }
 
+/// Asks for the Custom sound's controls and the meters; answered by
+/// [SoundResult].
+class SoundRequest extends Message {
+  const SoundRequest({required this.requestId});
+  final String requestId;
+  @override
+  String get type => 'sound';
+  @override
+  Json toJson() => {'type': type, 'request_id': requestId};
+}
+
+/// Changes Custom sound values (control id → value), making Custom the sound
+/// in use. [reset] (a section, or `all`) puts values back to defaults first.
+class SetSound extends Message {
+  const SetSound({required this.requestId, this.values = const {}, this.reset});
+  final String requestId;
+  final Map<String, double> values;
+  final String? reset;
+  @override
+  String get type => 'set_sound';
+  @override
+  Json toJson() => {
+    'type': type,
+    'request_id': requestId,
+    'values': values,
+    'reset': reset,
+  };
+}
+
 /// A new profile picture for the account signed in on the desktop; answered by
 /// [ProfileImageResult] or an error.
 class SetProfileImage extends Message {
@@ -849,6 +889,190 @@ class PlaybackInfoResult extends Message {
   Json toJson() => {'type': type, 'request_id': requestId, ...info.toJson()};
 }
 
+class SoundResult extends Message {
+  const SoundResult({required this.requestId, required this.sound});
+  final String requestId;
+  final SoundPage sound;
+
+  factory SoundResult.fromJson(Json j) => SoundResult(
+    requestId: _req<String>(j, 'request_id'),
+    sound: SoundPage.fromJson(j),
+  );
+
+  @override
+  String get type => 'sound_result';
+  @override
+  Json toJson() => {'type': type, 'request_id': requestId, ...sound.toJson()};
+}
+
+/// The Custom sound's controls, and the loudness meters while playing.
+class SoundPage {
+  const SoundPage({
+    required this.preset,
+    required this.playing,
+    required this.controls,
+    this.meter,
+  });
+  final AudioPreset preset;
+  final bool playing;
+  final List<SoundControl> controls;
+  final SoundMeter? meter;
+
+  SoundControl? control(String id) {
+    for (final c in controls) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+
+  factory SoundPage.fromJson(Json j) => SoundPage(
+    preset: AudioPreset.fromWire(j['preset'] as String?),
+    playing: _req<bool>(j, 'playing'),
+    controls: _req<List>(j, 'controls')
+        .map((c) => SoundControl.fromJson((c as Map).cast<String, dynamic>()))
+        .toList(growable: false),
+    meter: j['meter'] == null
+        ? null
+        : SoundMeter.fromJson((j['meter'] as Map).cast<String, dynamic>()),
+  );
+
+  Json toJson() => {
+    'preset': preset.wire,
+    'playing': playing,
+    'controls': controls.map((c) => c.toJson()).toList(),
+    'meter': meter?.toJson(),
+  };
+}
+
+enum SoundControlKind {
+  slider,
+  toggle,
+  choice;
+
+  /// Unknown kinds (a newer desktop) read as sliders.
+  static SoundControlKind fromWire(String? s) => SoundControlKind.values
+      .firstWhere((e) => e.name == s, orElse: () => SoundControlKind.slider);
+}
+
+/// One Custom sound setting.
+class SoundControl {
+  const SoundControl({
+    required this.id,
+    required this.section,
+    required this.label,
+    this.hint = '',
+    required this.kind,
+    required this.min,
+    required this.max,
+    required this.step,
+    this.unit = '',
+    this.log = false,
+    required this.value,
+    required this.display,
+    this.options = const [],
+    required this.active,
+  });
+  final String id;
+  final String section;
+  final String label;
+  final String hint;
+  final SoundControlKind kind;
+  final double min;
+  final double max;
+  final double step;
+  final String unit;
+  final bool log;
+  final double value;
+  final String display;
+  final List<String> options;
+  final bool active;
+
+  factory SoundControl.fromJson(Json j) => SoundControl(
+    id: _req<String>(j, 'id'),
+    section: _req<String>(j, 'section'),
+    label: _req<String>(j, 'label'),
+    hint: (j['hint'] as String?) ?? '',
+    kind: SoundControlKind.fromWire(j['kind'] as String?),
+    min: _reqNum(j, 'min'),
+    max: _reqNum(j, 'max'),
+    step: _reqNum(j, 'step'),
+    unit: (j['unit'] as String?) ?? '',
+    log: (j['log'] as bool?) ?? false,
+    value: _reqNum(j, 'value'),
+    display: _req<String>(j, 'display'),
+    options: ((j['options'] as List?) ?? const [])
+        .map((e) => e as String)
+        .toList(growable: false),
+    active: _req<bool>(j, 'active'),
+  );
+
+  Json toJson() => {
+    'id': id,
+    'section': section,
+    'label': label,
+    'hint': hint,
+    'kind': kind.name,
+    'min': min,
+    'max': max,
+    'step': step,
+    'unit': unit,
+    'log': log,
+    'value': value,
+    'display': display,
+    'options': options,
+    'active': active,
+  };
+}
+
+/// Loudness in LUFS before and after processing (momentary 400 ms, short-term
+/// 3 s), the ranges once measured, and the gains the TV applies.
+class SoundMeter {
+  const SoundMeter({
+    required this.inMomentary,
+    required this.outMomentary,
+    required this.inShort,
+    required this.outShort,
+    this.rangeIn,
+    this.rangeOut,
+    required this.levelDb,
+    required this.matchDb,
+    this.note = '',
+  });
+  final double inMomentary;
+  final double outMomentary;
+  final double inShort;
+  final double outShort;
+  final double? rangeIn;
+  final double? rangeOut;
+  final double levelDb;
+  final double matchDb;
+  final String note;
+
+  factory SoundMeter.fromJson(Json j) => SoundMeter(
+    inMomentary: _reqNum(j, 'in_momentary'),
+    outMomentary: _reqNum(j, 'out_momentary'),
+    inShort: _reqNum(j, 'in_short'),
+    outShort: _reqNum(j, 'out_short'),
+    rangeIn: _optNum(j, 'range_in'),
+    rangeOut: _optNum(j, 'range_out'),
+    levelDb: _reqNum(j, 'level_db'),
+    matchDb: _reqNum(j, 'match_db'),
+    note: (j['note'] as String?) ?? '',
+  );
+
+  Json toJson() => {
+    'in_momentary': inMomentary,
+    'out_momentary': outMomentary,
+    'in_short': inShort,
+    'out_short': outShort,
+    'range_in': rangeIn,
+    'range_out': rangeOut,
+    'level_db': levelDb,
+    'match_db': matchDb,
+    'note': note,
+  };
+}
+
 /// Technical details of what's playing, section by section.
 class PlaybackInfo {
   const PlaybackInfo({
@@ -905,11 +1129,7 @@ class ProfileImageResult extends Message {
   @override
   String get type => 'profile_image_result';
   @override
-  Json toJson() => {
-    'type': type,
-    'request_id': requestId,
-    'message': message,
-  };
+  Json toJson() => {'type': type, 'request_id': requestId, 'message': message};
 }
 
 /// A page of the desktop's settings.

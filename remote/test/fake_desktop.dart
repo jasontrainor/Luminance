@@ -117,6 +117,59 @@ class FakeDesktop {
               page['request_id'] = m['request_id'];
               page['id'] = m['page'] ?? 'top';
               send(ws, page);
+            case 'sound':
+            case 'set_sound':
+              // The shared example plus an equalizer, with any values set.
+              final page = jsonDecode(
+                File('../protocol/examples/sound_result.json')
+                    .readAsStringSync(),
+              ) as Map<String, dynamic>;
+              page['request_id'] = m['request_id'];
+              final controls = page['controls'] as List;
+              controls.add({
+                ...controls.first as Map<String, dynamic>,
+                'id': 'eq',
+                'section': 'Equalizer',
+                'label': 'Equalizer',
+                'value': 1,
+                'display': 'On',
+              });
+              for (final f in [
+                '31',
+                '63',
+                '125',
+                '250',
+                '500',
+                '1k',
+                '2k',
+                '4k',
+                '8k',
+                '16k',
+              ]) {
+                controls.add({
+                  ...controls[1] as Map<String, dynamic>,
+                  'id': 'eq-$f',
+                  'section': 'Equalizer',
+                  'label': f.endsWith('k')
+                      ? '${f.replaceAll('k', '')} kHz'
+                      : '$f Hz',
+                  'min': -12,
+                  'max': 12,
+                  'step': 0.5,
+                  'value': 0,
+                  'display': '0 dB',
+                  'hint': '',
+                });
+              }
+              final values = (m['values'] as Map?) ?? const {};
+              for (final c in controls.cast<Map<String, dynamic>>()) {
+                final v = values[c['id']];
+                if (v != null) {
+                  c['value'] = v;
+                  c['display'] = '$v ${c['unit']}';
+                }
+              }
+              send(ws, page);
             case 'details':
               // The shared example, answering this request.
               final reply = jsonDecode(
@@ -167,7 +220,15 @@ class FakeDesktop {
     });
   }
 
-  void send(WebSocket ws, Map<String, dynamic> m) => ws.add(jsonEncode(m));
+  void send(WebSocket ws, Map<String, dynamic> m) {
+    // A reply racing the test's teardown goes nowhere.
+    if (ws.closeCode != null) return;
+    try {
+      ws.add(jsonEncode(m));
+    } on StateError {
+      // Closed between the check and the send.
+    }
+  }
 
   /// Sends to the current connection.
   void push(Map<String, dynamic> m) => send(socket!, m);

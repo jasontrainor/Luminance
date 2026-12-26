@@ -726,6 +726,25 @@ impl Connection {
                     })
                     .await;
             }
+            ClientMessage::Sound { request_id } => {
+                let (reply, answer) = oneshot::channel();
+                let event = Event::Sound { values: Default::default(), reset: None, reply };
+                return self
+                    .forward(event, request_id, answer, |request_id, sound| ServerMessage::SoundResult { request_id, sound })
+                    .await;
+            }
+            ClientMessage::SetSound { request_id, values, reset } => {
+                if values.values().any(|v| !v.is_finite()) {
+                    return self
+                        .send(ServerMessage::error(ErrorCode::BadRequest, "Values must be numbers", Some(request_id)))
+                        .await;
+                }
+                let (reply, answer) = oneshot::channel();
+                let event = Event::Sound { values, reset, reply };
+                return self
+                    .forward(event, request_id, answer, |request_id, sound| ServerMessage::SoundResult { request_id, sound })
+                    .await;
+            }
             ClientMessage::SetProfileImage { request_id, data, content_type } => {
                 return self.on_profile_image(request_id, data, content_type).await;
             }

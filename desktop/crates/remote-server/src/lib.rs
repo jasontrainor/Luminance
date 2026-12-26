@@ -22,7 +22,7 @@ use tokio::sync::{mpsc, oneshot};
 
 pub use protocol::{
     AudioPresetName, BrowseItem, BrowsePath, BrowseRequest, BrowseResult, BrowseRow, Details,
-    DetailsLink, DetailsPerson, ErrorCode, InfoRow, InfoSection, PlaybackInfoPage, SettingKind, SettingOption, SettingRow, SettingsPage,
+    DetailsLink, DetailsPerson, ErrorCode, InfoRow, InfoSection, PlaybackInfoPage, SettingKind, SoundControl, SoundControlKind, SoundMeter, SoundPage, SettingOption, SettingRow, SettingsPage,
     NavAction, NowPlaying, PlaybackAction, Screen, State, TextField, Track,
 };
 pub use store::{PairedDevice, generate_instance_id};
@@ -115,6 +115,9 @@ pub type DetailsReply = oneshot::Sender<Result<Details, (ErrorCode, String)>>;
 /// Reply channel for [`Event::PlaybackInfo`].
 pub type PlaybackInfoReply = oneshot::Sender<Result<PlaybackInfoPage, (ErrorCode, String)>>;
 
+/// Reply channel for [`Event::Sound`].
+pub type SoundReply = oneshot::Sender<Result<SoundPage, (ErrorCode, String)>>;
+
 /// Reply channel for [`Event::SetProfileImage`]: a message for the user.
 pub type ProfileImageReply = oneshot::Sender<Result<String, (ErrorCode, String)>>;
 
@@ -152,6 +155,14 @@ pub enum Event {
     },
     /// Technical details of what's playing, answered like [`Event::Browse`].
     PlaybackInfo { reply: PlaybackInfoReply },
+    /// The Custom sound, after setting `values` (control id → value) if any, `reset` (a
+    /// section or `all`) first. A change makes Custom the sound in use. Answer like
+    /// [`Event::Browse`].
+    Sound {
+        values: std::collections::BTreeMap<String, f64>,
+        reset: Option<String>,
+        reply: SoundReply,
+    },
     /// A new profile picture for the signed-in Jellyfin account (already decoded from
     /// base64 and checked for size and type). Answer like [`Event::Browse`].
     SetProfileImage {

@@ -146,6 +146,30 @@ impl App {
         self.save_settings();
     }
 
+    /// What the show's levelling is doing, in words (the Sound panel and the phone).
+    pub(crate) fn level_note(&self) -> String {
+        let Some(pb) = self.playback.as_ref() else { return String::new() };
+        let learned = self.settings.loudness.get(&pb.preset_key);
+        let gain = self.player.level_gain();
+        if !self.settings.audio.level_shows {
+            "Show levelling is off (Settings › Audio)".to_string()
+        } else {
+            match learned {
+                Some(l) if gain != 0.0 => format!(
+                    "Levelled {} for this show · learned from {} {}",
+                    signed_db(gain),
+                    l.plays,
+                    if l.plays == 1 { "play" } else { "plays" }
+                ),
+                Some(l) if player::level_gain(l.lufs) > 0.0 => {
+                    "This show is mixed quietly · it plays as made; raise the volume if needed".into()
+                }
+                Some(_) => "This show is already at an even level".into(),
+                None => "Learning how loud this show is, for next time".into(),
+            }
+        }
+    }
+
     /// The Sound panel's meter: shown under the Sound and Custom panels.
     pub(crate) fn sync_meter(&self) {
         let Some(ui) = self.ui() else { return };
@@ -167,25 +191,7 @@ impl App {
             }
             _ => "Measuring the range of quiet to loud…".into(),
         };
-        let learned = self.settings.loudness.get(&pb.preset_key);
-        let gain = self.player.level_gain();
-        let level = if !self.settings.audio.level_shows {
-            "Show levelling is off (Settings › Audio)".to_string()
-        } else {
-            match learned {
-                Some(l) if gain != 0.0 => format!(
-                    "Levelled {} for this show · learned from {} {}",
-                    signed_db(gain),
-                    l.plays,
-                    if l.plays == 1 { "play" } else { "plays" }
-                ),
-                Some(l) if player::level_gain(l.lufs) > 0.0 => {
-                    "This show is mixed quietly · it plays as made; raise the volume if needed".into()
-                }
-                Some(_) => "This show is already at an even level".into(),
-                None => "Learning how loud this show is, for next time".into(),
-            }
-        };
+        let level = self.level_note();
         ps.set_meter(MeterVm {
             visible: true,
             in_level: bar(in_m),

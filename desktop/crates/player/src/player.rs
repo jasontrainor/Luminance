@@ -281,7 +281,22 @@ impl Player {
 
     /// Switches the audio chain immediately, even mid-playback.
     pub fn set_audio_preset(&self, preset: AudioPreset) -> Result<(), MpvError> {
-        self.preset.set(preset);
+        let old = self.preset.replace(preset);
+        // Custom to Custom: slider moves go to the running filters, so the sound carries on
+        // without a gap and the meters and the match keep their readings.
+        if let (AudioPreset::Custom(a), AudioPreset::Custom(b)) = (old, preset) {
+            let layout = self.applied_layout.borrow().clone();
+            if !layout.is_empty()
+                && layout != "spdif"
+                && layout == self.channel_layout()
+                && let Some(cmds) = a.live_changes(&b, &layout)
+                && cmds.iter().all(|(target, opt, value)| {
+                    self.mpv.command("af-command", &[crate::audio::FX, opt, value, target]).is_ok()
+                })
+            {
+                return Ok(());
+            }
+        }
         self.reset_match();
         self.apply_audio_chain(&self.channel_layout())
     }
@@ -464,7 +479,13 @@ mod tests {
     #[test]
     fn mpv_accepts_preset_chains() {
         let p = Player::new().expect("libmpv init");
-        for preset in AudioPreset::BUILT_IN {
+        let mut all = crate::CustomSound::default();
+        for id in ["eq", "compressor"] {
+            all.set_id(id, 1.0);
+        }
+        all.set_id("leveller", 2.0);
+        all.set_id("crossfeed-pct", 30.0);
+        for preset in AudioPreset::BUILT_IN.into_iter().chain([AudioPreset::Custom(all)]) {
             p.set_audio_preset(preset).unwrap_or_else(|e| panic!("{preset:?}: {e}"));
             let active = p.active_audio_filters();
             assert!(active.contains("luminance-in"), "{preset:?}: {active}");
@@ -473,6 +494,58 @@ mod tests {
         p.set_level_gain(4.0).unwrap();
         assert!(p.active_audio_filters().contains("volume"));
         assert!(!p.state().loaded);
+    }
+
+    /// A Custom slider move while playing goes to the running filters: the chain isn't
+    /// rebuilt (the meters keep running) and the sound changes.
+    #[test]
+    fn custom_changes_apply_live() {
+        let dir = std::env::temp_dir().join(format!("lum-live-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wav = dir.join("tone.wav");
+        let ok = std::process::Command::new("ffmpeg")
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=f=500:d=30", "-ac", "2"])
+            .arg(&wav)
+            .status()
+            .is_ok_and(|s| s.success());
+        if !ok {
+            eprintln!("ffmpeg not installed; skipping");
+            return;
+        }
+        let p = Player::new().expect("libmpv init");
+        p.set("ao", "null").unwrap();
+        p.set("vo", "null").unwrap();
+        let mut c = crate::CustomSound::default();
+        c.set_id("compressor", 0.0);
+        c.set_id("keep-loudness", 0.0);
+        c.set_id("eq", 1.0);
+        p.set_audio_preset(AudioPreset::Custom(c)).unwrap();
+        p.load(wav.to_str().unwrap()).unwrap();
+        let wait_reading = |min_age: std::time::Duration| {
+            let start = std::time::Instant::now();
+            while start.elapsed() < std::time::Duration::from_secs(10) {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                let _ = p.refresh_audio_chain();
+                if p.meter_age() >= min_age
+                    && let Some(l) = p.loudness().filter(|l| l.in_short > -60.0 && l.out_short > -60.0)
+                {
+                    return l;
+                }
+            }
+            panic!("no meter readings");
+        };
+        let before = wait_reading(std::time::Duration::from_secs(4));
+        let age = p.meter_age();
+        let chain = p.active_audio_filters();
+        c.set_id("eq-500", 9.0);
+        p.set_audio_preset(AudioPreset::Custom(c)).unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        let after = p.loudness().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(p.meter_age() > age, "the chain was rebuilt");
+        assert_eq!(p.active_audio_filters(), chain);
+        let gain = (after.out_short - after.in_short) - (before.out_short - before.in_short);
+        assert!((gain - 9.0).abs() < 1.5, "EQ moved the sound by {gain} dB");
     }
 
     /// Plays a generated tone with no audio device and reads the meters: proves mpv passes

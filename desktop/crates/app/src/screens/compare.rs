@@ -30,8 +30,8 @@ impl App {
     /// Presets to compare: the built-in ones, and Custom once it has been changed.
     fn compare_presets(&self) -> Vec<AudioPreset> {
         let mut v = AudioPreset::BUILT_IN.to_vec();
-        if self.settings.custom_sound != crate::settings::CustomSound::default() {
-            v.push(AudioPreset::Custom(self.settings.custom_sound.params()));
+        if self.settings.custom_sound != player::CustomSound::default() {
+            v.push(AudioPreset::Custom(self.settings.custom_sound));
         }
         v
     }

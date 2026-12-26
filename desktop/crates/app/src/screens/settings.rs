@@ -216,10 +216,14 @@ impl App {
                     Row::choice_owned(
                         Id::DefaultSound,
                         "Default sound",
-                        AudioPreset::BUILT_IN.iter().map(|p| (p.key().to_string(), p.label().to_string())).collect(),
+                        AudioPreset::BUILT_IN
+                            .iter()
+                            .map(|p| (p.key().to_string(), p.label().to_string()))
+                            .chain([("custom".to_string(), "Custom".to_string())])
+                            .collect(),
                         &self.settings.default_audio_preset,
                         crate::screens::playback::preset_description(
-                            AudioPreset::from_key(&self.settings.default_audio_preset).unwrap_or_default(),
+                            self.preset_from_key(&self.settings.default_audio_preset).unwrap_or_default(),
                         ),
                     )
                     .in_section("Sound presets"),

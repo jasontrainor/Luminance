@@ -191,6 +191,12 @@ Direction (to confirm with mockups before building screens):
   the PC or the phone, `set_profile_image`); optional screensaver; physical keyboard typing into
   the on-screen keyboard; grids opened from grids come back with Back.
 
+- 2026-12-26: Custom sound became a full chain (player `custom.rs`: one control table shared
+  by the TV panel, the phone and settings.toml): centre lift, leveller, compressor with knee,
+  blend and detection, 10-band EQ, width, crossfeed, keep loudness, limiter ceiling. Slider
+  moves go to the running filters with `af-command` (no rebuild). Phone: Sound screen
+  (`sound` / `set_sound` / `sound_result`, `custom` preset name) with curve, meters, EQ.
+
 **Verified**
 - Against the real server (12.4.0): discovery and Quick Connect code shown.
 - Against `tools/mock_jellyfin.py`: every screen by scripted runs and GPU snapshots; playback

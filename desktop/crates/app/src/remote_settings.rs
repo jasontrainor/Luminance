@@ -1,6 +1,6 @@
 //! The desktop's settings on the phone: every Settings page, row for row, and while something
 //! plays, a `player` page with the player's own options (speed, timing, aspect, zoom,
-//! chapters, version, quality, the Custom sound values).
+//! chapters, version, quality). The Custom sound has its own messages (`sound`, `set_sound`).
 //!
 //! Rows go out with string ids. A change names the page and the id; the row is found again on
 //! the page as it is now and changed through the same code the TV's Settings screen uses, so
@@ -287,16 +287,6 @@ impl App {
             page: None,
         });
 
-        // Custom sound: the compressor values (the last row of the TV panel is "Done").
-        let custom = self.panel_choices(Panel::Custom);
-        for (i, vm) in custom.iter().take(custom.len().saturating_sub(1)).enumerate() {
-            let mut r = stepper(&format!("custom:{i}"), &vm.label, bare(&vm.value), &vm.detail);
-            if i == 0 {
-                r.section = "Custom sound (changing one picks Custom)".into();
-            }
-            rows.push(r);
-        }
-
         SettingsPage { id: PLAYER.into(), title: "Player".into(), parent: Some("top".into()), rows }
     }
 
@@ -315,11 +305,6 @@ impl App {
                 return Err((ErrorCode::BadRequest, "No such option".into()));
             }
             self.more_choose(*panel, i);
-        } else if let Some(i) = c.id.strip_prefix("custom:").and_then(|i| i.parse::<usize>().ok()) {
-            if i + 1 >= self.panel_choices(Panel::Custom).len() {
-                return Err(missing());
-            }
-            self.adjust_custom(i, dir as f32);
         } else if c.id == "compare" {
             if self.playback.as_ref().is_some_and(|pb| pb.compare.is_some()) {
                 self.cancel_compare();

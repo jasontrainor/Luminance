@@ -29,6 +29,8 @@ pub const CLIENT_MESSAGE_TYPES: &[&str] = &[
     "settings",
     "settings_change",
     "playback_info",
+    "sound",
+    "set_sound",
     "set_profile_image",
     "play_item",
     "get_state",
@@ -103,6 +105,19 @@ pub enum ClientMessage {
     /// Technical details of what's playing; answered by `playback_info_result`. The remote
     /// asks about once a second while it shows them.
     PlaybackInfo { request_id: String },
+    /// The Custom sound's controls and the loudness meters; answered by `sound_result`. The
+    /// remote asks a few times a second while it shows them.
+    Sound { request_id: String },
+    /// Changes Custom sound values (control id → value) and makes Custom the sound in use;
+    /// `reset` first puts a section's values (or `all`) back to their defaults. Answered by
+    /// `sound_result`.
+    SetSound {
+        request_id: String,
+        #[serde(default)]
+        values: std::collections::BTreeMap<String, f64>,
+        #[serde(default)]
+        reset: Option<String>,
+    },
     /// Sets the Jellyfin profile picture of the account signed in on the desktop; answered by
     /// `profile_image_result` or `error`.
     SetProfileImage {
@@ -159,6 +174,12 @@ pub enum ServerMessage {
         request_id: String,
         #[serde(flatten)]
         info: PlaybackInfoPage,
+    },
+    /// Reply to `sound` and `set_sound`.
+    SoundResult {
+        request_id: String,
+        #[serde(flatten)]
+        sound: SoundPage,
     },
     /// Reply to `set_profile_image`: what happened, to show the user.
     ProfileImageResult { request_id: String, message: String },
@@ -224,6 +245,8 @@ pub enum AudioPresetName {
     Normalize,
     Night,
     DialogBoost,
+    /// The user's own chain (`sound` / `set_sound`).
+    Custom,
 }
 
 /// Which screen the desktop shows.
@@ -450,6 +473,81 @@ pub struct DetailsPerson {
 pub struct DetailsLink {
     pub name: String,
     pub url: String,
+}
+
+/// The Custom sound's controls, and the meters while something plays.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct SoundPage {
+    /// The sound in use.
+    pub preset: AudioPresetName,
+    pub playing: bool,
+    pub controls: Vec<SoundControl>,
+    /// Loudness before and after processing; `None` when nothing plays.
+    #[serde(default)]
+    pub meter: Option<SoundMeter>,
+}
+
+/// `sound` control kinds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SoundControlKind {
+    #[default]
+    Slider,
+    /// Value 0 or 1.
+    Toggle,
+    /// Value is an index into `options`.
+    Choice,
+}
+
+/// One Custom sound setting.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct SoundControl {
+    pub id: String,
+    /// The stage it belongs to ("Compressor", "Equalizer"); groups controls.
+    pub section: String,
+    pub label: String,
+    #[serde(default)]
+    pub hint: String,
+    pub kind: SoundControlKind,
+    pub min: f64,
+    pub max: f64,
+    /// Values snap to multiples of this.
+    pub step: f64,
+    /// "dB", "ms", ":1", "%" or empty.
+    #[serde(default)]
+    pub unit: String,
+    /// Draw the slider on a log scale (times).
+    #[serde(default)]
+    pub log: bool,
+    pub value: f64,
+    /// The value as the TV shows it ("−24 dB", "Auto", "Gentle").
+    pub display: String,
+    /// Names of a `choice`'s values.
+    #[serde(default)]
+    pub options: Vec<String>,
+    /// False when it has no effect as things stand (its stage is off).
+    pub active: bool,
+}
+
+/// Loudness readings in LUFS. Momentary is 400 ms, short-term 3 s.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct SoundMeter {
+    pub in_momentary: f64,
+    pub out_momentary: f64,
+    pub in_short: f64,
+    pub out_short: f64,
+    /// Loudness range (LU) of the original and of what's heard, once measured.
+    #[serde(default)]
+    pub range_in: Option<f64>,
+    #[serde(default)]
+    pub range_out: Option<f64>,
+    /// Gain the show's levelling applies, dB.
+    pub level_db: f64,
+    /// Gain the loudness match applies after a matched sound, dB.
+    pub match_db: f64,
+    /// What the levelling is doing, in words.
+    #[serde(default)]
+    pub note: String,
 }
 
 /// Technical details of what's playing, section by section (Playback, Video, Audio, ...).

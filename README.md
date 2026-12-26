@@ -17,8 +17,14 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
 
 **Sound**
 - **Sound presets** that switch instantly while playing: Normalize, Night (loud scenes quieter,
-  quiet voices louder), Dialog boost and Custom (your own compressor values). Remembered per
-  show; every preset ends in a limiter so nothing clips.
+  quiet voices louder), Dialog boost and Custom. Remembered per show; every preset ends in a
+  limiter so nothing clips.
+- **Custom sound**, your own chain, set on the TV or in detail on the phone: centre (dialog)
+  lift for surround, a leveller, a compressor (threshold, ratio, knee, attack, release, makeup,
+  blend, RMS or peak detection), a 10-band equalizer, stereo width, headphone crossfeed, keep
+  loudness and the limiter ceiling. The phone draws the compressor's curve with the sound's
+  level on it, shows before/after meters, and offers starting points (Night, Gentle, Clear
+  voices, Headphones, Flat). Slider moves are heard at once, without a gap in the sound.
 - **App volume** (not the system's): mouse wheel over the video, the volume bar, or the phone.
   Remembered per show.
 - **Output device, speaker layout** (stereo, 5.1, 7.1) and **passthrough** of Dolby Digital,
@@ -93,7 +99,7 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
   phone**: its keyboard opens by itself when a text field opens on the TV.
 - **The TV's settings on the phone**: every Settings page (TV settings in the phone's menu), and
   while something plays, **Player settings** (speed, audio and subtitle timing, aspect, zoom,
-  chapters, version, quality, the Custom sound values).
+  chapters, version, quality), and the **Custom sound** editor.
 - The phone's Now Playing screen shows **about this episode**: the story, cast photos, crew,
   and links to IMDb and other sites (opened in the IMDb app or the browser).
 - Quick Connect sign-in and LAN discovery; **several saved accounts** to switch between;

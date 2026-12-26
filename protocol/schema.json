@@ -56,6 +56,12 @@
       "$ref": "#/$defs/playback_info"
     },
     {
+      "$ref": "#/$defs/sound"
+    },
+    {
+      "$ref": "#/$defs/set_sound"
+    },
+    {
       "$ref": "#/$defs/set_profile_image"
     },
     {
@@ -89,6 +95,9 @@
       "$ref": "#/$defs/playback_info_result"
     },
     {
+      "$ref": "#/$defs/sound_result"
+    },
+    {
       "$ref": "#/$defs/profile_image_result"
     },
     {
@@ -104,7 +113,8 @@
         "off",
         "normalize",
         "night",
-        "dialog_boost"
+        "dialog_boost",
+        "custom"
       ]
     },
     "item": {
@@ -1155,6 +1165,198 @@
         },
         "message": {
           "type": "string"
+        }
+      }
+    },
+    "sound": {
+      "type": "object",
+      "required": [
+        "type",
+        "request_id"
+      ],
+      "properties": {
+        "type": {
+          "const": "sound"
+        },
+        "request_id": {
+          "type": "string"
+        }
+      }
+    },
+    "set_sound": {
+      "type": "object",
+      "required": [
+        "type",
+        "request_id"
+      ],
+      "properties": {
+        "type": {
+          "const": "set_sound"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Control id -> new value"
+        },
+        "reset": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A section name, or \"all\": its values go back to their defaults first"
+        }
+      }
+    },
+    "sound_control": {
+      "type": "object",
+      "required": [
+        "id",
+        "section",
+        "label",
+        "kind",
+        "min",
+        "max",
+        "step",
+        "value",
+        "display",
+        "active"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "section": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "hint": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "slider",
+            "toggle",
+            "choice"
+          ]
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "log": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": "number"
+        },
+        "display": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "active": {
+          "type": "boolean"
+        }
+      }
+    },
+    "sound_meter": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "in_momentary",
+        "out_momentary",
+        "in_short",
+        "out_short",
+        "level_db",
+        "match_db"
+      ],
+      "properties": {
+        "in_momentary": {
+          "type": "number"
+        },
+        "out_momentary": {
+          "type": "number"
+        },
+        "in_short": {
+          "type": "number"
+        },
+        "out_short": {
+          "type": "number"
+        },
+        "range_in": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "range_out": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "level_db": {
+          "type": "number"
+        },
+        "match_db": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "sound_result": {
+      "type": "object",
+      "required": [
+        "type",
+        "request_id",
+        "preset",
+        "playing",
+        "controls"
+      ],
+      "properties": {
+        "type": {
+          "const": "sound_result"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "preset": {
+          "$ref": "#/$defs/audio_preset"
+        },
+        "playing": {
+          "type": "boolean"
+        },
+        "controls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sound_control"
+          }
+        },
+        "meter": {
+          "$ref": "#/$defs/sound_meter"
         }
       }
     }

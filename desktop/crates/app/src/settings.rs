@@ -13,34 +13,18 @@ pub enum StartMode {
     Fullscreen,
 }
 
-/// The Custom sound preset's compressor values.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "kebab-case")]
-pub struct CustomSound {
-    pub threshold_db: f32,
-    pub ratio: f32,
-    pub attack_ms: f32,
-    pub release_ms: f32,
-    pub makeup_db: f32,
-}
+/// The Custom sound, stored as a table of control id → value (see `player::custom`). Earlier
+/// versions stored the compressor's five values under the same ids, so they carry over.
+mod custom_sound_serde {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::collections::BTreeMap;
 
-impl Default for CustomSound {
-    fn default() -> Self {
-        let p = player::CompressorParams::NIGHT;
-        Self { threshold_db: p.threshold_db, ratio: p.ratio, attack_ms: p.attack_ms, release_ms: p.release_ms, makeup_db: p.makeup_db }
+    pub fn serialize<S: Serializer>(c: &player::CustomSound, s: S) -> Result<S::Ok, S::Error> {
+        c.to_map().serialize(s)
     }
-}
 
-impl CustomSound {
-    pub fn params(&self) -> player::CompressorParams {
-        player::CompressorParams {
-            threshold_db: self.threshold_db,
-            ratio: self.ratio,
-            attack_ms: self.attack_ms,
-            release_ms: self.release_ms,
-            makeup_db: self.makeup_db,
-        }
-        .clamped()
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<player::CustomSound, D::Error> {
+        Ok(player::CustomSound::from_map(&BTreeMap::<String, f32>::deserialize(d)?))
     }
 }
 
@@ -234,7 +218,8 @@ pub struct Settings {
     /// Let the phone remote connect.
     pub remote_enabled: bool,
     /// Values for the Custom sound preset.
-    pub custom_sound: CustomSound,
+    #[serde(with = "custom_sound_serde")]
+    pub custom_sound: player::CustomSound,
     /// Sort and filters per library, keyed by library id.
     pub library_views: BTreeMap<String, crate::screens::filters::LibraryView>,
     /// Clock style: "system", "24h" or "12h".
@@ -270,7 +255,7 @@ impl Default for Settings {
             loudness: BTreeMap::new(),
             device_id: String::new(),
             remote_enabled: true,
-            custom_sound: CustomSound::default(),
+            custom_sound: player::CustomSound::default(),
             library_views: BTreeMap::new(),
             time_format: "system".into(),
             theme_music: false,

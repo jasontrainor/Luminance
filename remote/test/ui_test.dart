@@ -349,6 +349,32 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await settle(300);
 
+    // Custom sound: the TV's chain, set precisely from the phone.
+    await tester.scrollUntilVisible(
+      find.text('Adjust'),
+      -200,
+      scrollable: find
+          .ancestor(of: find.text('TRACKS'), matching: find.byType(Scrollable))
+          .first,
+    );
+    await tester.tap(find.text('Adjust'));
+    await settle(300);
+    expect(desktop.ofType('sound'), isNotEmpty);
+    expect(find.text('Custom sound'), findsOneWidget);
+    expect(find.text('You hear'), findsOneWidget);
+    expect(find.text('COMPRESSOR'), findsOneWidget);
+    await shot('15_sound');
+    await tester.tap(find.byTooltip('More').first);
+    await settle(300);
+    final set = desktop.ofType('set_sound').last;
+    expect(set['values'], {'threshold-db': -29.0});
+    await tester.drag(find.text('COMPRESSOR'), const Offset(0, -700));
+    await settle(300);
+    expect(find.text('EQUALIZER'), findsOneWidget);
+    await shot('16_sound_eq');
+    await tester.tap(find.byType(BackButton));
+    await settle(300);
+
     // Tear down: leave the app, stop timers and sockets.
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() async {

@@ -1,0 +1,9 @@
+{
+  "type": "set_sound",
+  "request_id": "r31",
+  "values": {
+    "threshold-db": -30,
+    "eq-2k": 3.5
+  },
+  "reset": null
+}

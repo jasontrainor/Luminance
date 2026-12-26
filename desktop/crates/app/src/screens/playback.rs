@@ -34,35 +34,6 @@ pub enum Panel {
     SubtitleSearch,
 }
 
-/// Custom sound rows: (label, step, min, max, unit, what it does).
-const CUSTOM_ROWS: [(&str, f32, f32, f32, &str, &str); 5] = [
-    ("Threshold", 2.0, -60.0, 0.0, "dB", "Sounds louder than this get turned down"),
-    ("Ratio", 0.5, 1.0, 20.0, ":1", "How hard loud sounds are turned down"),
-    ("Attack", 5.0, 1.0, 200.0, "ms", "How fast it reacts to a loud sound"),
-    ("Release", 25.0, 25.0, 2000.0, "ms", "How fast it lets go afterwards"),
-    ("Makeup gain", 1.0, 0.0, 24.0, "dB", "Raises everything after compressing"),
-];
-
-fn custom_value(c: &crate::settings::CustomSound, i: usize) -> f32 {
-    match i {
-        0 => c.threshold_db,
-        1 => c.ratio,
-        2 => c.attack_ms,
-        3 => c.release_ms,
-        _ => c.makeup_db,
-    }
-}
-
-fn set_custom_value(c: &mut crate::settings::CustomSound, i: usize, v: f32) {
-    match i {
-        0 => c.threshold_db = v,
-        1 => c.ratio = v,
-        2 => c.attack_ms = v,
-        3 => c.release_ms = v,
-        _ => c.makeup_db = v,
-    }
-}
-
 pub struct PlaybackData {
     pub media: Media,
     pub info: Option<PlaybackInfo>,
@@ -118,7 +89,7 @@ pub fn preset_description(p: AudioPreset) -> &'static str {
         AudioPreset::Normalize => "Evens out loudness between scenes",
         AudioPreset::Night => "Loud scenes quieter, quiet voices louder",
         AudioPreset::DialogBoost => "Clearer voices, quieter effects",
-        AudioPreset::Custom(_) => "Your own settings",
+        AudioPreset::Custom(_) => "Your own chain: leveller, compressor, EQ, stereo",
     }
 }
 
@@ -790,10 +761,10 @@ impl App {
                         ..Default::default()
                     })
                     .collect();
-                let custom = AudioPreset::Custom(self.settings.custom_sound.params());
+                let custom = AudioPreset::Custom(self.settings.custom_sound);
                 list.push(ChoiceVm {
                     label: "Custom…".into(),
-                    detail: detail(custom, "Set the compressor yourself"),
+                    detail: detail(custom, "Compressor, EQ and more, set yourself (also on the phone)"),
                     selected: matches!(current, AudioPreset::Custom(_)) && comparing.is_none(),
                     ..Default::default()
                 });
@@ -807,15 +778,24 @@ impl App {
             }
             Panel::Custom => {
                 let c = &self.settings.custom_sound;
-                let mut list: Vec<ChoiceVm> = CUSTOM_ROWS
-                    .iter()
+                let mut section = "";
+                let mut list: Vec<ChoiceVm> = player::custom::controls()
                     .enumerate()
-                    .map(|(i, (label, _, _, _, unit, what))| {
-                        let v = custom_value(c, i);
-                        let value = if *unit == ":1" { format!("{v:.1}:1") } else { format!("{v:.0} {unit}") };
-                        ChoiceVm { label: (*label).into(), value: format!("‹ {value} ›").into(), detail: (*what).into(), ..Default::default() }
+                    .map(|(i, ctl)| {
+                        let first = ctl.section != section;
+                        section = ctl.section;
+                        let label = if ctl.section == player::custom::EQ_SECTION && ctl.label != ctl.section {
+                            format!("EQ {}", ctl.label)
+                        } else if first && ctl.label != ctl.section {
+                            format!("{} · {}", ctl.section, ctl.label)
+                        } else {
+                            ctl.label.to_string()
+                        };
+                        let detail = if c.applies(i) { ctl.hint.to_string() } else { format!("Not in use: {} is off", ctl.section) };
+                        ChoiceVm { label: label.into(), value: format!("‹ {} ›", c.display(i)).into(), detail: detail.into(), ..Default::default() }
                     })
                     .collect();
+                list.push(ChoiceVm { label: "Reset to defaults".into(), detail: "Every value back to where it started".into(), ..Default::default() });
                 list.push(ChoiceVm { label: "Done".into(), detail: "← → change the focused value".into(), selected: false, ..Default::default() });
                 list
             }
@@ -910,7 +890,7 @@ impl App {
                 if let Some(p) = AudioPreset::BUILT_IN.get(i as usize).copied() {
                     self.set_audio_preset(p);
                 } else {
-                    self.set_audio_preset(AudioPreset::Custom(self.settings.custom_sound.params()));
+                    self.set_audio_preset(AudioPreset::Custom(self.settings.custom_sound));
                     self.open_panel(Panel::Custom);
                     if let Some(pb) = self.playback.as_mut() {
                         pb.panel_focus = 0;
@@ -919,13 +899,22 @@ impl App {
                 }
             }
             Panel::Custom => {
-                if i as usize >= CUSTOM_ROWS.len() {
-                    // Done.
-                } else {
-                    // Select on a value steps it up, like Right.
-                    self.adjust_custom(i as usize, 1.0);
-                    return;
+                let n = player::custom::N;
+                if (i as usize) < n {
+                    // Select on a value steps it up, like Right; a list wraps round.
+                    let i = i as usize;
+                    let mut c = self.settings.custom_sound;
+                    let ctl = player::custom::control(i);
+                    if matches!(ctl.kind, player::ControlKind::Choice(_)) && c.get(i) >= ctl.max {
+                        c.set(i, ctl.min);
+                    } else {
+                        c.nudge(i, 1);
+                    }
+                    return self.apply_custom(c);
+                } else if i as usize == n {
+                    return self.apply_custom(player::CustomSound::default());
                 }
+                // Done.
             }
             Panel::Audio => {
                 let tracks: Vec<_> = self.player.tracks().into_iter().filter(|t| t.kind == TrackKind::Audio).collect();
@@ -946,12 +935,17 @@ impl App {
     }
 
     /// Steps one Custom value and applies it at once.
-    pub(crate) fn adjust_custom(&mut self, row: usize, dir: f32) {
-        let (_, step, min, max, ..) = CUSTOM_ROWS[row];
-        let v = (custom_value(&self.settings.custom_sound, row) + step * dir).clamp(min, max);
-        set_custom_value(&mut self.settings.custom_sound, row, v);
-        let p = AudioPreset::Custom(self.settings.custom_sound.params());
-        if let Err(e) = self.player.set_audio_preset(p) {
+    pub(crate) fn adjust_custom(&mut self, row: usize, dir: i32) {
+        let mut c = self.settings.custom_sound;
+        c.nudge(row, dir);
+        self.apply_custom(c);
+    }
+
+    /// New Custom values: kept, chosen as this show's sound, and heard at once (slider moves
+    /// change the running filters without a gap).
+    pub(crate) fn apply_custom(&mut self, c: player::CustomSound) {
+        self.settings.custom_sound = c;
+        if let Err(e) = self.player.set_audio_preset(AudioPreset::Custom(c)) {
             self.notify(format!("Sound: {e}"));
         }
         if let Some(pb) = self.playback.as_ref()
@@ -962,12 +956,13 @@ impl App {
         self.save_settings();
         self.sync_panel();
         self.sync_player_controls();
+        self.push_remote_state();
     }
 
     /// Preset by settings name, including the user's Custom values.
     pub fn preset_from_key(&self, key: &str) -> Option<AudioPreset> {
         if key == "custom" {
-            Some(AudioPreset::Custom(self.settings.custom_sound.params()))
+            Some(AudioPreset::Custom(self.settings.custom_sound))
         } else {
             AudioPreset::from_key(key)
         }
@@ -1080,9 +1075,9 @@ impl App {
                     let f = pb.panel_focus;
                     return self.choose_in_panel(f);
                 }
-                Nav::Left | Nav::Right if panel == Panel::Custom && (pb.panel_focus as usize) < CUSTOM_ROWS.len() => {
+                Nav::Left | Nav::Right if panel == Panel::Custom && (pb.panel_focus as usize) < player::custom::N => {
                     let f = pb.panel_focus as usize;
-                    return self.adjust_custom(f, if nav == Nav::Left { -1.0 } else { 1.0 });
+                    return self.adjust_custom(f, if nav == Nav::Left { -1 } else { 1 });
                 }
                 Nav::Left | Nav::Right if panel == Panel::More => {
                     let f = pb.panel_focus;

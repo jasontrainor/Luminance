@@ -443,6 +443,8 @@ class RemoteClient extends ChangeNotifier {
         _pending.remove(msg.requestId)?.complete(msg);
       case PlaybackInfoResult():
         _pending.remove(msg.requestId)?.complete(msg);
+      case SoundResult():
+        _pending.remove(msg.requestId)?.complete(msg);
       case ProfileImageResult():
         _pending.remove(msg.requestId)?.complete(msg);
       case ErrorMessage():
@@ -603,9 +605,21 @@ class RemoteClient extends ChangeNotifier {
       ).then((r) => r.page);
 
   /// Technical details of what's playing on the desktop.
-  Future<PlaybackInfo> playbackInfo() => _request<PlaybackInfoResult>(
-    (id) => PlaybackInfoRequest(requestId: id),
-  ).then((r) => r.info);
+  Future<PlaybackInfo> playbackInfo() =>
+      _request<PlaybackInfoResult>((id) => PlaybackInfoRequest(requestId: id))
+          .then((r) => r.info);
+
+  /// The Custom sound's controls and the TV's loudness meters.
+  Future<SoundPage> sound() =>
+      _request<SoundResult>((id) => SoundRequest(requestId: id))
+          .then((r) => r.sound);
+
+  /// Changes Custom sound values (id → value) and makes Custom the sound in
+  /// use; [reset] (a section or `all`) restores defaults first.
+  Future<SoundPage> setSound(Map<String, double> values, {String? reset}) =>
+      _request<SoundResult>(
+        (id) => SetSound(requestId: id, values: values, reset: reset),
+      ).then((r) => r.sound);
 
   /// Sets the profile picture of the account signed in on the desktop. Gives
   /// the desktop's message ("Profile picture changed for …").

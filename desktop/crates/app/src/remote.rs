@@ -187,12 +187,13 @@ async fn answer_browse(client: Option<JellyfinClient>, req: BrowseRequest) -> Re
     }
 }
 
-fn preset_name(p: AudioPreset) -> AudioPresetName {
+pub(crate) fn preset_name(p: AudioPreset) -> AudioPresetName {
     match p {
         AudioPreset::Normalize => AudioPresetName::Normalize,
         AudioPreset::Night => AudioPresetName::Night,
         AudioPreset::DialogBoost => AudioPresetName::DialogBoost,
-        _ => AudioPresetName::Off,
+        AudioPreset::Custom(_) => AudioPresetName::Custom,
+        AudioPreset::Off => AudioPresetName::Off,
     }
 }
 
@@ -323,6 +324,9 @@ impl App {
             Event::PlaybackInfo { reply } => {
                 let _ = reply.send(Ok(self.remote_playback_info()));
             }
+            Event::Sound { values, reset, reply } => {
+                let _ = reply.send(self.remote_sound(values, reset));
+            }
             Event::SetProfileImage { bytes, content_type, reply } => {
                 // Answered when the server has it (or refused it).
                 self.set_profile_image(bytes, content_type, Some(reply));
@@ -383,6 +387,7 @@ impl App {
                     AudioPresetName::Normalize => AudioPreset::Normalize,
                     AudioPresetName::Night => AudioPreset::Night,
                     AudioPresetName::DialogBoost => AudioPreset::DialogBoost,
+                    AudioPresetName::Custom => AudioPreset::Custom(self.settings.custom_sound),
                 };
                 self.set_audio_preset(p);
             }

@@ -9,6 +9,7 @@ import '../protocol/messages.dart';
 import 'app_scope.dart';
 import 'details_section.dart';
 import 'playback_info.dart';
+import 'sound_screen.dart';
 import 'tv_settings.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -346,9 +347,20 @@ class _NowPlayingBody extends StatelessWidget {
         const SizedBox(height: 10),
         _PresetPicker(np: np, client: client),
         const SizedBox(height: 8),
-        Text(
-          _presetHelp(np.audioPreset),
-          style: const TextStyle(color: Palette.textDim, fontSize: 13),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _presetHelp(np.audioPreset),
+                style: const TextStyle(color: Palette.textDim, fontSize: 13),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () => openSoundScreen(context),
+              icon: const Icon(Icons.graphic_eq_rounded, size: 18),
+              label: const Text('Adjust'),
+            ),
+          ],
         ),
         const SizedBox(height: 14),
         _VolumeSlider(np: np, client: client),
@@ -373,9 +385,7 @@ class _NowPlayingBody extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.tune_rounded, color: Palette.accent),
           title: const Text('Player settings'),
-          subtitle: const Text(
-            'Speed, timing, zoom, chapters, quality, custom sound',
-          ),
+          subtitle: const Text('Speed, timing, zoom, chapters, quality'),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => openTvSettings(context, 'player'),
         ),
@@ -391,6 +401,8 @@ String _presetHelp(AudioPreset p) => switch (p) {
     'Evens out loud and quiet scenes so you can leave the volume alone.',
   AudioPreset.night =>
     'Strong compression: quiet dialogue up, explosions down.',
+  AudioPreset.custom =>
+    'Your own chain: leveller, compressor, equalizer, stereo. Tap Adjust.',
   AudioPreset.dialogBoost =>
     'Lifts the centre (voice) channel and softens effects.',
 };
@@ -570,6 +582,7 @@ class _PresetPicker extends StatelessWidget {
     (AudioPreset.normalize, Icons.equalizer_rounded, 'Normalize'),
     (AudioPreset.night, Icons.nightlight_round, 'Night'),
     (AudioPreset.dialogBoost, Icons.record_voice_over_rounded, 'Dialog'),
+    (AudioPreset.custom, Icons.tune_rounded, 'Custom'),
   ];
 
   @override

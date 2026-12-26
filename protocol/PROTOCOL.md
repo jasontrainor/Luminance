@@ -50,7 +50,7 @@ remote                                     desktop
 | `playback` | `action`: `play_pause` `play` `pause` `stop` `seek_relative` `seek_absolute` `next` `previous`; `value` (seconds, for seeks) | Transport control |
 | `set_volume` | `level` 0–100 | Player volume |
 | `set_mute` | `muted` | |
-| `set_audio_preset` | `preset`: `off` `normalize` `night` `dialog_boost` | Compressor preset |
+| `set_audio_preset` | `preset`: `off` `normalize` `night` `dialog_boost` `custom` | Sound preset (`custom` is the user's own chain, see `sound`) |
 | `set_audio_track` | `index` (Jellyfin stream index) | |
 | `set_subtitle_track` | `index` or `null` (off) | |
 | `browse` | `request_id`, `path`, `parent_id?`, `start?`, `limit?`, `search?` | See below; answered by `browse_result` |
@@ -58,6 +58,8 @@ remote                                     desktop
 | `settings` | `request_id`, `page?` | A page of the desktop's settings; answered by `settings_result` |
 | `settings_change` | `request_id`, `page`, `id`, `value?` | Changes a row; answered by the page as it is after |
 | `playback_info` | `request_id` | Technical details of what's playing; answered by `playback_info_result` |
+| `sound` | `request_id` | The Custom sound's controls and the loudness meters; answered by `sound_result` |
+| `set_sound` | `request_id`, `values` (control id → number), `reset?` (a section or `all`) | Changes Custom sound values and makes Custom the sound in use; answered by `sound_result` |
 | `set_profile_image` | `request_id`, `data` (base64), `content_type` (`image/jpeg`, `image/png`, `image/webp`) | New profile picture for the Jellyfin account signed in on the desktop (1.5 MB at most); answered by `profile_image_result` |
 | `play_item` | `item_id`, `resume` (bool) | Plays on the desktop |
 | `get_state` | — | Desktop replies with `state` |
@@ -88,6 +90,7 @@ A row: `{title, items}`.
 | `details_result` | `request_id`, `item` (see below) |
 | `settings_result` | `request_id`, `id`, `title`, `parent?`, `rows` (see below) |
 | `playback_info_result` | `request_id`, `playing`, `title?`, `sections`: `[{title, rows: [{label, value}]}]` (empty when nothing plays) |
+| `sound_result` | `request_id`, `preset`, `playing`, `controls`, `meter?` (see below) |
 | `profile_image_result` | `request_id`, `message` (what happened, to show the user) |
 | `error` | `code`, `message`, `request_id?` |
 | `pong` | — |
@@ -120,7 +123,7 @@ then the show's (named with `· show`).
 ### settings
 
 The desktop's Settings screen, page by page, plus `player` (speed, timing, aspect, zoom,
-chapters, version, quality, the Custom sound values) while something plays. `page` is a page key
+chapters, version, quality) while something plays. `page` is a page key
 (`top` when omitted); a `link` row's `page` names the page it opens. A row is
 `{id, kind, label, hint?, section?, value?, on?, options?, current?, page?}`, `kind` one of:
 
@@ -132,6 +135,31 @@ chapters, version, quality, the Custom sound values) while something plays. `pag
 
 `settings_change` answers with the page as it is after the change (or `error`, `not_found` for
 a row or page that doesn't exist). `section`, when set, heads a group starting at that row.
+
+### sound
+
+The Custom sound is a chain of stages: Dialog (surround folded to stereo with the centre
+raised), Leveller, Compressor, Equalizer (ten bands, 31 Hz to 16 kHz), Stereo (width,
+headphone crossfeed) and Output (keep loudness, limiter ceiling). The desktop describes every
+control, so the remote draws them without knowing the list:
+
+`{id, section, label, hint?, kind, min, max, step, unit?, log?, value, display, options?, active}`
+
+- `kind`: `slider` (a number from `min` to `max`, snapped to `step`; `log` asks for a log-scale
+  slider), `toggle` (0 or 1) or `choice` (an index into `options`).
+- `display` is the value as the TV shows it (`−24 dB`, `6:1`, `Auto`).
+- `active` is false when the control does nothing as things stand (its stage is off).
+
+`set_sound` values are clamped and snapped by the desktop, so the reply's `value`s are the ones
+in effect. Most slider moves change the running filters without rebuilding the audio chain, so
+a remote may send changes as a finger drags (one at a time, waiting for each reply).
+Unknown ids answer `error` `not_found`.
+
+`meter`, while something plays: `{in_momentary, out_momentary, in_short, out_short, range_in?,
+range_out?, level_db, match_db, note?}`: loudness of the original and of what's heard (LUFS;
+momentary 400 ms, short-term 3 s), their loudness ranges (LU) once measured, the show's
+levelling gain and the loudness-match gain (dB), and the levelling in words. The remote asks
+a few times a second while it shows them.
 
 ### playback_info
 

@@ -24,6 +24,7 @@ mod osk;
 mod picker;
 mod remote;
 mod remote_settings;
+mod remote_sound;
 mod screens;
 mod sessions;
 mod syncplay;
