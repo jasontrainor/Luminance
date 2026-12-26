@@ -30,6 +30,7 @@ mod sessions;
 mod syncplay;
 mod update;
 mod settings;
+mod sound_profiles;
 mod startup;
 mod stats;
 #[cfg(not(target_os = "android"))]

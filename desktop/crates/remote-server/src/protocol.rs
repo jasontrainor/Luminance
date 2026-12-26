@@ -108,15 +108,25 @@ pub enum ClientMessage {
     /// The Custom sound's controls and the loudness meters; answered by `sound_result`. The
     /// remote asks a few times a second while it shows them.
     Sound { request_id: String },
-    /// Changes Custom sound values (control id → value) and makes Custom the sound in use;
-    /// `reset` first puts a section's values (or `all`) back to their defaults. Answered by
-    /// `sound_result`.
+    /// Changes the Custom sound, in this order: a profile `action` (`new`, `rename`, `delete`,
+    /// `bind`, `unbind`, with `name` for new and rename), a switch to `profile`, `reset` (a
+    /// section or `all` back to defaults), then `values` (control id → value). Anything but
+    /// `bind`/`unbind`/`rename` alone makes Custom the sound in use. `bypass` turns A/B (the
+    /// original sound) on or off. Answered by `sound_result`.
     SetSound {
         request_id: String,
         #[serde(default)]
         values: std::collections::BTreeMap<String, f64>,
         #[serde(default)]
         reset: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        profile: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bypass: Option<bool>,
     },
     /// Sets the Jellyfin profile picture of the account signed in on the desktop; answered by
     /// `profile_image_result` or `error`.
@@ -485,6 +495,20 @@ pub struct SoundPage {
     /// Loudness before and after processing; `None` when nothing plays.
     #[serde(default)]
     pub meter: Option<SoundMeter>,
+    /// The active profile's name, and every profile's.
+    #[serde(default)]
+    pub profile: String,
+    #[serde(default)]
+    pub profiles: Vec<String>,
+    /// The output in use ("TV · HDMI"), when known.
+    #[serde(default)]
+    pub output: Option<String>,
+    /// Whether the active profile is the one for that output.
+    #[serde(default)]
+    pub bound: bool,
+    /// A/B: the original sound is playing.
+    #[serde(default)]
+    pub bypass: bool,
 }
 
 /// `sound` control kinds.

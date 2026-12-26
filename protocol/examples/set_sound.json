@@ -5,5 +5,6 @@
     "threshold-db": -30,
     "eq-2k": 3.5
   },
-  "reset": null
+  "reset": null,
+  "profile": "Headphones"
 }

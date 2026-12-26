@@ -197,6 +197,13 @@ Direction (to confirm with mockups before building screens):
   moves go to the running filters with `af-command` (no rebuild). Phone: Sound screen
   (`sound` / `set_sound` / `sound_result`, `custom` preset name) with curve, meters, EQ.
 
+- 2026-12-26 (later): Custom grew to ~70 controls in 12 stages (noise reduction, voice
+  extraction for stereo, speech leveller, de-esser, multiband via acrossover + 3 acompressors
+  because mcompand runs away after dynaudnorm, dynamic EQ, tone, sub/virtual bass, bs2b,
+  upmix, per-speaker level/delay, dialogue level target, soft/psy clipping). Sound profiles,
+  per show and per output (PipeWire sink + active port, checked every 5 s while playing);
+  A/B bypass. Not done: rnnoise speech denoise and binaural headphones (need model/HRTF files).
+
 **Verified**
 - Against the real server (12.4.0): discovery and Quick Connect code shown.
 - Against `tools/mock_jellyfin.py`: every screen by scripted runs and GPU snapshots; playback

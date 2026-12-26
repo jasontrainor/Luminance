@@ -19,12 +19,21 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
 - **Sound presets** that switch instantly while playing: Normalize, Night (loud scenes quieter,
   quiet voices louder), Dialog boost and Custom. Remembered per show; every preset ends in a
   limiter so nothing clips.
-- **Custom sound**, your own chain, set on the TV or in detail on the phone: centre (dialog)
-  lift for surround, a leveller, a compressor (threshold, ratio, knee, attack, release, makeup,
-  blend, RMS or peak detection), a 10-band equalizer, stereo width, headphone crossfeed, keep
-  loudness and the limiter ceiling. The phone draws the compressor's curve with the sound's
-  level on it, shows before/after meters, and offers starting points (Night, Gentle, Clear
-  voices, Headphones, Flat). Slider moves are heard at once, without a gap in the sound.
+- **Custom sound**, your own chain, set on the TV or in detail on the phone:
+  - noise reduction; centre (dialog) lift, with voice extraction so it works on stereo too; a
+    speech leveller; a de-esser
+  - a leveller; a compressor (threshold, ratio, knee, attack, release, makeup, blend, RMS or
+    peak); a 3-band multiband compressor; a dynamic EQ band that tames booms
+  - bass and treble shelves, low and high cut, a 10-band equalizer; sub boost and virtual bass
+  - stereo width, crossfeed (adjustable or bs2b), upmix to 5.1; level and delay per speaker
+  - keep loudness or hold dialogue at a set level; limiter, soft clip or psychoacoustic
+    clipper, and the ceiling
+- **Sound profiles**: save several Custom sounds ("Headphones", "Late night"), remembered per
+  show, and switched automatically by the output in use (headphones plugged in, soundbar on).
+  **Hold to hear the original** on the phone to compare.
+- The phone draws the compressor's curve with the sound's level on it, shows before/after
+  meters, and offers starting points (Night, Gentle, Clear voices, Headphones, Flat). Slider
+  moves are heard at once, without a gap in the sound.
 - **App volume** (not the system's): mouse wheel over the video, the volume bar, or the phone.
   Remembered per show.
 - **Output device, speaker layout** (stereo, 5.1, 7.1) and **passthrough** of Dolby Digital,

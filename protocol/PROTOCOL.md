@@ -59,7 +59,7 @@ remote                                     desktop
 | `settings_change` | `request_id`, `page`, `id`, `value?` | Changes a row; answered by the page as it is after |
 | `playback_info` | `request_id` | Technical details of what's playing; answered by `playback_info_result` |
 | `sound` | `request_id` | The Custom sound's controls and the loudness meters; answered by `sound_result` |
-| `set_sound` | `request_id`, `values` (control id → number), `reset?` (a section or `all`) | Changes Custom sound values and makes Custom the sound in use; answered by `sound_result` |
+| `set_sound` | `request_id`, `values` (control id → number), `reset?`, `profile?`, `action?`, `name?`, `bypass?` | Changes the Custom sound (see below); answered by `sound_result` |
 | `set_profile_image` | `request_id`, `data` (base64), `content_type` (`image/jpeg`, `image/png`, `image/webp`) | New profile picture for the Jellyfin account signed in on the desktop (1.5 MB at most); answered by `profile_image_result` |
 | `play_item` | `item_id`, `resume` (bool) | Plays on the desktop |
 | `get_state` | — | Desktop replies with `state` |
@@ -90,7 +90,7 @@ A row: `{title, items}`.
 | `details_result` | `request_id`, `item` (see below) |
 | `settings_result` | `request_id`, `id`, `title`, `parent?`, `rows` (see below) |
 | `playback_info_result` | `request_id`, `playing`, `title?`, `sections`: `[{title, rows: [{label, value}]}]` (empty when nothing plays) |
-| `sound_result` | `request_id`, `preset`, `playing`, `controls`, `meter?` (see below) |
+| `sound_result` | `request_id`, `preset`, `playing`, `controls`, `meter?`, `profile`, `profiles`, `output?`, `bound`, `bypass` (see below) |
 | `profile_image_result` | `request_id`, `message` (what happened, to show the user) |
 | `error` | `code`, `message`, `request_id?` |
 | `pong` | — |
@@ -138,10 +138,12 @@ a row or page that doesn't exist). `section`, when set, heads a group starting a
 
 ### sound
 
-The Custom sound is a chain of stages: Dialog (surround folded to stereo with the centre
-raised), Leveller, Compressor, Equalizer (ten bands, 31 Hz to 16 kHz), Stereo (width,
-headphone crossfeed) and Output (keep loudness, limiter ceiling). The desktop describes every
-control, so the remote draws them without knowing the list:
+The Custom sound is a chain of stages: Clean-up (noise reduction), Dialog (centre lift,
+voice extraction for stereo, speech leveller, de-esser), Leveller, Compressor, Multiband,
+Dynamic EQ, Tone (shelves, low and high cut), Equalizer (ten bands), Bass (sub boost, virtual
+bass), Stereo (width, crossfeed, upmix to 5.1), Speakers (level and delay per speaker) and
+Output (keep loudness, dialogue level target, peak control, ceiling). The desktop describes
+every control, so the remote draws them without knowing the list:
 
 `{id, section, label, hint?, kind, min, max, step, unit?, log?, value, display, options?, active}`
 
@@ -150,8 +152,13 @@ control, so the remote draws them without knowing the list:
 - `display` is the value as the TV shows it (`−24 dB`, `6:1`, `Auto`).
 - `active` is false when the control does nothing as things stand (its stage is off).
 
-`set_sound` values are clamped and snapped by the desktop, so the reply's `value`s are the ones
-in effect. Most slider moves change the running filters without rebuilding the audio chain, so
+`set_sound` applies, in order: `action` on the active profile (`new` with `name` copies it under
+that name, `rename` with `name`, `delete`, `bind`/`unbind` it to the output in use), a switch to
+`profile`, `reset` (a section, `all`, or `sound`: everything but Speakers and Output), then
+`values`. Anything but `rename`, `bind` and `unbind` alone makes Custom the sound in use.
+`bypass` `true` plays the original sound (A/B) until `false`; nothing is remembered.
+
+Values are clamped and snapped by the desktop, so the reply's `value`s are the ones in effect. Most slider moves change the running filters without rebuilding the audio chain, so
 a remote may send changes as a finger drags (one at a time, waiting for each reply).
 Unknown ids answer `error` `not_found`.
 
@@ -160,6 +167,10 @@ range_out?, level_db, match_db, note?}`: loudness of the original and of what's 
 momentary 400 ms, short-term 3 s), their loudness ranges (LU) once measured, the show's
 levelling gain and the loudness-match gain (dB), and the levelling in words. The remote asks
 a few times a second while it shows them.
+
+`profile` is the active saved profile and `profiles` every one. `output` names the output in
+use (with its port when the device has several, such as speakers and headphones), and `bound`
+says the active profile switches in whenever that output is in use. `bypass` is the A/B state.
 
 ### playback_info
 

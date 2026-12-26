@@ -68,5 +68,13 @@
     "level_db": -2.5,
     "match_db": -3.0,
     "note": "Levelled −2.5 dB for this show · learned from 3 plays"
-  }
+  },
+  "profile": "Headphones",
+  "profiles": [
+    "My sound",
+    "Headphones"
+  ],
+  "output": "Built-in audio · Headphones",
+  "bound": true,
+  "bypass": false
 }

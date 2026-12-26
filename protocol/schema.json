@@ -1209,6 +1209,38 @@
             "null"
           ],
           "description": "A section name, or \"all\": its values go back to their defaults first"
+        },
+        "profile": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Switch to this saved profile first"
+        },
+        "action": {
+          "enum": [
+            "new",
+            "rename",
+            "delete",
+            "bind",
+            "unbind",
+            null
+          ],
+          "description": "Profile action, done before everything else"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Name for new and rename"
+        },
+        "bypass": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "A/B: play the original sound (true) or the chosen one again (false)"
         }
       }
     },
@@ -1357,6 +1389,29 @@
         },
         "meter": {
           "$ref": "#/$defs/sound_meter"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "output": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The output in use, when known"
+        },
+        "bound": {
+          "type": "boolean",
+          "description": "The active profile is the one for that output"
+        },
+        "bypass": {
+          "type": "boolean"
         }
       }
     }

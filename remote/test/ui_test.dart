@@ -368,6 +368,29 @@ void main() {
     await settle(300);
     final set = desktop.ofType('set_sound').last;
     expect(set['values'], {'threshold-db': -29.0});
+
+    // A/B: the original plays while the button is held.
+    final ab = await tester.startGesture(
+      tester.getCenter(find.text('Hold to hear the original (A/B)')),
+    );
+    await settle(200);
+    expect(desktop.ofType('set_sound').last['bypass'], true);
+    await ab.up();
+    await settle(200);
+    expect(desktop.ofType('set_sound').last['bypass'], false);
+
+    // Profiles: save these settings under a new name.
+    expect(find.text('Headphones'), findsOneWidget);
+    expect(find.textContaining('Use on Built-in audio'), findsOneWidget);
+    await tester.tap(find.byTooltip('Profile actions'));
+    await settle(200);
+    await tester.tap(find.text('Save as new profile…'));
+    await settle(200);
+    await tester.enterText(find.byType(TextField), 'Late night');
+    await tester.tap(find.text('Save'));
+    await settle(300);
+    final made = desktop.ofType('set_sound').last;
+    expect([made['action'], made['name']], ['new', 'Late night']);
     await tester.drag(find.text('COMPRESSOR'), const Offset(0, -700));
     await settle(300);
     expect(find.text('EQUALIZER'), findsOneWidget);

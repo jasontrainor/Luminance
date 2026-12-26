@@ -479,13 +479,12 @@ mod tests {
     #[test]
     fn mpv_accepts_preset_chains() {
         let p = Player::new().expect("libmpv init");
-        let mut all = crate::CustomSound::default();
-        for id in ["eq", "compressor"] {
-            all.set_id(id, 1.0);
-        }
-        all.set_id("leveller", 2.0);
-        all.set_id("crossfeed-pct", 30.0);
-        for preset in AudioPreset::BUILT_IN.into_iter().chain([AudioPreset::Custom(all)]) {
+        let all = crate::custom::tests::everything();
+        let mut up = all;
+        up.set_id("dialog-db", 0.0);
+        up.set_id("upmix", 1.0);
+        up.set_id("crossfeed-style", 3.0);
+        for preset in AudioPreset::BUILT_IN.into_iter().chain([AudioPreset::Custom(all), AudioPreset::Custom(up)]) {
             p.set_audio_preset(preset).unwrap_or_else(|e| panic!("{preset:?}: {e}"));
             let active = p.active_audio_filters();
             assert!(active.contains("luminance-in"), "{preset:?}: {active}");
@@ -504,7 +503,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let wav = dir.join("tone.wav");
         let ok = std::process::Command::new("ffmpeg")
-            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=f=500:d=30", "-ac", "2"])
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=f=500:d=60", "-ac", "2"])
             .arg(&wav)
             .status()
             .is_ok_and(|s| s.success());
@@ -523,7 +522,7 @@ mod tests {
         p.load(wav.to_str().unwrap()).unwrap();
         let wait_reading = |min_age: std::time::Duration| {
             let start = std::time::Instant::now();
-            while start.elapsed() < std::time::Duration::from_secs(10) {
+            while start.elapsed() < std::time::Duration::from_secs(25) {
                 std::thread::sleep(std::time::Duration::from_millis(200));
                 let _ = p.refresh_audio_chain();
                 if p.meter_age() >= min_age
@@ -541,11 +540,26 @@ mod tests {
         p.set_audio_preset(AudioPreset::Custom(c)).unwrap();
         std::thread::sleep(std::time::Duration::from_secs(4));
         let after = p.loudness().unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
         assert!(p.meter_age() > age, "the chain was rebuilt");
         assert_eq!(p.active_audio_filters(), chain);
         let gain = (after.out_short - after.in_short) - (before.out_short - before.in_short);
         assert!((gain - 9.0).abs() < 1.5, "EQ moved the sound by {gain} dB");
+
+        // Every stage at once, and upmixed: mpv builds the graph and sound comes out of it.
+        for chain in [crate::custom::tests::everything(), {
+            let mut up = crate::custom::tests::everything();
+            up.set_id("dialog-db", 0.0);
+            up.set_id("upmix", 1.0);
+            up.set_id("crossfeed-style", 2.0);
+            up
+        }] {
+            p.set_audio_preset(AudioPreset::Custom(chain)).unwrap();
+            // The leveller looks seconds ahead, so the first sound out takes a while.
+            let l = wait_reading(std::time::Duration::from_secs(9));
+            assert!(l.out_short > -60.0, "{l:?}: {}", p.active_audio_filters());
+            assert!(p.active_audio_filters().contains("luminance-fx"));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Plays a generated tone with no audio device and reads the meters: proves mpv passes

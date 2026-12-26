@@ -34,6 +34,19 @@ pub enum Panel {
     SubtitleSearch,
 }
 
+/// Rows of the TV's Custom panel.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum CustomRow {
+    Profile,
+    Bypass,
+    Control(usize),
+    NewProfile,
+    BindOutput,
+    DeleteProfile,
+    Reset,
+    Done,
+}
+
 pub struct PlaybackData {
     pub media: Media,
     pub info: Option<PlaybackInfo>,
@@ -147,14 +160,15 @@ impl App {
         self.refresh_audio_output();
         // Sound preset: remembered for the series/movie, else the default.
         let preset_key = m.series_id.clone().unwrap_or_else(|| m.id.clone());
-        let preset = self
+        self.sound_bypass = None;
+        let remembered = self
             .settings
             .audio_presets
             .get(&preset_key)
             .filter(|_| self.settings.remember_audio_preset)
-            .and_then(|k| self.preset_from_key(k))
-            .or_else(|| self.preset_from_key(&self.settings.default_audio_preset))
-            .unwrap_or_default();
+            .cloned()
+            .unwrap_or_else(|| self.settings.default_audio_preset.clone());
+        let preset = self.take_remembered_preset(&remembered).unwrap_or_default();
         // What's known of the show's loudness, so a preset starts near the right level.
         self.player.set_typical_loudness(self.settings.loudness.get(&preset_key).map(|l| l.lufs));
         // Levelling first, so the chain is built once.
@@ -776,29 +790,7 @@ impl App {
                 });
                 list
             }
-            Panel::Custom => {
-                let c = &self.settings.custom_sound;
-                let mut section = "";
-                let mut list: Vec<ChoiceVm> = player::custom::controls()
-                    .enumerate()
-                    .map(|(i, ctl)| {
-                        let first = ctl.section != section;
-                        section = ctl.section;
-                        let label = if ctl.section == player::custom::EQ_SECTION && ctl.label != ctl.section {
-                            format!("EQ {}", ctl.label)
-                        } else if first && ctl.label != ctl.section {
-                            format!("{} · {}", ctl.section, ctl.label)
-                        } else {
-                            ctl.label.to_string()
-                        };
-                        let detail = if c.applies(i) { ctl.hint.to_string() } else { format!("Not in use: {} is off", ctl.section) };
-                        ChoiceVm { label: label.into(), value: format!("‹ {} ›", c.display(i)).into(), detail: detail.into(), ..Default::default() }
-                    })
-                    .collect();
-                list.push(ChoiceVm { label: "Reset to defaults".into(), detail: "Every value back to where it started".into(), ..Default::default() });
-                list.push(ChoiceVm { label: "Done".into(), detail: "← → change the focused value".into(), selected: false, ..Default::default() });
-                list
-            }
+            Panel::Custom => self.custom_choices(),
             Panel::Audio | Panel::Subtitles => {
                 let kind = if panel == Panel::Audio { TrackKind::Audio } else { TrackKind::Subtitle };
                 let tracks: Vec<_> = self.player.tracks().into_iter().filter(|t| t.kind == kind).collect();
@@ -899,22 +891,11 @@ impl App {
                 }
             }
             Panel::Custom => {
-                let n = player::custom::N;
-                if (i as usize) < n {
-                    // Select on a value steps it up, like Right; a list wraps round.
-                    let i = i as usize;
-                    let mut c = self.settings.custom_sound;
-                    let ctl = player::custom::control(i);
-                    if matches!(ctl.kind, player::ControlKind::Choice(_)) && c.get(i) >= ctl.max {
-                        c.set(i, ctl.min);
-                    } else {
-                        c.nudge(i, 1);
-                    }
-                    return self.apply_custom(c);
-                } else if i as usize == n {
-                    return self.apply_custom(player::CustomSound::default());
+                if let Some(row) = self.custom_rows().get(i as usize).copied()
+                    && row != CustomRow::Done
+                {
+                    return self.custom_row_step(row, 1, true);
                 }
-                // Done.
             }
             Panel::Audio => {
                 let tracks: Vec<_> = self.player.tracks().into_iter().filter(|t| t.kind == TrackKind::Audio).collect();
@@ -934,26 +915,154 @@ impl App {
         self.sync_panel();
     }
 
-    /// Steps one Custom value and applies it at once.
-    pub(crate) fn adjust_custom(&mut self, row: usize, dir: i32) {
-        let mut c = self.settings.custom_sound;
-        c.nudge(row, dir);
-        self.apply_custom(c);
+    pub(crate) fn custom_rows(&self) -> Vec<CustomRow> {
+        let mut rows = vec![CustomRow::Profile, CustomRow::Bypass];
+        rows.extend((0..player::custom::N).map(CustomRow::Control));
+        rows.push(CustomRow::NewProfile);
+        if self.audio_output.is_some() {
+            rows.push(CustomRow::BindOutput);
+        }
+        if self.settings.sound_profiles.len() > 1 {
+            rows.push(CustomRow::DeleteProfile);
+        }
+        rows.extend([CustomRow::Reset, CustomRow::Done]);
+        rows
+    }
+
+    fn custom_choices(&self) -> Vec<ChoiceVm> {
+        let c = &self.settings.custom_sound;
+        let mut section = "";
+        let onoff = |on: bool| if on { "‹ On ›" } else { "‹ Off ›" };
+        self.custom_rows()
+            .into_iter()
+            .map(|row| match row {
+                CustomRow::Profile => ChoiceVm {
+                    label: "Profile".into(),
+                    value: format!("‹ {} ›", self.settings.sound_profile).into(),
+                    detail: format!("← → switch between saved sounds ({} saved)", self.settings.sound_profiles.len()).into(),
+                    ..Default::default()
+                },
+                CustomRow::Bypass => ChoiceVm {
+                    label: "Hear the original".into(),
+                    value: onoff(self.sound_bypass.is_some()).into(),
+                    detail: "A/B: the sound as made, to compare".into(),
+                    ..Default::default()
+                },
+                CustomRow::Control(i) => {
+                    let ctl = player::custom::control(i);
+                    let first = ctl.section != section;
+                    section = ctl.section;
+                    let label = if ctl.section == player::custom::EQ_SECTION && ctl.label != ctl.section {
+                        format!("EQ {}", ctl.label)
+                    } else if first && ctl.label != ctl.section {
+                        format!("{} · {}", ctl.section, ctl.label)
+                    } else {
+                        ctl.label.to_string()
+                    };
+                    let detail = if c.applies(i) { ctl.hint.to_string() } else { format!("Not in use as {} is set", ctl.section) };
+                    ChoiceVm { label: label.into(), value: format!("‹ {} ›", c.display(i)).into(), detail: detail.into(), ..Default::default() }
+                }
+                CustomRow::NewProfile => ChoiceVm {
+                    label: "Save as a new profile".into(),
+                    detail: "A copy of these settings (rename it on the phone)".into(),
+                    ..Default::default()
+                },
+                CustomRow::BindOutput => ChoiceVm {
+                    label: format!("Use on {}", self.audio_output.as_ref().map(|o| o.profile_label()).unwrap_or_default()).into(),
+                    value: onoff(self.profile_bound_here()).into(),
+                    detail: "Switches to this profile whenever this output is in use".into(),
+                    ..Default::default()
+                },
+                CustomRow::DeleteProfile => {
+                    ChoiceVm { label: "Delete this profile".into(), detail: "The next profile takes over".into(), ..Default::default() }
+                }
+                CustomRow::Reset => {
+                    ChoiceVm { label: "Reset to defaults".into(), detail: "Every value in this profile back to where it started".into(), ..Default::default() }
+                }
+                CustomRow::Done => ChoiceVm { label: "Done".into(), detail: "← → change the focused value".into(), ..Default::default() },
+            })
+            .collect()
+    }
+
+    /// ← → (`dir`) or Select on a Custom panel row.
+    pub(crate) fn custom_row_step(&mut self, row: CustomRow, dir: i32, select: bool) {
+        match row {
+            CustomRow::Control(i) => {
+                let mut c = self.settings.custom_sound;
+                let ctl = player::custom::control(i);
+                // Select steps up like Right; a list wraps round.
+                if select && matches!(ctl.kind, player::ControlKind::Choice(_)) && c.get(i) >= ctl.max {
+                    c.set(i, ctl.min);
+                } else {
+                    c.nudge(i, dir);
+                }
+                return self.apply_custom(c);
+            }
+            CustomRow::Profile => {
+                let n = self.settings.sound_profiles.len() as i32;
+                let i = (self.active_profile() as i32 + dir).rem_euclid(n) as usize;
+                let name = self.settings.sound_profiles[i].name.clone();
+                self.switch_profile(&name);
+                self.osd(format!("Sound profile: {name}"));
+                // Picking a profile picks Custom.
+                return self.apply_custom(self.settings.custom_sound);
+            }
+            CustomRow::Bypass => return self.set_sound_bypass(self.sound_bypass.is_none()),
+            CustomRow::NewProfile if select => {
+                let name = self.new_profile(None);
+                self.osd(format!("Saved as {name}"));
+            }
+            CustomRow::BindOutput => {
+                let on = !self.profile_bound_here();
+                if let Err(e) = self.bind_profile_to_output(on) {
+                    self.notify(e);
+                }
+            }
+            CustomRow::DeleteProfile if select => {
+                if let Err(e) = self.delete_profile() {
+                    self.notify(e);
+                }
+                return self.apply_custom(self.settings.custom_sound);
+            }
+            CustomRow::Reset if select => return self.apply_custom(player::CustomSound::default()),
+            _ => return,
+        }
+        let n = self.custom_rows().len() as i32;
+        if let Some(pb) = self.playback.as_mut() {
+            pb.panel_focus = pb.panel_focus.min(n - 1);
+        }
+        self.save_settings();
+        self.sync_panel();
+        self.push_remote_state();
     }
 
     /// New Custom values: kept, chosen as this show's sound, and heard at once (slider moves
     /// change the running filters without a gap).
     pub(crate) fn apply_custom(&mut self, c: player::CustomSound) {
+        self.sound_bypass = None;
         self.settings.custom_sound = c;
+        let i = self.active_profile();
+        if let Some(p) = self.settings.sound_profiles.get_mut(i) {
+            p.sound = c;
+        }
         if let Err(e) = self.player.set_audio_preset(AudioPreset::Custom(c)) {
             self.notify(format!("Sound: {e}"));
         }
         if let Some(pb) = self.playback.as_ref()
             && self.settings.remember_audio_preset
         {
-            self.settings.audio_presets.insert(pb.preset_key.clone(), "custom".into());
+            let key = self.preset_memory_key(AudioPreset::Custom(c));
+            self.settings.audio_presets.insert(pb.preset_key.clone(), key);
         }
         self.save_settings();
+        if let Some(pb) = self.playback.as_mut()
+            && pb.panel == Some(Panel::Custom)
+        {
+            let n = self.custom_rows().len() as i32;
+            if let Some(pb) = self.playback.as_mut() {
+                pb.panel_focus = pb.panel_focus.min(n - 1);
+            }
+        }
         self.sync_panel();
         self.sync_player_controls();
         self.push_remote_state();
@@ -963,6 +1072,9 @@ impl App {
     pub fn preset_from_key(&self, key: &str) -> Option<AudioPreset> {
         if key == "custom" {
             Some(AudioPreset::Custom(self.settings.custom_sound))
+        } else if let Some(name) = key.strip_prefix("custom:") {
+            let p = self.settings.sound_profiles.iter().find(|p| p.name == name);
+            Some(AudioPreset::Custom(p.map_or(self.settings.custom_sound, |p| p.sound)))
         } else {
             AudioPreset::from_key(key)
         }
@@ -970,13 +1082,15 @@ impl App {
 
     /// Applies a sound preset now and remembers it for this show/movie.
     pub fn set_audio_preset(&mut self, p: AudioPreset) {
+        self.sound_bypass = None;
         if let Err(e) = self.player.set_audio_preset(p) {
             return self.notify(format!("Sound: {e}"));
         }
         if let Some(pb) = self.playback.as_ref()
             && self.settings.remember_audio_preset
         {
-            self.settings.audio_presets.insert(pb.preset_key.clone(), p.key().to_string());
+            let key = self.preset_memory_key(p);
+            self.settings.audio_presets.insert(pb.preset_key.clone(), key);
             self.save_settings();
         }
         self.osd(format!("Sound: {}", p.label()));
@@ -1075,9 +1189,12 @@ impl App {
                     let f = pb.panel_focus;
                     return self.choose_in_panel(f);
                 }
-                Nav::Left | Nav::Right if panel == Panel::Custom && (pb.panel_focus as usize) < player::custom::N => {
+                Nav::Left | Nav::Right if panel == Panel::Custom => {
                     let f = pb.panel_focus as usize;
-                    return self.adjust_custom(f, if nav == Nav::Left { -1 } else { 1 });
+                    if let Some(row) = self.custom_rows().get(f).copied() {
+                        return self.custom_row_step(row, if nav == Nav::Left { -1 } else { 1 }, false);
+                    }
+                    return;
                 }
                 Nav::Left | Nav::Right if panel == Panel::More => {
                     let f = pb.panel_focus;

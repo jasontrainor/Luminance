@@ -616,10 +616,24 @@ class RemoteClient extends ChangeNotifier {
 
   /// Changes Custom sound values (id → value) and makes Custom the sound in
   /// use; [reset] (a section or `all`) restores defaults first.
-  Future<SoundPage> setSound(Map<String, double> values, {String? reset}) =>
-      _request<SoundResult>(
-        (id) => SetSound(requestId: id, values: values, reset: reset),
-      ).then((r) => r.sound);
+  Future<SoundPage> setSound(
+    Map<String, double> values, {
+    String? reset,
+    String? profile,
+    String? action,
+    String? name,
+    bool? bypass,
+  }) => _request<SoundResult>(
+    (id) => SetSound(
+      requestId: id,
+      values: values,
+      reset: reset,
+      profile: profile,
+      action: action,
+      name: name,
+      bypass: bypass,
+    ),
+  ).then((r) => r.sound);
 
   /// Sets the profile picture of the account signed in on the desktop. Gives
   /// the desktop's message ("Profile picture changed for …").

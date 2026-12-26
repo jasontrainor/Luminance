@@ -324,8 +324,8 @@ impl App {
             Event::PlaybackInfo { reply } => {
                 let _ = reply.send(Ok(self.remote_playback_info()));
             }
-            Event::Sound { values, reset, reply } => {
-                let _ = reply.send(self.remote_sound(values, reset));
+            Event::Sound { change, reply } => {
+                let _ = reply.send(self.remote_sound(change));
             }
             Event::SetProfileImage { bytes, content_type, reply } => {
                 // Answered when the server has it (or refused it).
@@ -460,7 +460,7 @@ impl App {
                 paused: st.paused,
                 volume: st.volume.round().clamp(0.0, 100.0) as u8,
                 muted: st.muted,
-                audio_preset: preset_name(self.player.audio_preset()),
+                audio_preset: preset_name(self.chosen_preset()),
                 audio_tracks: list(TrackKind::Audio),
                 subtitle_tracks: list(TrackKind::Subtitle),
             }

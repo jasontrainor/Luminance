@@ -12,6 +12,41 @@ use crate::screens::settings::{Id, Row};
 pub struct AudioOutput {
     pub key: String,
     pub label: String,
+    /// The device's active port when it has several (speakers or headphones on one sound
+    /// card): (name, description). Sound profiles follow the port; lip sync the device.
+    pub port: Option<(String, String)>,
+}
+
+impl AudioOutput {
+    /// What a sound profile binds to: the device, and its port if it has several.
+    pub fn profile_key(&self) -> String {
+        match &self.port {
+            Some((name, _)) => format!("{}#{name}", self.key),
+            None => self.key.clone(),
+        }
+    }
+
+    /// The device's name, and the port's when it has several.
+    pub fn profile_label(&self) -> String {
+        match &self.port {
+            Some((_, desc)) => format!("{} · {desc}", self.label),
+            None => self.label.clone(),
+        }
+    }
+}
+
+/// The active port of a PipeWire/PulseAudio sink, when it has more than one.
+fn active_port(sink: &str) -> Option<(String, String)> {
+    let out = std::process::Command::new("pactl").args(["--format=json", "list", "sinks"]).output().ok()?;
+    let sinks: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
+    let s = sinks.as_array()?.iter().find(|s| s["name"] == sink)?;
+    let ports = s["ports"].as_array()?;
+    if ports.len() < 2 {
+        return None;
+    }
+    let active = s["active_port"].as_str()?;
+    let desc = ports.iter().find(|p| p["name"] == active).and_then(|p| p["description"].as_str()).unwrap_or(active);
+    Some((active.to_string(), desc.to_string()))
 }
 
 /// Lip sync choices: -500 to +500 ms, in 25 ms steps (the player's Audio timing steps the same).
@@ -42,7 +77,8 @@ fn resolve(setting: &str, devices: &[player::AudioDevice]) -> AudioOutput {
         .find(|d| d.name != "auto" && device_key(&d.name) == key)
         .map(|d| d.description.clone())
         .unwrap_or_else(|| if key == "auto" { "System default".into() } else { key.clone() });
-    AudioOutput { key, label }
+    let port = if key == "auto" { None } else { active_port(&key) };
+    AudioOutput { key, label, port }
 }
 
 /// "+40 ms (sound later)", "0 ms", "−60 ms (sound earlier)".
@@ -66,6 +102,9 @@ impl App {
                 let changed = app.audio_output.as_ref() != Some(&out);
                 app.audio_output = Some(out);
                 app.apply_lip_sync();
+                if changed {
+                    app.apply_output_profile();
+                }
                 if changed && app.screen == crate::Screen::Settings {
                     app.refresh_settings();
                 }
@@ -137,6 +176,6 @@ mod tests {
         assert_eq!(delay_text(40), "+40 ms (sound later)");
         assert_eq!(delay_text(-60), "−60 ms (sound earlier)");
         let devices = vec![player::AudioDevice { name: "pulse/sink.tv".into(), description: "TV".into() }];
-        assert_eq!(resolve("pipewire/sink.tv", &devices), AudioOutput { key: "sink.tv".into(), label: "TV".into() });
+        assert_eq!(resolve("pipewire/sink.tv", &devices), AudioOutput { key: "sink.tv".into(), label: "TV".into(), port: None });
     }
 }

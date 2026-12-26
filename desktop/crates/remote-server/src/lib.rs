@@ -115,6 +115,23 @@ pub type DetailsReply = oneshot::Sender<Result<Details, (ErrorCode, String)>>;
 /// Reply channel for [`Event::PlaybackInfo`].
 pub type PlaybackInfoReply = oneshot::Sender<Result<PlaybackInfoPage, (ErrorCode, String)>>;
 
+/// A `set_sound` (empty for `sound`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SoundChange {
+    pub values: std::collections::BTreeMap<String, f64>,
+    pub reset: Option<String>,
+    pub profile: Option<String>,
+    pub action: Option<String>,
+    pub name: Option<String>,
+    pub bypass: Option<bool>,
+}
+
+impl SoundChange {
+    pub fn is_empty(&self) -> bool {
+        *self == SoundChange::default()
+    }
+}
+
 /// Reply channel for [`Event::Sound`].
 pub type SoundReply = oneshot::Sender<Result<SoundPage, (ErrorCode, String)>>;
 
@@ -159,8 +176,7 @@ pub enum Event {
     /// section or `all`) first. A change makes Custom the sound in use. Answer like
     /// [`Event::Browse`].
     Sound {
-        values: std::collections::BTreeMap<String, f64>,
-        reset: Option<String>,
+        change: SoundChange,
         reply: SoundReply,
     },
     /// A new profile picture for the signed-in Jellyfin account (already decoded from

@@ -609,6 +609,10 @@ async fn main() {
     let lib = Library::build();
     let first = lib.get("ep-0-1-1").unwrap().item.clone();
     let mut sound = mock_sound();
+    let mut profiles = vec!["My sound".to_string()];
+    let mut active = profiles[0].clone();
+    let mut bound: Option<String> = None;
+    let mut sound_bypass = false;
     let mut state = State {
         screen: Screen::Player,
         now_playing: Some(now_playing_for(&first, true, None)),
@@ -695,7 +699,34 @@ async fn main() {
                         };
                         let _ = reply.send(Ok(page));
                     }
-                    Event::Sound { values, reset, reply } => {
+                    Event::Sound { change, reply } => {
+                        let remote_server::SoundChange { values, reset, profile, action, name, bypass } = change;
+                        if let Some(b) = bypass {
+                            sound_bypass = b;
+                        }
+                        match (action.as_deref(), name) {
+                            (Some("new"), n) => {
+                                let n = n.unwrap_or_else(|| format!("Profile {}", profiles.len() + 1));
+                                profiles.push(n.clone());
+                                active = n;
+                            }
+                            (Some("rename"), Some(n)) => {
+                                if let Some(p) = profiles.iter_mut().find(|p| **p == active) {
+                                    *p = n.clone();
+                                }
+                                active = n;
+                            }
+                            (Some("delete"), _) if profiles.len() > 1 => {
+                                profiles.retain(|p| *p != active);
+                                active = profiles[0].clone();
+                            }
+                            (Some("bind"), _) => bound = Some(active.clone()),
+                            (Some("unbind"), _) => bound = None,
+                            _ => {}
+                        }
+                        if let Some(p) = profile.filter(|p| profiles.contains(p)) {
+                            active = p;
+                        }
                         println!("sound {values:?} reset={reset:?}");
                         if reset.is_some() {
                             sound = mock_sound();
@@ -717,6 +748,11 @@ async fn main() {
                             preset: state.now_playing.as_ref().map_or(AudioPresetName::Off, |np| np.audio_preset),
                             playing,
                             controls: sound.clone(),
+                            profile: active.clone(),
+                            profiles: profiles.clone(),
+                            output: Some("TV · HDMI".into()),
+                            bound: bound.as_ref() == Some(&active),
+                            bypass: sound_bypass,
                             meter: playing.then(|| remote_server::SoundMeter {
                                 in_momentary: -23.0,
                                 out_momentary: -21.5,

@@ -11,9 +11,16 @@ use std::fmt::Write as _;
 #[cfg(test)]
 const LIMITER: &str = "alimiter=limit=-1dB:level=0:attack=5:release=50";
 
-/// The limiter with its ceiling in dBFS.
-fn limiter(ceiling_db: f32) -> String {
-    format!("alimiter=limit={ceiling_db}dB:level=0:attack=5:release=50")
+/// The limiter with its ceiling in dBFS, after a soft or psychoacoustic clipper for those
+/// styles (see [`crate::custom::LIMITER_STYLES`]); the limiter stays as a safety net.
+fn limiter_styled(ceiling_db: f32, style: usize) -> String {
+    let hard = format!("alimiter=limit={ceiling_db}dB:level=0:attack=5:release=50");
+    let amp = 10f32.powf(ceiling_db / 20.0);
+    match style {
+        1 => format!("asoftclip=type=tanh:threshold={amp:.4},{hard}"),
+        2 => format!("apsyclip=clip={amp:.4},{hard}"),
+        _ => hard,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -70,6 +77,9 @@ impl CompressorParams {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+// Custom carries its ~70 values inline so a preset stays Copy (it lives in a Cell); a few
+// hundred bytes copied on a preset change costs nothing.
+#[allow(clippy::large_enum_variant)]
 pub enum AudioPreset {
     /// Untouched audio.
     #[default]
@@ -123,7 +133,28 @@ impl AudioPreset {
     /// reports it in `audio-params/channels` (e.g. "stereo", "5.1(side)", "fl-fr-fc-lfe-bl-br").
     /// `None` means no filtering. Ends in the limiter.
     pub fn filter_graph(&self, channel_layout: &str) -> Option<String> {
-        self.fx_graph(channel_layout).map(|g| format!("{g},{}", limiter(self.ceiling_db())))
+        self.fx_graph(channel_layout).map(|g| format!("{g},{}", self.limiter()))
+    }
+
+    /// The final peak stage for this preset.
+    fn limiter(&self) -> String {
+        match self {
+            AudioPreset::Custom(c) => limiter_styled(c.ceiling_db(), c.limiter_style()),
+            _ => limiter_styled(-1.0, 0),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn limiter_for_tests(&self) -> String {
+        self.limiter()
+    }
+
+    /// The dialogue level a matched preset is held at instead of the show's own, if set.
+    pub fn target_lufs(&self) -> Option<f32> {
+        match self {
+            AudioPreset::Custom(c) => c.target_lufs(),
+            _ => None,
+        }
     }
 
     /// Peak ceiling of this preset's limiter, in dBFS.
@@ -206,7 +237,7 @@ impl AudioPreset {
             return 0.0;
         }
         let input = typical_lufs + self.input_gain(gain_db);
-        let wanted = typical_lufs + self.level_gain(gain_db);
+        let wanted = self.target_lufs().unwrap_or(typical_lufs + self.level_gain(gain_db));
         (wanted - self.expected_out(input)).clamp(MATCH_MIN_DB, MATCH_MAX_DB)
     }
 
@@ -226,7 +257,7 @@ impl AudioPreset {
             stages.push(graph);
             // A matched preset's limiter moves after the match gain.
             if !matched {
-                stages.push(limiter(self.ceiling_db()));
+                stages.push(self.limiter());
             }
         }
         let mut chain = format!("@{METER_IN}:lavfi=[{METER}]");
@@ -234,7 +265,7 @@ impl AudioPreset {
             let _ = write!(chain, ",@{FX}:lavfi=[{}]", stages.join(","));
         }
         if matched {
-            let _ = write!(chain, ",@{MATCH}:lavfi=[volume={match_db:.1}dB,{}]", limiter(self.ceiling_db()));
+            let _ = write!(chain, ",@{MATCH}:lavfi=[volume={match_db:.1}dB,{}]", self.limiter());
         }
         let _ = write!(chain, ",@{METER_OUT}:lavfi=[{METER}]");
         chain
@@ -333,12 +364,12 @@ pub fn speakers(channel_layout: &str) -> Vec<String> {
 /// weighted above the fronts. `<` makes ffmpeg renormalize the gains so the sum can't clip.
 /// `None` for layouts without a center plus left/right (stereo is boosted by EQ only).
 fn dialog_downmix(channel_layout: &str) -> Option<String> {
-    dialog_downmix_weighted(channel_layout, 1.6).map(|args| format!("pan={args}"))
+    dialog_downmix_weighted(channel_layout, 1.6, 0.3).map(|args| format!("pan={args}"))
 }
 
-/// The `pan` description (without `pan=`) folding to stereo with the centre at `centre`
-/// against the fronts at 1.
-pub(crate) fn dialog_downmix_weighted(channel_layout: &str, centre: f32) -> Option<String> {
+/// The `pan` description (without `pan=`) folding to stereo with the centre at `centre` and
+/// the LFE at `lfe` against the fronts at 1.
+pub(crate) fn dialog_downmix_weighted(channel_layout: &str, centre: f32, lfe: f32) -> Option<String> {
     let sp = speakers(channel_layout);
     let has = |name: &str| sp.iter().any(|s| s == name);
     if !(has("FC") && has("FL") && has("FR")) {
@@ -360,7 +391,8 @@ pub(crate) fn dialog_downmix_weighted(channel_layout: &str, centre: f32) -> Opti
             let _ = write!(right, "+{w}*{r}");
         }
     }
-    for (name, w) in [("BC", 0.5), ("LFE", 0.3)] {
+    let lfe = (lfe * 100.0).round() / 100.0;
+    for (name, w) in [("BC", 0.5), ("LFE", lfe)] {
         if has(name) {
             let _ = write!(left, "+{w}*{name}");
             let _ = write!(right, "+{w}*{name}");

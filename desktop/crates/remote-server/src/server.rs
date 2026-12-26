@@ -728,19 +728,19 @@ impl Connection {
             }
             ClientMessage::Sound { request_id } => {
                 let (reply, answer) = oneshot::channel();
-                let event = Event::Sound { values: Default::default(), reset: None, reply };
+                let event = Event::Sound { change: Default::default(), reply };
                 return self
                     .forward(event, request_id, answer, |request_id, sound| ServerMessage::SoundResult { request_id, sound })
                     .await;
             }
-            ClientMessage::SetSound { request_id, values, reset } => {
+            ClientMessage::SetSound { request_id, values, reset, profile, action, name, bypass } => {
                 if values.values().any(|v| !v.is_finite()) {
                     return self
                         .send(ServerMessage::error(ErrorCode::BadRequest, "Values must be numbers", Some(request_id)))
                         .await;
                 }
                 let (reply, answer) = oneshot::channel();
-                let event = Event::Sound { values, reset, reply };
+                let event = Event::Sound { change: crate::SoundChange { values, reset, profile, action, name, bypass }, reply };
                 return self
                     .forward(event, request_id, answer, |request_id, sound| ServerMessage::SoundResult { request_id, sound })
                     .await;

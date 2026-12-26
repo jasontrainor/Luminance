@@ -4,36 +4,73 @@
 use crate::app::App;
 use crate::remote::preset_name;
 use player::{AudioPreset, ControlKind};
-use remote_server::{ErrorCode, SoundControl, SoundControlKind, SoundMeter, SoundPage};
-use std::collections::BTreeMap;
+use remote_server::{ErrorCode, SoundChange, SoundControl, SoundControlKind, SoundMeter, SoundPage};
 
 impl App {
     /// Answers `sound`, and `set_sound` after applying it.
-    pub(crate) fn remote_sound(
-        &mut self,
-        values: BTreeMap<String, f64>,
-        reset: Option<String>,
-    ) -> Result<SoundPage, (ErrorCode, String)> {
-        if let Some(id) = values.keys().find(|id| player::custom::index_of(id).is_none()) {
+    pub(crate) fn remote_sound(&mut self, change: SoundChange) -> Result<SoundPage, (ErrorCode, String)> {
+        if let Some(id) = change.values.keys().find(|id| player::custom::index_of(id).is_none()) {
             return Err((ErrorCode::NotFound, format!("No sound setting {id}")));
         }
-        if let Some(section) = reset.as_deref()
+        if let Some(section) = change.reset.as_deref()
             && section != "all"
+            && section != "sound"
             && !player::custom::controls().any(|c| c.section == section)
         {
             return Err((ErrorCode::NotFound, format!("No sound section {section}")));
         }
-        if !values.is_empty() || reset.is_some() {
-            let mut c = self.settings.custom_sound;
-            if let Some(section) = reset.as_deref() {
-                c.reset(if section == "all" { None } else { Some(section) });
+        if let Some(p) = change.profile.as_deref()
+            && !self.settings.sound_profiles.iter().any(|x| x.name == p)
+        {
+            return Err((ErrorCode::NotFound, format!("No sound profile {p}")));
+        }
+        let bad = |m: String| (ErrorCode::BadRequest, m);
+        // Picks Custom: anything but naming and binding.
+        let mut pick = !change.values.is_empty() || change.reset.is_some() || change.profile.is_some();
+        match change.action.as_deref() {
+            None => {}
+            Some("new") => {
+                self.new_profile(change.name.as_deref());
+                pick = true;
             }
-            for (id, v) in &values {
+            Some("rename") => self.rename_profile(change.name.as_deref().unwrap_or("")).map_err(bad)?,
+            Some("delete") => {
+                self.delete_profile().map_err(bad)?;
+                pick = true;
+            }
+            Some("bind") => self.bind_profile_to_output(true).map_err(bad)?,
+            Some("unbind") => self.bind_profile_to_output(false).map_err(bad)?,
+            Some(a) => return Err(bad(format!("No profile action {a}"))),
+        }
+        if let Some(p) = change.profile.as_deref() {
+            self.switch_profile(p);
+        }
+        if pick {
+            let mut c = self.settings.custom_sound;
+            match change.reset.as_deref() {
+                Some("all") => c.reset(None),
+                // Everything but the room: speaker levels and delays, and the output stage.
+                Some("sound") => {
+                    let mut sections: Vec<&str> = player::custom::controls().map(|c| c.section).collect();
+                    sections.dedup();
+                    for s in sections.into_iter().filter(|s| !matches!(*s, "Speakers" | "Output")) {
+                        c.reset(Some(s));
+                    }
+                }
+                Some(section) => c.reset(Some(section)),
+                None => {}
+            }
+            for (id, v) in &change.values {
                 c.set_id(id, *v as f32);
             }
-            // Picks Custom even when nothing changed (the phone asked for it).
             self.end_compare();
             self.apply_custom(c);
+        } else if change.action.is_some() {
+            self.save_settings();
+            self.sync_panel();
+        }
+        if let Some(on) = change.bypass {
+            self.set_sound_bypass(on);
         }
         Ok(self.sound_page())
     }
@@ -70,7 +107,7 @@ impl App {
             let log = &pb.loudness;
             let l = log.latest;
             let r = |v: Option<f32>| v.map(|x| ((x * 10.0).round() / 10.0) as f64);
-            let untouched = self.player.audio_preset() == AudioPreset::Off && self.player.level_gain() == 0.0;
+            let untouched = self.chosen_preset() == AudioPreset::Off && self.player.level_gain() == 0.0;
             let range_in = r(player::loudness_range(&log.original));
             SoundMeter {
                 in_momentary: l.map_or(-120.0, |l| l.in_momentary).into(),
@@ -85,10 +122,15 @@ impl App {
             }
         });
         SoundPage {
-            preset: preset_name(self.player.audio_preset()),
+            preset: preset_name(self.chosen_preset()),
             playing: self.playback.is_some(),
             controls,
             meter,
+            profile: self.settings.sound_profile.clone(),
+            profiles: self.settings.sound_profiles.iter().map(|p| p.name.clone()).collect(),
+            output: self.audio_output.as_ref().map(|o| o.profile_label()),
+            bound: self.profile_bound_here(),
+            bypass: self.sound_bypass.is_some(),
         }
     }
 }

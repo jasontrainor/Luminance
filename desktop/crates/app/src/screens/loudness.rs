@@ -56,11 +56,15 @@ fn typical(readings: &[f32]) -> Option<f32> {
 }
 
 /// The match gain that puts a preset's typical level where the original's would be heard
-/// (with `level_gain`): the presets change how even the sound is, not how loud.
-fn match_target(original: &[f32], processed: &[f32], level_gain: f32) -> Option<f32> {
+/// (with `level_gain`): the presets change how even the sound is, not how loud. With a
+/// `target` (Custom's dialogue level) the typical level goes there instead.
+fn match_target(original: &[f32], processed: &[f32], level_gain: f32, target: Option<f32>) -> Option<f32> {
     // The same seconds of both: processed only goes back to the last preset change.
     let n = processed.len().min(original.len());
-    let wanted = typical(&original[original.len() - n..])? + level_gain;
+    let wanted = match target {
+        Some(t) => t,
+        None => typical(&original[original.len() - n..])? + level_gain,
+    };
     Some(wanted - typical(processed)?)
 }
 
@@ -88,6 +92,12 @@ impl App {
 
     /// Every tick while playing: take readings, and keep the meter moving if it shows.
     pub(crate) fn loudness_tick(&mut self, st: &PlaybackState) {
+        // Outputs change while playing (headphones in, a soundbar on): lip sync and the
+        // sound profile follow.
+        if cfg!(not(target_os = "android")) && self.output_checked.elapsed() >= Duration::from_secs(5) {
+            self.output_checked = Instant::now();
+            self.refresh_audio_output();
+        }
         let age = self.player.meter_age();
         let reading = self.player.loudness();
         let Some(pb) = self.playback.as_mut() else { return };
@@ -111,7 +121,8 @@ impl App {
             log.processed.push(r.out_short - self.player.match_db());
             let typical = typical(&log.original);
             self.player.set_typical_loudness(typical);
-            if let Some(target) = match_target(&log.original, &log.processed, self.player.level_gain())
+            let aim = self.player.audio_preset().target_lufs();
+            if let Some(target) = match_target(&log.original, &log.processed, self.player.level_gain(), aim)
                 && self.player.audio_preset().matches_loudness()
             {
                 let now = self.player.match_db();
@@ -213,14 +224,16 @@ mod tests {
         // A preset 8 dB louder than the original most of the time, with loud moments.
         let original: Vec<f32> = (0..60).map(|i| if i % 10 == 0 { -12.0 } else { -27.0 }).collect();
         let processed: Vec<f32> = original.iter().map(|v| if *v > -20.0 { v + 2.0 } else { v + 8.0 }).collect();
-        assert_eq!(match_target(&original, &processed, 0.0), Some(-8.0));
-        assert_eq!(match_target(&original, &processed, -3.0), Some(-11.0));
+        assert_eq!(match_target(&original, &processed, 0.0, None), Some(-8.0));
+        assert_eq!(match_target(&original, &processed, -3.0, None), Some(-11.0));
         // Only the readings since the preset changed count.
         let mut longer = vec![-10.0; 100];
         longer.extend(&original);
-        assert_eq!(match_target(&longer, &processed, 0.0), Some(-8.0));
-        assert_eq!(match_target(&original, &processed[..3], 0.0), None);
+        assert_eq!(match_target(&longer, &processed, 0.0, None), Some(-8.0));
+        assert_eq!(match_target(&original, &processed[..3], 0.0, None), None);
         assert_eq!(typical(&[-80.0; 20]), None);
+        // A dialogue level target: the typical processed level goes to it.
+        assert_eq!(match_target(&original, &processed, -3.0, Some(-20.0)), Some(-20.0 - -19.0));
     }
 
     #[test]

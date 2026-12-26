@@ -91,6 +91,10 @@ pub struct App {
     pub ambient_feed: Option<crate::ambient_feed::Feed>,
     /// The output the sound goes to now (for lip sync per output).
     pub audio_output: Option<crate::screens::lipsync::AudioOutput>,
+    /// While the phone holds "hear the original": the sound to go back to.
+    pub sound_bypass: Option<player::AudioPreset>,
+    /// When the output in use was last looked up while playing (headphones plugged in).
+    pub output_checked: std::time::Instant,
     /// The speaker test's own audio player, while its page is open.
     pub speaker_test: Option<player::SpeakerTest>,
     pub speaker_last_playing: Option<&'static str>,
@@ -222,6 +226,8 @@ impl App {
             ambient_address: String::new(),
             ambient_feed: None,
             audio_output: None,
+            sound_bypass: None,
+            output_checked: std::time::Instant::now(),
             speaker_test: None,
             speaker_last_playing: None,
             refresh_switched: None,

@@ -28,6 +28,23 @@ mod custom_sound_serde {
     }
 }
 
+/// A saved Custom sound.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct SoundProfile {
+    pub name: String,
+    #[serde(with = "custom_sound_serde")]
+    pub sound: player::CustomSound,
+    /// Audio outputs (lip sync keys) that switch to this profile when they come into use.
+    pub outputs: Vec<String>,
+}
+
+impl Default for SoundProfile {
+    fn default() -> Self {
+        Self { name: "My sound".into(), sound: player::CustomSound::default(), outputs: Vec::new() }
+    }
+}
+
 /// Video output.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -217,9 +234,13 @@ pub struct Settings {
     pub device_id: String,
     /// Let the phone remote connect.
     pub remote_enabled: bool,
-    /// Values for the Custom sound preset.
+    /// Values for the Custom sound preset: the active profile's, as they are now.
     #[serde(with = "custom_sound_serde")]
     pub custom_sound: player::CustomSound,
+    /// Saved Custom sounds, by name. The active one mirrors `custom_sound`.
+    pub sound_profiles: Vec<SoundProfile>,
+    /// The active profile's name.
+    pub sound_profile: String,
     /// Sort and filters per library, keyed by library id.
     pub library_views: BTreeMap<String, crate::screens::filters::LibraryView>,
     /// Clock style: "system", "24h" or "12h".
@@ -256,6 +277,8 @@ impl Default for Settings {
             device_id: String::new(),
             remote_enabled: true,
             custom_sound: player::CustomSound::default(),
+            sound_profiles: Vec::new(),
+            sound_profile: String::new(),
             library_views: BTreeMap::new(),
             time_format: "system".into(),
             theme_music: false,
@@ -292,11 +315,24 @@ impl Settings {
     /// Loads settings and makes sure a device id exists.
     pub fn load_or_init() -> Self {
         let mut s = Self::load();
+        s.ensure_sound_profiles();
         if s.device_id.is_empty() {
             s.device_id = uuid::Uuid::new_v4().simple().to_string();
             let _ = s.save();
         }
         s
+    }
+
+    /// Earlier versions had one Custom sound: it becomes the first profile. Afterwards the
+    /// active name always names a profile.
+    pub fn ensure_sound_profiles(&mut self) {
+        if self.sound_profiles.is_empty() {
+            self.sound_profiles.push(SoundProfile { name: "My sound".into(), sound: self.custom_sound, outputs: Vec::new() });
+        }
+        if !self.sound_profiles.iter().any(|p| p.name == self.sound_profile) {
+            self.sound_profile = self.sound_profiles[0].name.clone();
+            self.custom_sound = self.sound_profiles[0].sound;
+        }
     }
 
     /// The app was called jf_fe before it was named Luminance: move its settings, sign-in and
@@ -330,6 +366,23 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_custom_sound_becomes_the_first_profile() {
+        // A 0.5.0 settings file: Custom values, no profiles.
+        let mut s: Settings = toml::from_str("[custom-sound]\nthreshold-db = -30.0\n").unwrap();
+        s.ensure_sound_profiles();
+        assert_eq!(s.sound_profiles.len(), 1);
+        assert_eq!(s.sound_profile, "My sound");
+        assert_eq!(s.sound_profiles[0].sound.get_id("threshold-db"), Some(-30.0));
+        // Profiles survive a save and load, and a missing active name picks the first.
+        s.sound_profiles.push(SoundProfile { name: "Headphones".into(), outputs: vec!["sink#headphones".into()], ..Default::default() });
+        s.sound_profile = "Gone".into();
+        let mut back: Settings = toml::from_str(&toml::to_string_pretty(&s).unwrap()).unwrap();
+        back.ensure_sound_profiles();
+        assert_eq!(back.sound_profiles[1].outputs, ["sink#headphones"]);
+        assert_eq!(back.sound_profile, "My sound");
+    }
 
     #[test]
     fn round_trips_and_fills_missing_fields() {

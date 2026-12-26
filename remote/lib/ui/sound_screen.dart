@@ -82,6 +82,12 @@ class _SoundScreenState extends State<SoundScreen> {
   /// A reset still to send (a section or `all`), before [_unsent].
   String? _resetUnsent;
 
+  /// Stages shown open; the rest show only their header and state.
+  final Set<String> _open = {'Compressor'};
+
+  /// A/B held down.
+  bool _holding = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -226,9 +232,12 @@ class _SoundScreenState extends State<SoundScreen> {
             action: page.playing ? 'Use Custom' : null,
             onAction: () => context.client.setAudioPreset(AudioPreset.custom),
           ),
+        _profileBar(context, page),
         if (page.meter != null) _MeterCard(meter: page.meter!),
+        if (page.playing) _abButton(page),
         const SizedBox(height: 12),
-        _StartingPoints(onPick: (values) => _reset('all', values)),
+        // Starting points keep the room: speaker levels, delays and output.
+        _StartingPoints(onPick: (values) => _reset('sound', values)),
         for (final entry in sections.entries)
           _section(context, page, entry.key, entry.value),
       ],
@@ -242,6 +251,13 @@ class _SoundScreenState extends State<SoundScreen> {
     List<SoundControl> controls,
   ) {
     final t = Theme.of(context).textTheme;
+    final open = _open.contains(name);
+    final summary =
+        controls.first.kind == SoundControlKind.slider &&
+            controls.first.label != name &&
+            !controls.first.display.contains('Off')
+        ? '${controls.first.label} ${controls.first.display}'
+        : controls.first.display;
     final children = <Widget>[];
     if (name == 'Compressor') {
       children.add(_CurveCard(page: page, value: _value));
@@ -278,12 +294,41 @@ class _SoundScreenState extends State<SoundScreen> {
                 children: [
                   const SizedBox(width: 14),
                   Expanded(
-                    child: Text(
-                      name.toUpperCase(),
-                      style: t.labelMedium?.copyWith(
-                        color: Palette.accent,
-                        letterSpacing: 1.4,
-                        fontWeight: FontWeight.w700,
+                    child: InkWell(
+                      onTap: () => setState(
+                        () => open ? _open.remove(name) : _open.add(name),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          children: [
+                            Text(
+                              name.toUpperCase(),
+                              style: t.labelMedium?.copyWith(
+                                color: Palette.accent,
+                                letterSpacing: 1.4,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                open ? '' : summary,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Palette.textDim,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              open
+                                  ? Icons.expand_less_rounded
+                                  : Icons.expand_more_rounded,
+                              color: Palette.textDim,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -299,8 +344,208 @@ class _SoundScreenState extends State<SoundScreen> {
                   ),
                 ],
               ),
-              ...children,
+              if (open) ...children,
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Profile picker, its actions, and the output it's used on.
+  Widget _profileBar(BuildContext context, SoundPage page) {
+    if (page.profiles.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Material(
+        color: Palette.surface,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.tune_rounded,
+                    color: Palette.accent,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: PopupMenuButton<String>(
+                      tooltip: 'Switch profile',
+                      onSelected: (name) => _profile(profile: name),
+                      itemBuilder: (_) => [
+                        for (final p in page.profiles)
+                          CheckedPopupMenuItem(
+                            value: p,
+                            checked: p == page.profile,
+                            child: Text(p),
+                          ),
+                      ],
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              page.profile,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const Icon(Icons.arrow_drop_down_rounded),
+                        ],
+                      ),
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Profile actions',
+                    icon: const Icon(Icons.more_vert_rounded),
+                    onSelected: (a) => _profileMenu(context, a, page),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'new',
+                        child: Text('Save as new profile…'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'rename',
+                        child: Text('Rename…'),
+                      ),
+                      if (page.profiles.length > 1)
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Text('Delete profile'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+              if (page.output != null)
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.only(right: 4),
+                  dense: true,
+                  title: Text('Use on ${page.output}'),
+                  subtitle: const Text(
+                    'Switches to this profile whenever this output is in use',
+                  ),
+                  value: page.bound,
+                  onChanged: (on) => _profile(action: on ? 'bind' : 'unbind'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _profileMenu(
+    BuildContext context,
+    String action,
+    SoundPage page,
+  ) async {
+    switch (action) {
+      case 'new':
+        final name = await _askName(context, 'New profile', '');
+        if (name != null) await _profile(action: 'new', name: name);
+      case 'rename':
+        final name = await _askName(context, 'Rename profile', page.profile);
+        if (name != null && name != page.profile) {
+          await _profile(action: 'rename', name: name);
+        }
+      case 'delete':
+        await _profile(action: 'delete');
+    }
+  }
+
+  Future<String?> _askName(BuildContext context, String title, String now) {
+    final text = TextEditingController(text: now);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: text,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            hintText: 'Headphones, Late night…',
+          ),
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, text.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    ).then((v) => (v == null || v.isEmpty) ? null : v);
+  }
+
+  /// A profile switch or action; the reply is the page as it is after.
+  Future<void> _profile({String? profile, String? action, String? name}) async {
+    HapticFeedback.selectionClick();
+    try {
+      final page = await context.client.setSound(
+        const {},
+        profile: profile,
+        action: action,
+        name: name,
+      );
+      if (!mounted) return;
+      setState(() {
+        _local.clear();
+        _page = page;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(_why(e))));
+    }
+  }
+
+  /// A/B: the original plays while the button is held.
+  Widget _abButton(SoundPage page) {
+    final on = _holding || page.bypass;
+    void hold(bool down) {
+      if (_holding == down) return;
+      setState(() => _holding = down);
+      if (down) HapticFeedback.mediumImpact();
+      context.client.setSound(const {}, bypass: down).then((p) {
+        if (mounted) setState(() => _page = p);
+      }, onError: (Object _) {});
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Listener(
+        onPointerDown: (_) => hold(true),
+        onPointerUp: (_) => hold(false),
+        onPointerCancel: (_) => hold(false),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: 52,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            color: on ? Palette.accent : Palette.surfaceHigh,
+            border: Border.all(color: Palette.outline),
+          ),
+          child: Text(
+            on ? 'Playing the original…' : 'Hold to hear the original (A/B)',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: on ? Palette.bg : null,
+            ),
           ),
         ),
       ),

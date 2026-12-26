@@ -359,6 +359,10 @@ sealed class Message {
               e.key as String: (e.value as num).toDouble(),
           },
           reset: j['reset'] as String?,
+          profile: j['profile'] as String?,
+          action: j['action'] as String?,
+          name: j['name'] as String?,
+          bypass: j['bypass'] as bool?,
         ),
         'set_profile_image' => SetProfileImage(
           requestId: _req<String>(j, 'request_id'),
@@ -671,13 +675,27 @@ class SoundRequest extends Message {
   Json toJson() => {'type': type, 'request_id': requestId};
 }
 
-/// Changes Custom sound values (control id → value), making Custom the sound
-/// in use. [reset] (a section, or `all`) puts values back to defaults first.
+/// Changes the Custom sound: a profile [action] (`new`, `rename`, `delete`,
+/// `bind`, `unbind`; [name] for new and rename), a switch to [profile], [reset]
+/// (a section, or `all`), then [values] (control id → value). [bypass] turns
+/// A/B (the original sound) on or off.
 class SetSound extends Message {
-  const SetSound({required this.requestId, this.values = const {}, this.reset});
+  const SetSound({
+    required this.requestId,
+    this.values = const {},
+    this.reset,
+    this.profile,
+    this.action,
+    this.name,
+    this.bypass,
+  });
   final String requestId;
   final Map<String, double> values;
   final String? reset;
+  final String? profile;
+  final String? action;
+  final String? name;
+  final bool? bypass;
   @override
   String get type => 'set_sound';
   @override
@@ -686,6 +704,10 @@ class SetSound extends Message {
     'request_id': requestId,
     'values': values,
     'reset': reset,
+    'profile': profile,
+    'action': action,
+    'name': name,
+    'bypass': bypass,
   };
 }
 
@@ -912,11 +934,29 @@ class SoundPage {
     required this.playing,
     required this.controls,
     this.meter,
+    this.profile = '',
+    this.profiles = const [],
+    this.output,
+    this.bound = false,
+    this.bypass = false,
   });
   final AudioPreset preset;
   final bool playing;
   final List<SoundControl> controls;
   final SoundMeter? meter;
+
+  /// The active profile, and every saved one.
+  final String profile;
+  final List<String> profiles;
+
+  /// The output in use, when the TV knows it.
+  final String? output;
+
+  /// The active profile is the one for [output].
+  final bool bound;
+
+  /// A/B: the original sound is playing.
+  final bool bypass;
 
   SoundControl? control(String id) {
     for (final c in controls) {
@@ -934,6 +974,13 @@ class SoundPage {
     meter: j['meter'] == null
         ? null
         : SoundMeter.fromJson((j['meter'] as Map).cast<String, dynamic>()),
+    profile: (j['profile'] as String?) ?? '',
+    profiles: ((j['profiles'] as List?) ?? const [])
+        .map((e) => e as String)
+        .toList(growable: false),
+    output: j['output'] as String?,
+    bound: (j['bound'] as bool?) ?? false,
+    bypass: (j['bypass'] as bool?) ?? false,
   );
 
   Json toJson() => {
@@ -941,6 +988,11 @@ class SoundPage {
     'playing': playing,
     'controls': controls.map((c) => c.toJson()).toList(),
     'meter': meter?.toJson(),
+    'profile': profile,
+    'profiles': profiles,
+    'output': output,
+    'bound': bound,
+    'bypass': bypass,
   };
 }
 
