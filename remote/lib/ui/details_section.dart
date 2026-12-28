@@ -89,7 +89,7 @@ class _Details extends StatelessWidget {
     final crew = d.crew;
     final meta = [
       if (d.premiereDate != null)
-        _date(d.premiereDate!)
+        formatDate(d.premiereDate!)
       else if (d.year != null)
         '${d.year}',
       if (d.officialRating != null) d.officialRating!,
@@ -100,13 +100,13 @@ class _Details extends StatelessWidget {
     final crewLines = <String>[
       for (final role in const ['Director', 'Writer', 'Creator'])
         if (crew.any((p) => p.kind == role))
-          '${_crewLabel(role)} ${crew.where((p) => p.kind == role).map((p) => p.name).join(', ')}',
+          '${crewLabel(role)} ${crew.where((p) => p.kind == role).map((p) => p.name).join(', ')}',
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 22),
-        _Label(
+        SectionLabel(
           d.type == 'Episode'
               ? 'About this episode'
               : d.type == 'Movie'
@@ -140,10 +140,10 @@ class _Details extends StatelessWidget {
         ],
         if (d.overview != null) ...[
           const SizedBox(height: 10),
-          _Overview(text: d.overview!),
+          OverviewText(text: d.overview!),
         ],
         if (cast.isNotEmpty)
-          _CastRow(
+          CastRow(
             title: d.type == 'Episode' ? 'In this episode' : 'Cast',
             people: cast,
           ),
@@ -152,13 +152,13 @@ class _Details extends StatelessWidget {
           Text(line, style: const TextStyle(color: Palette.textDim)),
         ],
         if (d.showCast.isNotEmpty)
-          _CastRow(title: 'Show cast', people: d.showCast),
+          CastRow(title: 'Show cast', people: d.showCast),
         if (d.links.isNotEmpty) ...[
           const SizedBox(height: 16),
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: [for (final l in d.links) _LinkChip(link: l)],
+            children: [for (final l in d.links) LinkChip(link: l)],
           ),
         ],
       ],
@@ -169,14 +169,14 @@ class _Details extends StatelessWidget {
 /// Marks the rating in the meta line, where it's drawn with a star icon.
 const _star = '\u0000star';
 
-String _crewLabel(String kind) => switch (kind) {
+String crewLabel(String kind) => switch (kind) {
   'Director' => 'Directed by',
   'Writer' => 'Written by',
   _ => 'Created by',
 };
 
 /// "2026-03-04" → "4 Mar 2026".
-String _date(String iso) {
+String formatDate(String iso) {
   final d = DateTime.tryParse(iso);
   if (d == null) return iso;
   const months = [
@@ -196,8 +196,8 @@ String _date(String iso) {
   return '${d.day} ${months[d.month - 1]} ${d.year}';
 }
 
-class _Label extends StatelessWidget {
-  const _Label(this.text);
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.text, {super.key});
   final String text;
 
   @override
@@ -208,16 +208,19 @@ class _Label extends StatelessWidget {
   );
 }
 
-/// The story, four lines until tapped.
-class _Overview extends StatefulWidget {
-  const _Overview({required this.text});
+/// The story, a few lines until tapped.
+class OverviewText extends StatefulWidget {
+  const OverviewText({super.key, required this.text, this.lines = 4});
   final String text;
 
+  /// Lines shown until tapped.
+  final int lines;
+
   @override
-  State<_Overview> createState() => _OverviewState();
+  State<OverviewText> createState() => _OverviewTextState();
 }
 
-class _OverviewState extends State<_Overview> {
+class _OverviewTextState extends State<OverviewText> {
   bool _open = false;
 
   @override
@@ -228,7 +231,7 @@ class _OverviewState extends State<_Overview> {
       alignment: Alignment.topCenter,
       child: Text(
         widget.text,
-        maxLines: _open ? null : 4,
+        maxLines: _open ? null : widget.lines,
         overflow: _open ? TextOverflow.visible : TextOverflow.ellipsis,
         style: const TextStyle(height: 1.4),
       ),
@@ -237,8 +240,8 @@ class _OverviewState extends State<_Overview> {
 }
 
 /// A titled, sideways-scrolling row of cast photos.
-class _CastRow extends StatelessWidget {
-  const _CastRow({required this.title, required this.people});
+class CastRow extends StatelessWidget {
+  const CastRow({super.key, required this.title, required this.people});
   final String title;
   final List<Person> people;
 
@@ -247,7 +250,7 @@ class _CastRow extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       const SizedBox(height: 20),
-      _Label(title),
+      SectionLabel(title),
       const SizedBox(height: 10),
       SizedBox(
         height: 148,
@@ -317,8 +320,8 @@ class _CastCard extends StatelessWidget {
   }
 }
 
-class _LinkChip extends StatelessWidget {
-  const _LinkChip({required this.link});
+class LinkChip extends StatelessWidget {
+  const LinkChip({super.key, required this.link});
   final ExternalLink link;
 
   @override

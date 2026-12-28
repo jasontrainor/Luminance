@@ -46,6 +46,19 @@
         "name": "IMDb · show",
         "url": "https://www.imdb.com/title/tt0115108"
       }
-    ]
+    ],
+    "tagline": "Brothers. Beavers. Best friends.",
+    "runtime_seconds": 661.0,
+    "played": false,
+    "favorite": true,
+    "resume_seconds": 165.0,
+    "progress": 0.25,
+    "series_id": "s1",
+    "series_name": "The Angry Beavers",
+    "season_id": "se1",
+    "index": 1,
+    "parent_index": 1,
+    "logo_id": "s1",
+    "backdrop_id": "s1"
   }
 }

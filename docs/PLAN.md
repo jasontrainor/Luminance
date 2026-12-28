@@ -119,7 +119,8 @@ Direction (to confirm with mockups before building screens):
 - Finds desktops on the LAN via mDNS; the first connection is confirmed with a PIN shown on the TV.
 - D-pad / swipe touchpad, back, home, play/pause, volume, text entry for search.
 - Now Playing: artwork, seek bar, audio/subtitle tracks, compressor preset.
-- Browse libraries on the phone and send an item to the TV.
+- Browse libraries on the phone and send an item to the TV: Luminance-style home, library grids
+  with sort, filter and an A–Z scroller (as in Resonance), film/show/episode pages.
 - Later: play media on the phone itself.
 
 ### Jellyfin integration

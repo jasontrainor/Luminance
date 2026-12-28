@@ -162,6 +162,10 @@ pub enum Event {
     /// A details request, answered like [`Event::Browse`].
     Details {
         item_id: String,
+        /// Mark it watched / unwatched first.
+        played: Option<bool>,
+        /// Mark it a favourite or not first.
+        favorite: Option<bool>,
         reply: DetailsReply,
     },
     /// A settings page, after `change` if there is one. Answer like [`Event::Browse`].

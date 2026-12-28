@@ -12,6 +12,7 @@ import 'package:luminance_remote/connection/endpoint.dart';
 import 'package:luminance_remote/connection/remote_client.dart';
 import 'package:luminance_remote/connection/store.dart';
 import 'package:luminance_remote/main.dart';
+import 'package:luminance_remote/ui/alphabet_scroller.dart';
 import 'package:luminance_remote/ui/app_scope.dart';
 import 'package:luminance_remote/ui/widgets.dart';
 import 'package:material_ui/material_ui.dart';
@@ -107,6 +108,26 @@ Map<String, dynamic> browse(Map<String, dynamic> req) {
         ],
       };
     default:
+      if (req['parent_id'] == 'lib-shows') {
+        // 78 shows, three under each letter, paged, with the letter index.
+        final all = [
+          for (final l in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''))
+            for (var i = 1; i <= 3; i++) '$l show $i',
+        ];
+        final start = (req['start'] as int?) ?? 0;
+        final limit = (req['limit'] as int?) ?? 100;
+        return {
+          'items': [
+            for (final (i, n) in all.skip(start).take(limit).indexed)
+              item('s${start + i}', n, 'Series', children: true, year: 2000),
+          ],
+          'total': all.length,
+          if (req['letters'] == true)
+            'letters': {
+              for (var i = 0; i < 26; i++) String.fromCharCode(65 + i): i * 3,
+            },
+        };
+      }
       return {
         'items': [
           for (var i = 0; i < 12; i++)
@@ -269,16 +290,50 @@ void main() {
 
     await tester.tap(find.text('Movies').last);
     await settle(300);
-    expect(find.text('Child 0'), findsOneWidget);
+    expect(find.text('12 titles'), findsOneWidget);
     await shot('7_library');
 
-    await tester.tap(find.text('Child 0'));
+    await tester.tap(find.text('Child 0').last);
     await settle();
-    expect(find.text('Play on Living room PC'), findsOneWidget);
+    // The film's page: the shared details example (an episode, partly watched).
+    expect(find.text('Resume from 2:45'), findsOneWidget);
+    expect(find.text('The Angry Beavers'), findsOneWidget);
     await shot('8_item');
-    await tester.tap(find.text('Play on Living room PC'));
+    await tester.tap(find.text('Resume from 2:45'));
     await settle();
     expect(desktop.ofType('play_item').last['item_id'], 'c0');
+    expect(desktop.ofType('play_item').last['resume'], isTrue);
+    await tester.tap(find.text('Watched'));
+    await settle();
+    expect(desktop.ofType('details').last['played'], isTrue);
+    await tester.drag(find.text('Resume from 2:45'), const Offset(0, -600));
+    await settle();
+    await shot('8b_item_episodes');
+    await tester.tap(find.byTooltip('Back').last);
+    await settle();
+    await tester.tap(find.byTooltip('Back').last);
+    await settle();
+    expect(find.text('Continue Watching'), findsOneWidget);
+
+    // A long library sorted by name gets the A–Z scroller: holding M jumps there.
+    await tester.tap(find.text('Shows').last);
+    await settle(300);
+    expect(desktop.ofType('browse').last['letters'], isTrue);
+    expect(find.text('A show 1').last, findsOneWidget);
+    final size = tester.getSize(find.byType(GridView));
+    final topLeft = tester.getTopLeft(find.byType(GridView));
+    final m = (alphabet.indexOf('M') + 0.5) / alphabet.length;
+    final hold = await tester.startGesture(
+      topLeft + Offset(size.width - 8, size.height * m),
+    );
+    await settle(300);
+    await shot('7b_alphabet');
+    await hold.up();
+    await settle(300);
+    expect(find.text('A show 1'), findsNothing);
+    expect(find.text('M show 1').last, findsOneWidget);
+    await tester.tap(find.byTooltip('Back').last);
+    await settle();
 
     // Expand Now Playing from the mini bar.
     await tester.tap(find.text('Born to Be Beavers').last);

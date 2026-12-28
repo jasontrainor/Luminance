@@ -148,6 +148,9 @@ fn sample_item(id: &str) -> BrowseItem {
         played: Some(false),
         progress: Some(0.25),
         has_children: false,
+        unplayed: None,
+        index: Some(1),
+        overview: Some("Norb and Dag move out.".into()),
     }
 }
 
@@ -251,6 +254,10 @@ fn constructed_messages_match_the_schema() {
             start: None,
             limit: None,
             search: None,
+            sort: None,
+            descending: None,
+            filter: None,
+            letters: None,
         }));
     }
     client.push(ClientMessage::Browse(BrowseRequest {
@@ -260,7 +267,17 @@ fn constructed_messages_match_the_schema() {
         start: Some(100),
         limit: Some(200),
         search: Some("q".into()),
+        sort: Some("added".into()),
+        descending: Some(true),
+        filter: Some("unwatched".into()),
+        letters: Some(true),
     }));
+    client.push(ClientMessage::Details {
+        request_id: "r3".into(),
+        item_id: "i".into(),
+        played: Some(true),
+        favorite: None,
+    });
     for m in &client {
         let v = serde_json::to_value(m).unwrap();
         assert_valid(&v);
@@ -299,6 +316,7 @@ fn constructed_messages_match_the_schema() {
                 }]),
                 items: Some(vec![sample_item("b")]),
                 total: Some(2),
+                letters: Some([("#".to_string(), 0), ("A".to_string(), 1)].into()),
             },
         },
         ServerMessage::Pong,

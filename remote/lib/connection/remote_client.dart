@@ -567,6 +567,10 @@ class RemoteClient extends ChangeNotifier {
     int? start,
     int? limit,
     String? search,
+    String? sort,
+    bool? descending,
+    String? filter,
+    bool? letters,
   }) => _request<BrowseResult>(
     (id) => Browse(
       requestId: id,
@@ -575,6 +579,10 @@ class RemoteClient extends ChangeNotifier {
       start: start,
       limit: limit,
       search: search,
+      sort: sort,
+      descending: descending,
+      filter: filter,
+      letters: letters,
     ),
   );
 
@@ -591,6 +599,27 @@ class RemoteClient extends ChangeNotifier {
     );
     return f;
   }
+
+  /// Marks an item watched / unwatched or a favourite, and gives its details as they are
+  /// after. Replaces the kept details.
+  Future<ItemDetails> markItem(String itemId, {bool? played, bool? favorite}) {
+    final f = _request<DetailsResult>(
+      (id) => DetailsRequest(
+        requestId: id,
+        itemId: itemId,
+        played: played,
+        favorite: favorite,
+      ),
+    ).then((r) => r.item);
+    _details[itemId] = f;
+    unawaited(
+      f.then<void>((_) {}, onError: (Object _) => _details.remove(itemId)),
+    );
+    return f;
+  }
+
+  /// Forgets kept details, so the next look asks again (after playing, say).
+  void forgetDetails(String itemId) => _details.remove(itemId);
 
   /// A page of the desktop's settings (`top` when [page] is null).
   Future<SettingsPage> settings([String? page]) => _request<SettingsResult>(

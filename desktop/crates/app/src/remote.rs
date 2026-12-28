@@ -55,13 +55,70 @@ fn browse_item(m: &Media) -> BrowseItem {
     b.runtime_seconds = m.runtime;
     b.played = Some(m.played);
     b.progress = Some(m.progress as f64).filter(|p| *p > 0.0);
+    b.unplayed = m.unplayed.filter(|n| *n > 0).map(|n| n as u32);
+    b.index = m.index;
+    if m.is_episode() {
+        b.overview = Some(m.overview.clone()).filter(|o| !o.trim().is_empty());
+    }
     b
 }
 
+/// Where each letter's titles start in a library sorted by name (A to Z): one count per letter
+/// of the titles before it, asked of the server all at once.
+async fn letter_starts(client: &JellyfinClient, q: &ItemsQuery, total: u64) -> std::collections::BTreeMap<String, u64> {
+    let letters: Vec<char> = ('A'..='Z').collect();
+    let counts = futures_util::future::join_all(letters.iter().map(|l| {
+        let q = ItemsQuery { start: 0, limit: Some(1), name_less_than: Some(l.to_string()), ..q.clone() };
+        async move { client.items(&q, Source::Network).await.map(|p| p.total as u64).ok() }
+    }))
+    .await;
+    letter_map(&counts, total)
+}
+
+/// From the number of titles before each of A–Z (`None` where the server didn't answer): the
+/// first index of every letter that has titles.
+fn letter_map(before: &[Option<u64>], total: u64) -> std::collections::BTreeMap<String, u64> {
+    let mut out = std::collections::BTreeMap::new();
+    let first_letter = before.iter().flatten().next().copied().unwrap_or(0);
+    if first_letter > 0 {
+        out.insert("#".to_string(), 0);
+    }
+    for (i, b) in before.iter().enumerate() {
+        let Some(start) = *b else { continue };
+        let end = before[i + 1..].iter().flatten().next().copied().unwrap_or(total);
+        if end > start {
+            out.insert(((b'A' + i as u8) as char).to_string(), start);
+        }
+    }
+    out
+}
+
 /// Cast, crew and links of an item. An episode gets its show's cast and links as well.
-async fn answer_details(client: Option<JellyfinClient>, item_id: String) -> Result<Details, (ErrorCode, String)> {
+async fn answer_details(
+    client: Option<JellyfinClient>,
+    item_id: String,
+    played: Option<bool>,
+    favorite: Option<bool>,
+) -> Result<Details, (ErrorCode, String)> {
     let client = client.ok_or((ErrorCode::Unavailable, "Not signed in to Jellyfin".to_string()))?;
+    let failed = |e: jellyfin_client::Error| (ErrorCode::Unavailable, format!("Couldn't change it: {e}"));
+    if let Some(p) = played {
+        client.set_played(&item_id, p).await.map_err(failed)?;
+    }
+    if let Some(f) = favorite {
+        client.set_favorite(&item_id, f).await.map_err(failed)?;
+    }
     let item = client.item(&item_id, Source::Network).await.map_err(|e| (ErrorCode::NotFound, e.to_string()))?;
+    let m = Media::from(&item);
+    // What Play starts on a show: the episode in progress, else the first unwatched one.
+    let next_up = if m.is_series() {
+        client.episodes(&item_id, None, Source::Network).await.ok().and_then(|eps| {
+            let eps: Vec<Media> = eps.iter().map(Media::from).collect();
+            eps.iter().find(|e| e.progress > 0.0).or_else(|| eps.iter().find(|e| !e.played)).map(|e| Box::new(browse_item(e)))
+        })
+    } else {
+        None
+    };
     let series = match item.series_id.as_deref() {
         Some(id) if item.item_type.as_deref() == Some("Episode") => client.item(id, Source::Network).await.ok(),
         _ => None,
@@ -99,6 +156,20 @@ async fn answer_details(client: Option<JellyfinClient>, item_id: String) -> Resu
         genres: item.genres.clone(),
         people,
         links,
+        tagline: Some(m.tagline.clone()).filter(|t| !t.trim().is_empty()),
+        runtime_seconds: m.runtime,
+        played: Some(m.played),
+        favorite: Some(m.favorite),
+        resume_seconds: Some(m.resume).filter(|r| *r > 0.0),
+        progress: Some(m.progress as f64).filter(|p| *p > 0.0),
+        next_up,
+        series_id: m.series_id.clone(),
+        series_name: Some(m.series_name.clone()).filter(|n| !n.is_empty()),
+        season_id: m.season_id.clone(),
+        index: m.index,
+        parent_index: m.parent_index,
+        logo_id: m.logo.as_ref().map(|(id, _)| id.clone()),
+        backdrop_id: m.backdrop.as_ref().map(|(id, _)| id.clone()),
     })
 }
 
@@ -132,20 +203,20 @@ async fn answer_browse(client: Option<JellyfinClient>, req: BrowseRequest) -> Re
                 .into_iter()
                 .map(|(_, title, _, items)| BrowseRow { title, items: items.iter().map(browse_item).collect() })
                 .collect();
-            Ok(BrowseResult { rows: Some(rows), items: None, total: None })
+            Ok(BrowseResult { rows: Some(rows), items: None, total: None, letters: None })
         }
         BrowsePath::Views => {
             let v = client.user_views(Source::Network).await.map_err(err)?;
             let items: Vec<BrowseItem> = v.iter().map(Media::from).map(|m| browse_item(&m)).collect();
             let n = items.len() as u64;
-            Ok(BrowseResult { rows: None, items: Some(items), total: Some(n) })
+            Ok(BrowseResult { rows: None, items: Some(items), total: Some(n), letters: None })
         }
         BrowsePath::Items => {
             if let (Some(term), None) = (&req.search, &req.parent_id) {
                 let r = client.search(term, req.limit.unwrap_or(60)).await.map_err(err)?;
                 let items: Vec<BrowseItem> = r.iter().map(Media::from).map(|m| browse_item(&m)).collect();
                 let n = items.len() as u64;
-                return Ok(BrowseResult { rows: None, items: Some(items), total: Some(n) });
+                return Ok(BrowseResult { rows: None, items: Some(items), total: Some(n), letters: None });
             }
             let parent = req.parent_id.clone().ok_or((ErrorCode::BadRequest, "parent_id needed".to_string()))?;
             // Libraries list their top-level titles; everything else its children.
@@ -165,7 +236,7 @@ async fn answer_browse(client: Option<JellyfinClient>, req: BrowseRequest) -> Re
             } else if m.kind == "Season" {
                 client.episodes(m.series_id.as_deref().unwrap_or_default(), Some(&parent), Source::Network).await.map_err(err)?
             } else {
-                let q = ItemsQuery {
+                let mut q = ItemsQuery {
                     parent_id: Some(parent),
                     recursive: !types.is_empty(),
                     include_item_types: types,
@@ -176,15 +247,44 @@ async fn answer_browse(client: Option<JellyfinClient>, req: BrowseRequest) -> Re
                     search_term: req.search.clone(),
                     ..Default::default()
                 };
+                let view = library_view(&req);
+                let kind = crate::screens::filters::LibKind::from_collection_type(&m.collection_type);
+                view.apply(&mut q, kind);
+                let by_name = view.sort.is_empty() && !view.descending;
                 let page = client.items(&q, Source::Network).await.map_err(err)?;
+                let total = page.total as u64;
+                let letters = if req.letters == Some(true) && by_name && req.search.is_none() {
+                    Some(letter_starts(&client, &q, total).await)
+                } else {
+                    None
+                };
                 let items: Vec<BrowseItem> = page.items.iter().map(Media::from).map(|m| browse_item(&m)).collect();
-                return Ok(BrowseResult { rows: None, items: Some(items), total: Some(page.total as u64) });
+                return Ok(BrowseResult { rows: None, items: Some(items), total: Some(total), letters });
             };
             let items: Vec<BrowseItem> = items.iter().map(Media::from).map(|m| browse_item(&m)).collect();
             let n = items.len() as u64;
-            Ok(BrowseResult { rows: None, items: Some(items), total: Some(n) })
+            Ok(BrowseResult { rows: None, items: Some(items), total: Some(n), letters: None })
         }
     }
+}
+
+/// The phone's sort and filter as the desktop's own library view.
+fn library_view(req: &BrowseRequest) -> crate::screens::filters::LibraryView {
+    let mut view = crate::screens::filters::LibraryView::default();
+    let sort = req.sort.as_deref().unwrap_or("name");
+    if let Some(opt) = crate::screens::filters::SORTS.iter().find(|s| s.key == sort && s.key != "name") {
+        view.sort = opt.key.to_string();
+        // `descending` flips the sort's own usual order (newest / highest first).
+        view.descending = opt.descending != req.descending.unwrap_or(false);
+    } else {
+        view.descending = req.descending.unwrap_or(false);
+    }
+    match req.filter.as_deref() {
+        Some(f @ ("unwatched" | "watched" | "resumable")) => view.show = f.to_string(),
+        Some("favourites") => view.favourites = true,
+        _ => {}
+    }
+    view
 }
 
 pub(crate) fn preset_name(p: AudioPreset) -> AudioPresetName {
@@ -242,10 +342,10 @@ impl App {
                                             let _ = reply.send(answer_browse(client, request).await);
                                         });
                                     }
-                                    Event::Details { item_id, reply } => {
+                                    Event::Details { item_id, played, favorite, reply } => {
                                         let client = shared.lock().unwrap().clone();
                                         tokio::spawn(async move {
-                                            let _ = reply.send(answer_details(client, item_id).await);
+                                            let _ = reply.send(answer_details(client, item_id, played, favorite).await);
                                         });
                                     }
                                     other => {
@@ -404,6 +504,8 @@ impl App {
                         let m = Media::from(&item);
                         if m.is_playable() {
                             app.play_media(&m, resume, Vec::new());
+                        } else if m.is_series() {
+                            app.play_series(&m);
                         } else {
                             app.open_item(&m);
                         }
@@ -467,5 +569,59 @@ impl App {
         });
         let text_field = self.remote_text_field();
         remote.set_state(State { screen, now_playing, text_field });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn letters_start_where_the_titles_before_them_end() {
+        // 2 titles before A ("#"), 3 under A, none under B, then C…, Z the last 4 of 20.
+        let mut before = vec![Some(2), Some(5), Some(5)];
+        before.extend((3..25).map(|_| Some(5 + 1)));
+        before.push(Some(16));
+        let m = letter_map(&before, 20);
+        assert_eq!(m.get("#"), Some(&0));
+        assert_eq!(m.get("A"), Some(&2));
+        assert_eq!(m.get("B"), None);
+        assert_eq!(m.get("C"), Some(&5));
+        assert_eq!(m.get("D"), None);
+        assert_eq!(m.get("Y"), Some(&6));
+        assert_eq!(m.get("Z"), Some(&16));
+        // A letter the server didn't answer for is left out.
+        let m = letter_map(&[None, Some(0)].into_iter().chain((2..26).map(|_| Some(4))).collect::<Vec<_>>(), 4);
+        assert_eq!(m.get("A"), None);
+        assert_eq!(m.get("B"), Some(&0));
+        assert_eq!(m.get("#"), None);
+        assert_eq!(m.get("Z"), None);
+    }
+
+    #[test]
+    fn phone_sorts_become_the_library_view() {
+        let req = |sort: Option<&str>, desc: Option<bool>, filter: Option<&str>| BrowseRequest {
+            request_id: "r".into(),
+            path: BrowsePath::Items,
+            parent_id: None,
+            start: None,
+            limit: None,
+            search: None,
+            sort: sort.map(Into::into),
+            descending: desc,
+            filter: filter.map(Into::into),
+            letters: None,
+        };
+        let v = library_view(&req(None, None, None));
+        assert_eq!((v.sort.as_str(), v.descending), ("", false));
+        let v = library_view(&req(Some("name"), Some(true), Some("unwatched")));
+        assert_eq!((v.sort.as_str(), v.descending, v.show.as_str()), ("", true, "unwatched"));
+        // Date added is newest first unless flipped.
+        let v = library_view(&req(Some("added"), None, Some("favourites")));
+        assert_eq!((v.sort.as_str(), v.descending, v.favourites), ("added", true, true));
+        let v = library_view(&req(Some("added"), Some(true), None));
+        assert!(!v.descending);
+        let v = library_view(&req(Some("nonsense"), None, Some("nonsense")));
+        assert_eq!(v, crate::screens::filters::LibraryView::default());
     }
 }

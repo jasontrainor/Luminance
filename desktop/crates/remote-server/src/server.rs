@@ -708,8 +708,8 @@ impl Connection {
         let command = match msg {
             ClientMessage::GetState => return self.push_state(true).await,
             ClientMessage::Browse(request) => return self.on_browse(request).await,
-            ClientMessage::Details { request_id, item_id } => {
-                return self.on_details(request_id, item_id).await;
+            ClientMessage::Details { request_id, item_id, played, favorite } => {
+                return self.on_details(request_id, item_id, played, favorite).await;
             }
             ClientMessage::Settings { request_id, page } => {
                 return self.on_settings(request_id, page, None).await;
@@ -894,11 +894,17 @@ impl Connection {
             .await
     }
 
-    async fn on_details(&mut self, request_id: String, item_id: String) -> Flow {
+    async fn on_details(
+        &mut self,
+        request_id: String,
+        item_id: String,
+        played: Option<bool>,
+        favorite: Option<bool>,
+    ) -> Flow {
         let (reply, answer) = oneshot::channel();
-        let event = Event::Details { item_id, reply };
+        let event = Event::Details { item_id, played, favorite, reply };
         self.forward(event, request_id, answer, |request_id, item| {
-            ServerMessage::DetailsResult { request_id, item }
+            ServerMessage::DetailsResult { request_id, item: Box::new(item) }
         })
         .await
     }

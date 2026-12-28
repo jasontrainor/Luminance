@@ -109,6 +109,10 @@ Part of a media suite with Resonance (music) and ROMora (retro games).
 - **The TV's settings on the phone**: every Settings page (TV settings in the phone's menu), and
   while something plays, **Player settings** (speed, audio and subtitle timing, aspect, zoom,
   chapters, version, quality), and the **Custom sound** editor.
+- **The library on the phone**, laid out like the TV: a hero to carry on with, libraries
+  sorted and filtered (name, date added, year, rating… unwatched, in progress, favourites)
+  with an **A–Z scroller** down the edge, and pages for films, shows and episodes (seasons,
+  episodes, cast, links, Resume / From start, Watched, Favourite) that play on the TV.
 - The phone's Now Playing screen shows **about this episode**: the story, cast photos, crew,
   and links to IMDb and other sites (opened in the IMDb app or the browser).
 - Quick Connect sign-in and LAN discovery; **several saved accounts** to switch between;

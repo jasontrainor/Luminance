@@ -169,6 +169,25 @@
         },
         "has_children": {
           "type": "boolean"
+        },
+        "unplayed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "index": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "overview": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       }
     },
@@ -518,6 +537,44 @@
             "string",
             "null"
           ]
+        },
+        "sort": {
+          "enum": [
+            "name",
+            "added",
+            "year",
+            "release",
+            "rating",
+            "critic",
+            "played",
+            "plays",
+            "runtime",
+            "parental",
+            "episode-added",
+            "random",
+            null
+          ]
+        },
+        "descending": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filter": {
+          "enum": [
+            "unwatched",
+            "watched",
+            "resumable",
+            "favourites",
+            null
+          ]
+        },
+        "letters": {
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       }
     },
@@ -688,6 +745,16 @@
             "integer",
             "null"
           ]
+        },
+        "letters": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
         }
       }
     },
@@ -771,6 +838,18 @@
         },
         "item_id": {
           "type": "string"
+        },
+        "played": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "favorite": {
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       }
     },
@@ -893,6 +972,96 @@
                   }
                 }
               }
+            },
+            "tagline": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "runtime_seconds": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "played": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "favorite": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "resume_seconds": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "progress": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            },
+            "next_up": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/item"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "series_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "series_name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "season_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "index": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "parent_index": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "logo_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "backdrop_id": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           }
         }

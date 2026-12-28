@@ -218,6 +218,10 @@ async fn commands_before_pairing_are_refused() {
             start: None,
             limit: None,
             search: None,
+            sort: None,
+            descending: None,
+            filter: None,
+            letters: None,
         }),
     ] {
         send(&mut ws, &m).await;
@@ -453,6 +457,10 @@ fn browse_msg(id: &str) -> ClientMessage {
         start: Some(0),
         limit: Some(50),
         search: None,
+        sort: None,
+        descending: None,
+        filter: None,
+        letters: None,
     })
 }
 
@@ -475,6 +483,7 @@ async fn browse_round_trip_error_and_timeout() {
             true,
         )]),
         total: Some(1),
+        letters: None,
     };
     match wait_event(&mut server.events, |_| true).await {
         Event::Browse { request, reply } => {

@@ -439,7 +439,7 @@ impl App {
     }
 
     /// Play a series: resume the in-progress episode, else the first unwatched one.
-    fn play_series(&mut self, series: &Media) {
+    pub(crate) fn play_series(&mut self, series: &Media) {
         let Some(client) = self.client.clone() else { return };
         let id = series.id.clone();
         self.spawn(async move { client.episodes(&id, None, Source::Network).await }, |app, r| {

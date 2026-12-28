@@ -53,8 +53,8 @@ remote                                     desktop
 | `set_audio_preset` | `preset`: `off` `normalize` `night` `dialog_boost` `custom` | Sound preset (`custom` is the user's own chain, see `sound`) |
 | `set_audio_track` | `index` (Jellyfin stream index) | |
 | `set_subtitle_track` | `index` or `null` (off) | |
-| `browse` | `request_id`, `path`, `parent_id?`, `start?`, `limit?`, `search?` | See below; answered by `browse_result` |
-| `details` | `request_id`, `item_id` | Cast, crew and links of an item; answered by `details_result` |
+| `browse` | `request_id`, `path`, `parent_id?`, `start?`, `limit?`, `search?`, `sort?`, `descending?`, `filter?`, `letters?` | See below; answered by `browse_result` |
+| `details` | `request_id`, `item_id`, `played?`, `favorite?` | Cast, crew and links of an item; answered by `details_result`. With `played` or `favorite` the desktop marks the item that way first |
 | `settings` | `request_id`, `page?` | A page of the desktop's settings; answered by `settings_result` |
 | `settings_change` | `request_id`, `page`, `id`, `value?` | Changes a row; answered by the page as it is after |
 | `playback_info` | `request_id` | Technical details of what's playing; answered by `playback_info_result` |
@@ -72,10 +72,22 @@ remote                                     desktop
 - `items`: children of `parent_id` (a library, series, season, folder), paged by `start`/`limit`.
   With `search` and no `parent_id`, searches the whole library.
 
+For a library's `items`:
+- `sort`: `name` (default, A→Z), `added`, `year`, `release`, `rating`, `critic`, `played`,
+  `plays`, `runtime`, `parental`, `episode-added` or `random`. Each has its usual order (names
+  A→Z, dates and ratings newest/highest first); `descending: true` reverses it.
+- `filter`: `unwatched`, `watched`, `resumable` (partly watched) or `favourites`.
+- `letters: true` (name sort A→Z only, ask with the first page): the result also has
+  `letters`, the index of the first title under each letter that has any, e.g.
+  `{"#": 0, "A": 3, "B": 11}`, for an A–Z scroller. Titles are filed by Jellyfin's sort name
+  (so "The Beatles" is under B); `#` is figures and symbols.
+
 `browse_result {request_id, rows?, items?, total?}`. An item:
 `{id, name, type, subtitle?, year?, runtime_seconds?, played?, progress?, has_children}`,
 where `type` is the Jellyfin item type (`Movie`, `Series`, `Season`, `Episode`, `CollectionFolder`, ...),
 `progress` is 0–1 for partly watched, and `has_children` says whether to browse into it rather than play.
+Optional: `unplayed` (unwatched episodes of a show or season), `index` (episode or season number)
+and, for episodes only, `overview`.
 A row: `{title, items}`.
 
 ## Desktop -> remote
@@ -119,6 +131,11 @@ community_rating?, genres, people, links}`. A person is `{id, name, role?, kind,
 `/image/<id>?type=Primary`. A link is `{name, url}` (IMDb, TMDB, ...). For an episode, `people`
 holds the episode's cast and crew, then the show's regular cast (`show_cast: true`), and `links` the episode's pages
 then the show's (named with `· show`).
+Also, when known: `tagline`, `runtime_seconds`, `played`, `favorite`, `resume_seconds` and `progress`
+(partly watched), `series_id`, `series_name`, `season_id`, `index` and `parent_index` (episode and
+season number), `logo_id` and `backdrop_id` (the item whose `Logo`/`Backdrop` picture to show: an
+episode's are usually its show's), and for a show `next_up`, the episode Play starts (an item as in
+`browse_result`). `play_item` with a show's id plays that episode.
 
 ### settings
 

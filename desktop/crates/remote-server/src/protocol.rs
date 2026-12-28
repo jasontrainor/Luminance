@@ -84,8 +84,16 @@ pub enum ClientMessage {
     },
     /// Browse the library; answered by `browse_result` or `error` with the same `request_id`.
     Browse(BrowseRequest),
-    /// An item's details (cast, links); answered by `details_result` or `error`.
-    Details { request_id: String, item_id: String },
+    /// An item's details (cast, links); answered by `details_result` or `error`. With `played`
+    /// or `favorite`, marks the item that way first.
+    Details {
+        request_id: String,
+        item_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        played: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        favorite: Option<bool>,
+    },
     /// A page of the desktop's settings (`page` omitted: the top page); answered by
     /// `settings_result` or `error`.
     Settings {
@@ -177,7 +185,8 @@ pub enum ServerMessage {
     /// Reply to `details`.
     DetailsResult {
         request_id: String,
-        item: Details,
+        /// Boxed: much bigger than the other messages.
+        item: Box<Details>,
     },
     /// Reply to `playback_info`.
     PlaybackInfoResult {
@@ -365,6 +374,20 @@ pub struct BrowseRequest {
     pub limit: Option<u32>,
     #[serde(default)]
     pub search: Option<String>,
+    /// How `items` of a library are ordered: `name` (the default), `added`, `year`,
+    /// `release`, `rating`, `played`, `runtime` or `random`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<String>,
+    /// Reverses the sort's usual order (A→Z, newest first, highest first).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub descending: Option<bool>,
+    /// Only some of a library's `items`: `unwatched`, `watched`, `resumable` or `favourites`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<String>,
+    /// Also answer where each letter starts (`letters`), for an A–Z scroller. Only for the
+    /// name sort.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letters: Option<bool>,
 }
 
 /// The app's answer to a browse request (the wire `browse_result` without its `request_id`).
@@ -377,6 +400,10 @@ pub struct BrowseResult {
     /// Total number of children, for paging.
     #[serde(default)]
     pub total: Option<u64>,
+    /// When asked for: the index of the first item filed under each letter (`#`, `A`…`Z`),
+    /// only for letters that have items.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letters: Option<std::collections::BTreeMap<String, u64>>,
 }
 
 /// A titled row of items (home screen).
@@ -407,6 +434,15 @@ pub struct BrowseItem {
     pub progress: Option<f64>,
     /// Browse into it rather than play it.
     pub has_children: bool,
+    /// Unwatched episodes, for a show or season.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unplayed: Option<u32>,
+    /// Episode number (in its season), or season number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<i32>,
+    /// The story, for episodes only (so a season's list can show it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overview: Option<String>,
 }
 
 impl BrowseItem {
@@ -427,6 +463,9 @@ impl BrowseItem {
             played: None,
             progress: None,
             has_children,
+            unplayed: None,
+            index: None,
+            overview: None,
         }
     }
 }
@@ -459,6 +498,40 @@ pub struct Details {
     pub people: Vec<DetailsPerson>,
     #[serde(default)]
     pub links: Vec<DetailsLink>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tagline: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_seconds: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub played: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub favorite: Option<bool>,
+    /// Where playback would resume, for a partly watched film or episode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_seconds: Option<f64>,
+    /// 0–1 for partly watched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<f64>,
+    /// For a show: the episode Play starts (the next one to watch).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_up: Option<Box<BrowseItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season_id: Option<String>,
+    /// Episode number, and its season's (`parent_index`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_index: Option<i32>,
+    /// The item whose logo / backdrop picture to show (`/image/<id>?type=Logo|Backdrop`):
+    /// its own, or for an episode often its show's. Missing when there's none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backdrop_id: Option<String>,
 }
 
 /// A cast or crew member. `id` is a Jellyfin item: its photo is `/image/<id>?type=Primary`.

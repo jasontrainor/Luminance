@@ -241,6 +241,11 @@ impl Library {
                 person("p3", "Mitch Schauer", None, "Director"),
             ],
             links: vec![DetailsLink { name: "IMDb".into(), url: "https://www.imdb.com/title/tt0115108/".into() }],
+            runtime_seconds: node.item.runtime_seconds,
+            played: node.item.played,
+            progress: node.item.progress,
+            resume_seconds: node.item.progress.zip(node.item.runtime_seconds).map(|(p, r)| p * r),
+            ..Default::default()
         })
     }
 
@@ -282,6 +287,7 @@ impl Library {
                     rows: Some(rows),
                     items: None,
                     total: None,
+                    letters: None,
                 })
             }
             BrowsePath::Views => {
@@ -296,6 +302,7 @@ impl Library {
                     rows: None,
                     items: Some(items),
                     total: Some(total),
+                    letters: None,
                 })
             }
             BrowsePath::Items => {
@@ -325,6 +332,42 @@ impl Library {
                     let q = q.to_lowercase();
                     all.retain(|i| i.name.to_lowercase().contains(&q));
                 }
+                let library = req
+                    .parent_id
+                    .as_deref()
+                    .and_then(|p| self.get(p))
+                    .is_some_and(|n| n.item.item_type == "CollectionFolder");
+                if library {
+                    // Like the desktop: sorted by name without a leading "The", A to Z.
+                    let key = |i: &BrowseItem| {
+                        let n = i.name.to_lowercase();
+                        n.strip_prefix("the ").map(str::to_owned).unwrap_or(n)
+                    };
+                    match req.sort.as_deref().unwrap_or("name") {
+                        "year" => all.sort_by_key(|i| std::cmp::Reverse(i.year)),
+                        _ => all.sort_by_key(key),
+                    }
+                    if req.descending == Some(true) {
+                        all.reverse();
+                    }
+                    match req.filter.as_deref() {
+                        Some("unwatched") => all.retain(|i| i.played != Some(true)),
+                        Some("watched") => all.retain(|i| i.played == Some(true)),
+                        Some("resumable") => all.retain(|i| i.progress.is_some()),
+                        _ => {}
+                    }
+                }
+                let letters = (library && req.letters == Some(true)).then(|| {
+                    let mut out = std::collections::BTreeMap::new();
+                    for (n, i) in all.iter().enumerate() {
+                        let name = i.name.to_uppercase();
+                        let name = name.strip_prefix("THE ").unwrap_or(&name);
+                        let c = name.chars().next().filter(char::is_ascii_uppercase);
+                        let l = c.map_or("#".to_string(), |c| c.to_string());
+                        out.entry(l).or_insert(n as u64);
+                    }
+                    out
+                });
                 let total = all.len() as u64;
                 let start = req.start.unwrap_or(0) as usize;
                 let limit = req.limit.unwrap_or(50) as usize;
@@ -333,6 +376,7 @@ impl Library {
                     rows: None,
                     items: Some(items),
                     total: Some(total),
+                    letters,
                 })
             }
         }
@@ -670,8 +714,8 @@ async fn main() {
                             rows: Vec::new(),
                         }));
                     }
-                    Event::Details { item_id, reply } => {
-                        println!("details {item_id}");
+                    Event::Details { item_id, played, favorite, reply } => {
+                        println!("details {item_id} played={played:?} favorite={favorite:?}");
                         let _ = reply.send(lib.details(&item_id));
                     }
                     Event::PlaybackInfo { reply } => {

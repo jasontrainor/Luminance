@@ -127,6 +127,9 @@ class MediaItem {
     this.played,
     this.progress,
     required this.hasChildren,
+    this.unplayed,
+    this.index,
+    this.overview,
   });
 
   final String id;
@@ -143,6 +146,15 @@ class MediaItem {
   final double? progress;
   final bool hasChildren;
 
+  /// Unwatched episodes of a show or season.
+  final int? unplayed;
+
+  /// Episode (or season) number.
+  final int? index;
+
+  /// The story; episodes only.
+  final String? overview;
+
   bool get isResumable => (progress ?? 0) > 0 && (progress ?? 0) < 1;
 
   factory MediaItem.fromJson(Json j) => MediaItem(
@@ -155,6 +167,9 @@ class MediaItem {
     played: j['played'] as bool?,
     progress: _optNum(j, 'progress'),
     hasChildren: _req<bool>(j, 'has_children'),
+    unplayed: _optInt(j, 'unplayed'),
+    index: _optInt(j, 'index'),
+    overview: j['overview'] as String?,
   );
 
   Json toJson() => {
@@ -167,6 +182,9 @@ class MediaItem {
     'played': played,
     'progress': progress,
     'has_children': hasChildren,
+    'unplayed': unplayed,
+    'index': index,
+    'overview': overview,
   };
 }
 
@@ -347,6 +365,8 @@ sealed class Message {
         'details' => DetailsRequest(
           requestId: _req<String>(j, 'request_id'),
           itemId: _req<String>(j, 'item_id'),
+          played: j['played'] as bool?,
+          favorite: j['favorite'] as bool?,
         ),
         'playback_info' => PlaybackInfoRequest(
           requestId: _req<String>(j, 'request_id'),
@@ -567,6 +587,10 @@ class Browse extends Message {
     this.start,
     this.limit,
     this.search,
+    this.sort,
+    this.descending,
+    this.filter,
+    this.letters,
   });
   final String requestId;
   final BrowsePath path;
@@ -575,6 +599,18 @@ class Browse extends Message {
   final int? limit;
   final String? search;
 
+  /// A library's order: `name` (default), `added`, `year`, `release`, `rating`, …
+  final String? sort;
+
+  /// Reverses the sort's usual order.
+  final bool? descending;
+
+  /// `unwatched`, `watched`, `resumable` or `favourites`.
+  final String? filter;
+
+  /// Ask for where each letter starts (name sort only).
+  final bool? letters;
+
   factory Browse.fromJson(Json j) => Browse(
     requestId: _req<String>(j, 'request_id'),
     path: BrowsePath.fromWire(_req<String>(j, 'path')),
@@ -582,6 +618,10 @@ class Browse extends Message {
     start: _optInt(j, 'start'),
     limit: _optInt(j, 'limit'),
     search: j['search'] as String?,
+    sort: j['sort'] as String?,
+    descending: j['descending'] as bool?,
+    filter: j['filter'] as String?,
+    letters: j['letters'] as bool?,
   );
 
   Browse withRequestId(String id) => Browse(
@@ -591,6 +631,10 @@ class Browse extends Message {
     start: start,
     limit: limit,
     search: search,
+    sort: sort,
+    descending: descending,
+    filter: filter,
+    letters: letters,
   );
 
   @override
@@ -604,18 +648,36 @@ class Browse extends Message {
     'start': start,
     'limit': limit,
     'search': search,
+    'sort': ?sort,
+    'descending': ?descending,
+    'filter': ?filter,
+    'letters': ?letters,
   };
 }
 
 /// Asks for an item's cast, crew and links; answered by [DetailsResult].
+/// With [played] or [favorite] the desktop marks the item that way first.
 class DetailsRequest extends Message {
-  const DetailsRequest({required this.requestId, required this.itemId});
+  const DetailsRequest({
+    required this.requestId,
+    required this.itemId,
+    this.played,
+    this.favorite,
+  });
   final String requestId;
   final String itemId;
+  final bool? played;
+  final bool? favorite;
   @override
   String get type => 'details';
   @override
-  Json toJson() => {'type': type, 'request_id': requestId, 'item_id': itemId};
+  Json toJson() => {
+    'type': type,
+    'request_id': requestId,
+    'item_id': itemId,
+    'played': ?played,
+    'favorite': ?favorite,
+  };
 }
 
 /// Asks for a page of the desktop's settings; answered by [SettingsResult].
@@ -830,11 +892,15 @@ class BrowseResult extends Message {
     this.rows,
     this.items,
     this.total,
+    this.letters,
   });
   final String requestId;
   final List<BrowseRow>? rows;
   final List<MediaItem>? items;
   final int? total;
+
+  /// Where each letter's titles start (`#`, `A`…`Z`), when asked for.
+  final Map<String, int>? letters;
 
   factory BrowseResult.fromJson(Json j) => BrowseResult(
     requestId: _req<String>(j, 'request_id'),
@@ -845,6 +911,9 @@ class BrowseResult extends Message {
         ?.map((e) => MediaItem.fromJson(e as Json))
         .toList(growable: false),
     total: _optInt(j, 'total'),
+    letters: (j['letters'] as Map?)?.map(
+      (k, v) => MapEntry(k as String, (v as num).toInt()),
+    ),
   );
 
   @override
@@ -856,6 +925,7 @@ class BrowseResult extends Message {
     'rows': rows?.map((e) => e.toJson()).toList(),
     'items': items?.map((e) => e.toJson()).toList(),
     'total': total,
+    'letters': ?letters,
   };
 }
 
@@ -1308,10 +1378,46 @@ class ItemDetails {
     this.genres = const [],
     this.people = const [],
     this.links = const [],
+    this.tagline,
+    this.runtimeSeconds,
+    this.played,
+    this.favorite,
+    this.resumeSeconds,
+    this.progress,
+    this.nextUp,
+    this.seriesId,
+    this.seriesName,
+    this.seasonId,
+    this.index,
+    this.parentIndex,
+    this.logoId,
+    this.backdropId,
   });
   final String id;
   final String name;
   final String type;
+  final String? tagline;
+  final double? runtimeSeconds;
+  final bool? played;
+  final bool? favorite;
+
+  /// Where playback resumes, for a partly watched film or episode.
+  final double? resumeSeconds;
+  final double? progress;
+
+  /// For a show: the episode Play starts.
+  final MediaItem? nextUp;
+  final String? seriesId;
+  final String? seriesName;
+  final String? seasonId;
+
+  /// Episode number, and its season's.
+  final int? index;
+  final int? parentIndex;
+
+  /// Whose Logo / Backdrop picture to show (an episode's are usually its show's).
+  final String? logoId;
+  final String? backdropId;
   final String? overview;
   final int? year;
   final String? premiereDate;
@@ -1350,6 +1456,22 @@ class ItemDetails {
     links: ((j['links'] as List?) ?? const [])
         .map((e) => ExternalLink.fromJson(e as Json))
         .toList(growable: false),
+    tagline: j['tagline'] as String?,
+    runtimeSeconds: _optNum(j, 'runtime_seconds'),
+    played: j['played'] as bool?,
+    favorite: j['favorite'] as bool?,
+    resumeSeconds: _optNum(j, 'resume_seconds'),
+    progress: _optNum(j, 'progress'),
+    nextUp: j['next_up'] == null
+        ? null
+        : MediaItem.fromJson(j['next_up'] as Json),
+    seriesId: j['series_id'] as String?,
+    seriesName: j['series_name'] as String?,
+    seasonId: j['season_id'] as String?,
+    index: _optInt(j, 'index'),
+    parentIndex: _optInt(j, 'parent_index'),
+    logoId: j['logo_id'] as String?,
+    backdropId: j['backdrop_id'] as String?,
   );
 
   Json toJson() => {
@@ -1364,6 +1486,20 @@ class ItemDetails {
     'genres': genres,
     'people': people.map((p) => p.toJson()).toList(),
     'links': links.map((l) => l.toJson()).toList(),
+    'tagline': tagline,
+    'runtime_seconds': runtimeSeconds,
+    'played': played,
+    'favorite': favorite,
+    'resume_seconds': resumeSeconds,
+    'progress': progress,
+    'next_up': nextUp?.toJson(),
+    'series_id': seriesId,
+    'series_name': seriesName,
+    'season_id': seasonId,
+    'index': index,
+    'parent_index': parentIndex,
+    'logo_id': logoId,
+    'backdrop_id': backdropId,
   };
 }
 

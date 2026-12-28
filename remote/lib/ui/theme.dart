@@ -12,6 +12,13 @@ abstract final class Palette {
   static const accentDeep = Color(0xFFFF5500);
   static const accent2 = Color(0xFFFFE000);
   static const textDim = Color(0xFF9AA2B8);
+  static const textFaint = Color(0xFF6C7383);
+
+  /// Watched progress, as on the TV.
+  static const progress = LinearGradient(
+    colors: [accentDeep, accent, Color(0xFFFFB800)],
+    stops: [0, 0.6, 1],
+  );
   static const good = Color(0xFF5BD69A);
   static const warn = Color(0xFFFFC266);
   static const bad = Color(0xFFFF7A85);
