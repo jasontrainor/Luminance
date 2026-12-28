@@ -220,7 +220,12 @@ class _SoundScreenState extends State<SoundScreen> {
       (sections[c.section] ??= []).add(c);
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        0,
+        16,
+        40 + MediaQuery.viewPaddingOf(context).bottom,
+      ),
       children: [
         if (page.preset != AudioPreset.custom)
           _Banner(

@@ -278,7 +278,13 @@ class _NowPlayingBody extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final width = MediaQuery.sizeOf(context).width;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      // Clear the phone's navigation bar: the sheet is drawn edge to edge behind it.
+      padding: EdgeInsets.fromLTRB(
+        20,
+        8,
+        20,
+        32 + MediaQuery.viewPaddingOf(context).bottom,
+      ),
       children: [
         Row(
           children: [
